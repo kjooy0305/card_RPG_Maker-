@@ -23,6 +23,8 @@
     '................', '.....kkkkkk.....', '....khhhhhhk....', '...khhhhhhhhk...', '...khhsssshhk...',
     '...khsessesk.g..', '....kssssssk.g..', '.....kksskk..g..', '....kbbbbbbk.g..', '...kbbbyybbbkg..',
     '...ksbbbbbbskyk.', '...kkbbbbbbkk...', '....kBBBBBBk....', '....kBBkkBBk....', '....kBBk.kBBk...', '....kkkk.kkkk...'];
+  const BACK = BODY.slice(0, 4).concat(['...khhhhhhhhk...', '...khhhhhhhk.g..', '....khhhhhhk.g..'], BODY.slice(7));
+  const BACKSTEP = BACK.slice(0, 13).concat(['....kBBBBBBk....', '.....kBBBBk.....', '.....kkkkkk.....']);
   const STEP = BODY.slice(0, 13).concat(['....kBBBBBBk....', '.....kBBBBk.....', '.....kkkkkk.....']);
   // 검을 휘두르는 3장면 (머리 위로 들기 → 비스듬히 → 내려치기). 몸은 가운데, 검이 오른쪽으로 뻗는다.
   function swing(i) {
@@ -49,6 +51,9 @@
       art('sp_hero', '주인공', 'char', heroPal, BODY),
       anim('sp_hero_walk', '주인공 걷기', 'char', heroPal, [BODY, STEP], 110),
       anim('sp_hero_atk', '주인공 검 휘두르기', 'char', heroPal, [swing(0), swing(1), swing(2)], 110),
+      art('sp_hero_back', '주인공 뒷모습', 'char', heroPal, BACK),
+      anim('sp_hero_backwalk', '주인공 뒷모습 걷기', 'char', heroPal, [BACK, BACKSTEP], 110),
+      art('sp_smith', '대장장이', 'char', { k: K, h: '#566c86', s: '#b86f50', e: K, b: '#333c57', B: '#1a1c2c', y: '#ef7d57', g: '#94b0c2' }, BODY),
       art('sp_ally', '동료 기사', 'char', allyPal, BODY),
       anim('sp_ally_walk', '동료 걷기', 'char', allyPal, [BODY, STEP], 110),
       anim('sp_ally_atk', '동료 검 휘두르기', 'char', allyPal, [swing(0), swing(1), swing(2)], 110),
@@ -109,6 +114,20 @@
       art('sp_snare', '올가미 덫', 'effect', { r: '#8f563b', y: '#d9a066' }, [
         '................', '................', '................', '................', '................', '.....rrrrrr.....', '...rry....yrr...', '..ry........yr..',
         '..r..........r..', '..ry........yr..', '...rry....yrr...', '.....rrrrrr.....', '................', '................', '................', '................']),
+      art('sp_bomb', '폭탄 덫', 'effect', { k: K, r: '#b13e53', y: '#ffcd75', g: '#566c86' }, [
+        '................', '................', '.........y......', '........y.......', '.......gg.......', '.....kkkkkk.....', '....krrrrrrk....', '...krryrrrrrk...',
+        '...kryrrrrrrk...', '...krrrrrrrrk...', '...krrrrrrrrk...', '....krrrrrrk....', '.....kkkkkk.....', '................', '................', '................']),
+      art('sp_hook', '갈고리', 'card', { g: '#94b0c2', w: '#f4f4f4', h: '#8f563b' }, [
+        '................', '..........www...', '.........w...w..', '.........w...w..', '..........g..w..', '.........g..ww..', '........g.......', '.......g........',
+        '......g.........', '.....g..........', '....g...........', '...h............', '..hh............', '.hh.............', '................', '................']),
+      art('sp_ring', '반지', 'icon', { y: '#ffcd75', o: '#b86f50', r: '#e43b44' }, [
+        '................', '................', '......rrr.......', '.....rrrrr......', '......rrr.......', '.....yyyyy......', '....yy...yy.....', '...yy.....yy....',
+        '...y.......y....', '...y.......y....', '...yy.....yy....', '....yy...yy.....', '.....yyyyy......', '................', '................', '................']),
+      art('sp_armor', '갑옷', 'icon', { k: K, b: '#8f563b', B: '#5a3a2a', y: '#d9a066' }, [
+        '................', '..kk......kk....', '.kbbk....kbbk...', '.kbbbkkkkbbbk...', '.kbbbbbbbbbbk...', '..kbbyyyybbk....', '..kbbbbbbbbk....', '..kbByyyyBbk....',
+        '..kbbbbbbbbk....', '..kbByyyyBbk....', '..kbbbbbbbbk....', '..kbbbbbbbbk....', '...kkkkkkkk.....', '................', '................', '................']),
+      art('ic_root', '속박 아이콘', 'icon', { g: '#257179', l: '#38b764' }, ['g......g', '.g.ll.g.', '..gllg..', '..llll..', '..llll..', '..gllg..', '.g.ll.g.', 'g......g']),
+      art('ic_ember', '불씨 아이콘', 'icon', { r: '#b13e53', y: '#ffcd75' }, ['........', '...y....', '..yyy...', '..yry...', '.yrrry..', '.yrrry..', '..yyy...', '........']),
       art('ic_dot', '독 아이콘', 'icon', { g: '#38b764', l: '#a7f070' }, ['...g....', '..ggg...', '..ggg...', '.ggggg..', '.glggg..', '.glggg..', '..ggg...', '........']),
       art('ic_burn', '화상 아이콘', 'icon', { r: '#ef7d57', y: '#ffcd75' }, ['...r....', '..rr.r..', '..rrrr..', '.rryyrr.', '.ryyyyr.', '.ryyyyr.', '..rrrr..', '........']),
       art('ic_stun', '기절 아이콘', 'icon', { y: '#ffcd75' }, ['...y....', '...y....', 'yyyyyyy.', '.yyyyy..', '..yyy...', '.yy.yy..', '.y...y..', '........']),
@@ -169,7 +188,7 @@
       card('c_arrow', '화살', 'common', 'attack', 1, 'sp_arrow', [{ k: '피해', v: 4 }], '직선 5칸 안의 적 하나에게 {피해} 피해', [{ type: 'damage', value: '피해' }], lines(5), ME, 'fx_burst'),
       card('c_quick', '빠른 손', 'common', 'skill', 0, 'sp_dash', [{ k: '장수', v: 2 }], '카드 {장수}장을 뽑는다', [{ type: 'draw', value: '장수' }], ME, ME, 'fx_heal', { keywords: ['exhaust'] }),
       card('c_push', '밀쳐내기', 'rare', 'attack', 1, 'sp_shield', [{ k: '피해', v: 3 }, { k: '밀기', v: 2 }], '{피해} 피해를 주고 {밀기}칸 밀어낸다 (덫 쪽으로 밀어 보자)', [{ type: 'damage', value: '피해' }, { type: 'push', value: '밀기' }], adj, ME, 'fx_burst'),
-      card('c_fire', '화염구', 'rare', 'attack', 2, 'sp_fire', [{ k: '피해', v: 6 }, { k: '화상', v: 2 }], '십자 범위에 {피해} 피해, 화상 {화상}', [{ type: 'damage', value: '피해' }, { type: 'status', value: '화상', status: 'st_burn', target: 'foes' }], diamond(4, 1), [[0, 0], ...adj], 'fx_burst', { rotate: false }),
+      card('c_fire', '화염구', 'rare', 'attack', 2, 'sp_fire', [{ k: '피해', v: 6 }, { k: '화상', v: 2 }], '십자 범위에 {피해} 불 피해, 화상 {화상}', [{ type: 'damage', value: '피해' }, { type: 'status', value: '화상', status: 'st_burn', target: 'foes' }], diamond(4, 1), [[0, 0], ...adj], 'fx_burst', { rotate: false, element: 'el_fire' }),
       card('c_heal', '응급 치료', 'rare', 'skill', 1, 'sp_potion', [{ k: '회복', v: 6 }], '체력을 {회복} 회복한다 :하트:', [{ type: 'heal', value: '회복', target: 'self' }], ME, ME, 'fx_heal'),
       card('c_shout', '기합', 'rare', 'skill', 1, 'sp_fire', [{ k: '힘', v: 2 }], '힘 {힘}을 얻는다. 힘만큼 피해가 늘고 턴마다 1 줄어든다', [{ type: 'status', value: '힘', status: 'st_power', target: 'self' }], ME, ME, 'fx_heal', { keywords: ['retain'] }),
       card('c_vine', '가시덩굴', 'rare', 'skill', 1, 'sp_vine', [{ k: '가시', v: 3 }], '3칸 안의 적에게 가시 {가시}. 움직일 때마다 가시만큼 피해', [{ type: 'status', value: '가시', status: 'st_thorn', target: 'foes' }], diamond(3, 1), ME, 'fx_heal'),
@@ -181,6 +200,13 @@
       card('c_bash', '기절 일격', 'epic', 'attack', 2, 'sp_shield', [{ k: '피해', v: 4 }, { k: '기절', v: 1 }], '{피해} 피해를 주고 {기절}턴 기절시킨다', [{ type: 'damage', value: '피해' }, { type: 'status', value: '기절', status: 'st_stun', target: 'foes' }], adj, ME, 'fx_burst'),
       card('c_summon', '불 정령 소환', 'epic', 'summon', 2, 'sp_spirit', [{ k: '턴', v: 4 }], '2칸 안의 빈 칸에 불 정령을 {턴}턴 동안 소환한다', [{ type: 'summon', value: '턴', char: 'ch_spirit' }], diamond(2, 1), ME, 'fx_burst'),
       card('c_rally', '정령 고무', 'rare', 'skill', 1, 'sp_fire', [{ k: '힘', v: 2 }, { k: '회복', v: 4 }], '내 소환수 모두에게 힘 {힘}, 체력 {회복} 회복', [{ type: 'status', value: '힘', status: 'st_power', target: 'summons' }, { type: 'heal', value: '회복', target: 'summons' }], ME, ME, 'fx_heal'),
+      card('c_bomb', '폭탄 덫', 'epic', 'trap', 2, 'sp_bomb', [{ k: '위력', v: 7 }], '2칸 안에 폭탄 설치. 밟으면 주변 1칸 모두에게 {위력} 피해 (1번)', [{ type: 'trap', value: '위력', trap: 'tr_bomb' }], diamond(2, 1), ME, ''),
+      card('c_rootrap', '덩굴 덫', 'rare', 'trap', 1, 'sp_vine', [{ k: '속박', v: 2 }], '2칸 안에 숨겨진 덩굴 설치. 밟은 적을 {속박}턴 움직이지 못하게 한다', [{ type: 'trap', value: '속박', trap: 'tr_root' }], diamond(2, 1), ME, ''),
+      card('c_hook', '갈고리', 'rare', 'attack', 1, 'sp_hook', [{ k: '피해', v: 3 }, { k: '당기기', v: 3 }], '직선 4칸 안의 적에게 {피해} 피해를 주고 {당기기}칸 끌어온다', [{ type: 'damage', value: '피해', target: 'foes' }, { type: 'pull', value: '당기기' }], lines(4), ME, 'fx_slash'),
+      card('c_ember', '불씨 심기', 'rare', 'skill', 1, 'sp_fire', [{ k: '불씨', v: 2 }], '3칸 안의 적에게 불씨 {불씨}. 불씨가 꺼질 때 폭발해 주변에 3 피해', [{ type: 'status', value: '불씨', status: 'st_ember', target: 'foes' }], diamond(3, 1), ME, 'fx_burst', { element: 'el_fire' }),
+      card('c_swarm', '정령의 군세', 'rare', 'attack', 1, 'sp_spirit', [{ k: '피해', v: 3 }], '직선 4칸 안의 적에게 {피해} × 내 소환수 수 만큼 피해', [{ type: 'damage', value: '피해', target: 'foes', per: 'summons' }], lines(4), ME, 'fx_burst', { element: 'el_fire' }),
+      card('c_sacrifice', '정령 폭발', 'epic', 'attack', 1, 'sp_fire', [{ k: '피해', v: 9 }], '3칸 안의 한 곳과 그 주변의 내 소환수를 바친다. 바친 수마다 그 범위의 적에게 {피해} 피해', [{ type: 'sacrifice', value: '피해' }, { type: 'damage', value: '피해', target: 'foes', per: 'sac' }], diamond(3, 0), [[0, 0], ...adj], 'fx_burst', { rotate: false, element: 'el_fire' }),
+      card('c_wave', '물벼락', 'common', 'attack', 1, 'sp_potion', [{ k: '피해', v: 5 }], '직선 3칸 안의 적에게 {피해} 물 피해', [{ type: 'damage', value: '피해', target: 'foes' }], lines(3), ME, 'fx_burst', { element: 'el_water' }),
       card('c_wall', '철벽', 'rare', 'guard', 1, 'sp_shield', [{ k: '방어', v: 12 }], '방어 {방어}을 얻는다', [{ type: 'block', value: '방어' }], ME, ME, 'fx_heal', { reward: false, folder: '진화·합성' }),
       card('c_great', '대검 가르기', 'epic', 'attack', 2, 'sp_sword', [{ k: '피해', v: 11 }], '앞 3칸과 그 너머 3칸에 {피해} 피해', [{ type: 'damage', value: '피해' }], adj, [[-1, 0], [0, 0], [1, 0], [-1, -1], [0, -1], [1, -1]], 'fx_slash', { reward: false, folder: '진화·합성' }),
       card('c_inferno', '화염 폭풍', 'legend', 'attack', 3, 'sp_fire', [{ k: '피해', v: 10 }, { k: '화상', v: 3 }], '주위 2칸 모두에 {피해} 피해, 화상 {화상}', [{ type: 'damage', value: '피해' }, { type: 'status', value: '화상', status: 'st_burn', target: 'foes' }], ME, diamond(2, 1), 'fx_burst', { rotate: false, reward: false, folder: '진화·합성' }),
@@ -211,7 +237,7 @@
       rect(5, 2, 8, 4, 'tl_path'); rect(5, 2, 8, 4, 'tl_roof', null, 'roof');
       [[2, 3], [3, 5], [11, 11], [14, 9], [18, 11], [2, 9]].forEach(p => set(p[0], p[1], 'tl_flower', null, 'deco'));
       [[4, 2], [4, 3], [9, 2], [9, 3]].forEach(p => set(p[0], p[1], 'tl_fence', null, 'deco'));
-      m.bgm = 'bgm_field';
+      m.bgm = 'bgm_field'; m.waypoint = true; set(10, 1, 'tl_path');
       m.objects.push({ type: 'start', x: 2, y: 7 },
         { type: 'npc', x: 4, y: 6, name: '마을 어르신', sprite: 'sp_elder', text: '어서 오게.', pages: [
           { cond: { t: 'noquest', k: 'q_slime' }, text: '어서 오게. 요즘 숲길에 슬라임이 늘어서 유적으로 가는 문을 잠가 두었다네.\n슬라임 두 마리만 잡아 주겠나? :하트:', choices: [
@@ -222,8 +248,11 @@
           { cond: { t: 'questDone', k: 'q_slime' }, text: '유적의 주인은 부하를 불러낸다네. 덫을 깔아 두고 싸우게.' }] },
         { type: 'shop', x: 6, y: 2, name: '숲속 가게', sprite: 'sp_merchant', text: '어서 오세요! 천천히 보세요.', goods: [
           { kind: 'item', id: 'it_potion', price: 15 }, { kind: 'item', id: 'it_sharp', price: 30 }, { kind: 'item', id: 'it_fire', price: 40 }, { kind: 'item', id: 'it_light', price: 60 },
-          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_vine', price: 40 }] },
-        { type: 'npc', x: 2, y: 11, name: '보물상자', sprite: 'sp_chest', text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: 25 }, { a: 'item', k: 'it_fire', n: 1 }, { a: 'remove' }] }] },
+          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }] },
+        { type: 'npc', x: 8, y: 2, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
+          { label: '강화·합성·인챈트', acts: [{ a: 'forge' }] }, { label: '카드 없애기 (금 30)', acts: [{ a: 'removeCard', n: 30 }] }, { label: '그만두기', acts: [] }] }] },
+        { type: 'portal', x: 10, y: 1, toMap: 'm_cave', tx: 1, ty: 1 },
+        { type: 'npc', x: 2, y: 11, name: '보물상자', sprite: 'sp_chest', text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: 25 }, { a: 'item', k: 'it_fire', n: 1 }, { a: 'item', k: 'it_armor', n: 1 }, { a: 'remove' }] }] },
         { type: 'unit', x: 6, y: 8, char: 'ch_ally' },
         { type: 'unit', x: 11, y: 8, char: 'ch_slime' }, { type: 'unit', x: 12, y: 6, char: 'ch_slime' },
         { type: 'unit', x: 16, y: 3, char: 'ch_goblin' }, { type: 'unit', x: 17, y: 9, char: 'ch_pslime' },
@@ -233,17 +262,23 @@
       rect(0, 0, 15, 0, 'tl_wall'); rect(0, 10, 15, 10, 'tl_wall'); rect(0, 0, 0, 10, 'tl_wall'); rect(15, 0, 15, 10, 'tl_wall');
       rect(5, 1, 5, 3, 'tl_wall'); rect(5, 7, 5, 9, 'tl_wall'); rect(9, 4, 9, 6, 'tl_wall');
       rect(11, 2, 14, 8, null, 1); rect(12, 3, 14, 7, null, 2);
-      m.clearGoal = true; m.bgm = 'bgm_battle';
+      m.clearGoal = true; m.bgm = 'bgm_battle'; m.waypoint = true;
       m.objects.push({ type: 'start', x: 1, y: 5 }, { type: 'portal', x: 1, y: 8, toMap: 'm_forest', tx: 19, ty: 7 },
+        { type: 'trigger', x: 1, y: 5, name: '', auto: 'enter', once: true, pages: [{ cond: { t: 'none' }, text: '', choices: [], acts: [{ a: 'cam', k: 'to', x: 13, y: 5 }, { a: 'wait', n: 500 }, { a: 'shake', n: 400 }, { a: 'say', name: '왕슬라임', text: '부글… 부글부글…!' }, { a: 'cam', k: 'back' }, { a: 'say', name: '', text: '유적의 주인이 이쪽을 노려본다. 높은 곳에서 때리면 피해가 늘고, 절벽으로 밀면 떨어뜨릴 수 있다.' }] }] },
         { type: 'trap', x: 3, y: 5, trap: 'tr_floor' }, { type: 'trap', x: 7, y: 5, trap: 'tr_floor' },
         { type: 'unit', x: 7, y: 3, char: 'ch_goblin' }, { type: 'unit', x: 7, y: 7, char: 'ch_pslime' }, { type: 'unit', x: 13, y: 5, char: 'ch_boss' },
         { type: 'npc', x: 2, y: 2, name: '낡은 표지판', sprite: '', text: '바닥의 가시를 조심할 것. 이 맵의 적을 모두 쓰러뜨리면 승리.' });
     });
+    const cave = mkMap('m_cave', '수상한 동굴', 26, 15, 'tl_wall', (m) => {
+      m.bgm = 'bgm_battle';
+      m.gen = { live: true, rooms: 6, floor: 'tl_stone', wall: 'tl_wall', enemies: ['ch_slime', 'ch_pslime', 'ch_goblin'], enemyCount: 5, traps: ['tr_floor'], trapCount: 3, chestGold: 30, chestSprite: 'sp_chest', exitMap: '', exitX: 1, exitY: 1, backMap: 'm_forest', backX: 10, backY: 2 };
+      m.objects.push({ type: 'start', x: 1, y: 1 });
+    });
     const snd = (id, name, wave, f0, f1, dur, vol) => ({ id, name, wave, f0, f1, dur, vol });
 
     return {
-      format: 2, name: '샘플 모험',
-      settings: { startMap: 'm_forest', playerChar: 'ch_hero', handSize: 5, panelColor: '#161824', accentColor: '#ffd75e', startGold: 20, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, showIntent: true,
+      format: 3, name: '샘플 모험',
+      settings: { startMap: 'm_forest', playerChar: 'ch_hero', handSize: 5, panelColor: '#161824', accentColor: '#ffd75e', startGold: 20, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, showIntent: true, heightBonus: 1, fallDamage: 3, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, detectRange: 1, removeEnchantCost: 10, forgeOnly: false,
         titleBgm: 'bgm_title', fieldBgm: 'bgm_field', battleBgm: 'bgm_battle',
         sfx: { step: 's_step', card: 's_card', hit: 's_hit', block: 's_block', heal: 's_heal', die: 's_die', coin: 's_coin', click: 's_click', quest: 's_quest', trap: 's_trap', summon: 's_summon', battle: 's_battle', win: 's_win', lose: 's_lose', door: 's_door' } },
       screens: {
@@ -264,24 +299,38 @@
         { id: 'st_bleed', name: '출혈', icon: 'ic_blood', kind: 'trigger', when: 'turnStart', do: 'hurtSelf', fixed: 1, decay: 'turn', desc: '턴마다 1 피해. 수치는 남은 턴 수' },
         { id: 'st_thorn', name: '가시', icon: 'ic_thorn', kind: 'trigger', when: 'move', do: 'hurtSelf', fixed: 0, decay: 'turn', desc: '한 칸 움직일 때마다 수치만큼 피해. 턴마다 1 감소' },
         { id: 'st_venom', name: '독칼', icon: 'ic_blade', kind: 'trigger', when: 'attack', do: 'hurtFoe', fixed: 0, decay: 'turn', desc: '공격이 맞을 때마다 그 적에게 수치만큼 추가 피해. 턴마다 1 감소' },
+        { id: 'st_root', name: '속박', icon: 'ic_root', kind: 'root', desc: '수치만큼의 턴 동안 움직이지 못한다 (카드는 쓸 수 있다)' },
+        { id: 'st_ember', name: '불씨', icon: 'ic_ember', kind: 'trigger', when: 'expire', do: 'burst', fixed: 3, decay: 'turn', desc: '수치가 다 줄어 사라질 때 폭발해 주변 한 칸 모두에게 3 피해' },
+        { id: 'st_deathburst', name: '폭발하는 몸', icon: 'ic_burn', kind: 'trigger', when: 'death', do: 'burst', fixed: 4, decay: 'none', hide: true, desc: '쓰러질 때 주변 한 칸 모두에게 4 피해 (소환수 패시브)' },
+        { id: 'st_rage', name: '궁지', icon: 'ic_power', kind: 'power', cond: 'hpLow', decay: 'none', desc: '체력이 절반 이하일 때만 주는 피해가 수치만큼 늘어난다' },
         { id: 'st_counter', name: '반격', icon: 'ic_counter', kind: 'trigger', when: 'hurt', do: 'hurtFoe', fixed: 0, decay: 'use', desc: '맞으면 때린 상대에게 수치만큼 피해. 발동할 때마다 1 감소' }],
       traps: [
         { id: 'tr_spike', name: '가시 덫', sprite: 'sp_spike', when: 'enter', who: 'foe', effects: [{ type: 'damage', n: 5 }], uses: 2, hp: 6, turns: 0, hidden: false },
         { id: 'tr_snare', name: '올가미', sprite: 'sp_snare', when: 'enter', who: 'foe', effects: [{ type: 'status', n: 1, status: 'st_stun' }], uses: 1, hp: 0, turns: 0, hidden: true },
+        { id: 'tr_bomb', name: '폭탄', sprite: 'sp_bomb', when: 'enter', who: 'foe', effects: [{ type: 'damage', n: 7 }], uses: 1, hp: 3, turns: 0, hidden: false, radius: 1, effect: 'fx_burst' },
+        { id: 'tr_root', name: '덩굴 덫', sprite: 'sp_snare', when: 'enter', who: 'foe', effects: [{ type: 'status', n: 2, status: 'st_root' }], uses: 1, hp: 0, turns: 0, hidden: true },
         { id: 'tr_floor', name: '바닥 가시', sprite: 'sp_spike', when: 'enter', who: 'any', effects: [{ type: 'damage', n: 3 }], uses: 0, hp: 0, turns: 0, hidden: false }],
       enchants: [
-        { id: 'en_sharp', name: '예리함', color: '#9fd0ff', desc: '주 수치 +2', key: '', add: 2, cost: 0, max: 0, effects: [], keywords: [] },
+        { id: 'en_sharp', name: '예리함', color: '#9fd0ff', desc: '주 수치 +2', key: '', add: 2, cost: 0, max: 0, effects: [], keywords: [], upgradeTo: 'en_sharp2', need: 2 },
+        { id: 'en_sharp2', name: '예리함 II', color: '#58a6ff', desc: '주 수치 +5', key: '', add: 5, cost: 0, max: 0, effects: [], keywords: [] },
         { id: 'en_fire', name: '화염', color: '#ef7d57', desc: '범위 안의 적에게 화상 1', key: '', add: 0, cost: 0, max: 0, effects: [{ type: 'status', n: 1, status: 'st_burn', target: 'foes' }], keywords: [] },
         { id: 'en_light', name: '가벼움', color: '#a7f070', desc: '코스트 -1 (한 번만)', key: '', add: 0, cost: -1, max: 1, effects: [], keywords: [] }],
-      recipes: [{ a: 'c_slash', b: 'c_stab', result: 'c_great' }, { a: 'c_fire', b: 'c_spin', result: 'c_inferno' }],
+      recipes: [{ a: 'c_slash', b: 'c_stab', c: '', result: 'c_great' }, { a: 'c_fire', b: 'c_spin', c: '', result: 'c_inferno' }, { a: 'c_slash', b: 'c_stab', c: 'c_combo', result: 'c_final' }, { rule: true, rarity: 'common', n: 3, resultRarity: 'rare' }],
+      elements: [{ id: 'el_fire', name: '불', color: '#ef7d57', strong: ['el_grass'] }, { id: 'el_water', name: '물', color: '#41a6f6', strong: ['el_fire'] }, { id: 'el_grass', name: '풀', color: '#38b764', strong: ['el_water'] }],
       items: [
         { id: 'it_potion', name: '회복 물약', icon: 'sp_potion', kind: 'heal', value: 12, price: 15, desc: '체력을 12 회복한다' },
         { id: 'it_sharp', name: '예리함의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_sharp', price: 30, desc: '카드에 붙이면 주 수치 +2. 여러 번 겹칠 수 있다' },
         { id: 'it_fire', name: '화염의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_fire', price: 40, desc: '카드에 붙이면 범위 안의 적에게 화상 1' },
         { id: 'it_light', name: '가벼움의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_light', price: 60, desc: '카드에 붙이면 코스트 -1 (카드마다 한 번)' },
+        { id: 'it_sharp2', name: '예리함 II의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_sharp2', price: 90, desc: '카드에 붙이면 주 수치 +5. 예리함 주문서 2장을 가방에서 합쳐도 만들어진다' },
+        { id: 'it_ring', name: '힘의 반지', icon: 'sp_ring', kind: 'relic', price: 80, bonus: { dmg: 1 }, status: '', n: 1, desc: '유물. 주는 피해 +1' },
+        { id: 'it_hourglass', name: '모래시계', icon: 'sp_ring', kind: 'relic', price: 120, bonus: { hand: 1 }, status: '', n: 1, desc: '유물. 손패 +1' },
+        { id: 'it_sword', name: '강철 검', icon: 'sp_sword', kind: 'equip', slot: 'weapon', price: 60, bonus: { dmg: 1 }, status: '', n: 1, desc: '무기. 주는 피해 +1' },
+        { id: 'it_armor', name: '가죽 갑옷', icon: 'sp_armor', kind: 'equip', slot: 'armor', price: 50, bonus: { maxHp: 6, block: 1 }, status: '', n: 1, desc: '방어구. 최대 체력 +6, 턴 시작 방어 +1' },
+        { id: 'it_thorn', name: '가시 부적', icon: 'sp_ring', kind: 'equip', slot: 'acc', price: 70, bonus: {}, status: 'st_counter', n: 2, desc: '장신구. 전투 시작 시 반격 2' },
         { id: 'it_key', name: '낡은 열쇠', icon: 'sp_key', kind: 'key', price: 0, desc: '어딘가의 문을 여는 열쇠. 이벤트 조건에 쓴다' }],
       quests: [
-        { id: 'q_slime', name: '슬라임 퇴치', desc: '숲길의 슬라임 두 마리를 잡고 마을 어르신에게 돌아가자.', goal: { t: 'kill', k: 'ch_slime', n: 2 }, reward: { gold: 30, item: 'it_sharp', card: '' }, auto: false }],
+        { id: 'q_slime', name: '슬라임 퇴치', desc: '숲길의 슬라임 두 마리를 잡고 마을 어르신에게 돌아가자.', goal: { t: 'kill', k: 'ch_slime', n: 2 }, reward: { gold: 30, exp: 10, item: 'it_sharp', card: '' }, auto: false }],
       sounds: [
         snd('s_step', '발걸음', 'noise', 500, 300, 0.04, 0.12), snd('s_card', '카드 쓰기', 'triangle', 520, 880, 0.08, 0.3), snd('s_hit', '타격', 'noise', 1400, 300, 0.12, 0.45),
         snd('s_block', '막기', 'square', 180, 120, 0.08, 0.25), snd('s_heal', '회복', 'sine', 520, 1040, 0.25, 0.35), snd('s_die', '쓰러짐', 'sawtooth', 300, 50, 0.35, 0.35),
@@ -294,10 +343,10 @@
         { id: 'bgm_battle', name: '전투', bpm: 150, wave: 'sawtooth', vol: 0.14, tracks: ['A3 A3 C4 A3 E4 - D4 C4 A3 A3 C4 A3 G4 - E4 D4 F3 F3 A3 F3 C4 - A3 F3 G3 G3 B3 G3 D4 - B3 G3', 'A1 - A1 - A1 - A1 - A1 - A1 - A1 - A1 - F1 - F1 - F1 - F1 - G1 - G1 - G1 - G1 -'] }],
       tiles: [
         { id: 'tl_grass', name: '풀밭', sprite: 't_grass', color: '#3e8948', walk: true, tall: 0 },
-        { id: 'tl_path', name: '흙길', sprite: 't_path', color: '#b8875a', walk: true, tall: 0 },
+        { id: 'tl_path', name: '흙길', sprite: 't_path', color: '#b8875a', walk: true, tall: 0, edge: true, edgeColor: '#8f563b' },
         { id: 'tl_stone', name: '돌바닥', sprite: 't_stone', color: '#5a6988', walk: true, tall: 0 },
         { id: 'tl_wall', name: '벽', sprite: 't_wall', color: '#333c57', walk: false, tall: 2 },
-        { id: 'tl_water', name: '물', sprite: 't_water', color: '#0099db', walk: false, tall: 0 },
+        { id: 'tl_water', name: '물', sprite: 't_water', color: '#0099db', walk: false, tall: 0, edge: true, edgeColor: '#0f5f8a' },
         { id: 'tl_tree', name: '나무', sprite: 't_tree', color: '#265c42', walk: false, tall: 1 },
         { id: 'tl_flower', name: '꽃 (장식)', sprite: 't_flower', color: '#ffcd75', walk: true, tall: 0 },
         { id: 'tl_fence', name: '울타리 (장식)', sprite: 't_fence', color: '#8f563b', walk: false, tall: 0 },
@@ -313,15 +362,17 @@
         { id: 'fx_burst', name: '폭발', kind: 'attack', frames: ['fx_burst0', 'fx_burst1', 'fx_burst2'], frameMs: 70, shake: true, flash: '#ffcd75', sound: '' },
         { id: 'fx_heal', name: '반짝임', kind: 'buff', frames: ['fx_heal0', 'fx_heal1', 'fx_heal2'], frameMs: 90, shake: false, flash: '', sound: '' }],
       chars: [
-        { id: 'ch_hero', name: '주인공', side: 'player', sprite: 'sp_hero', walkSprite: 'sp_hero_walk', attackSprite: 'sp_hero_atk', hp: 30, move: 3, energy: 3, aggro: 4, deck: [{ card: 'c_slash', n: 3 }, { card: 'c_stab', n: 2 }, { card: 'c_guard', n: 3 }, { card: 'c_roll', n: 1 }, { card: 'c_combo', n: 1 }, { card: 'c_trap', n: 1 }, { card: 'c_bleed', n: 1 }] },
+        { id: 'ch_hero', name: '주인공', side: 'player', sprite: 'sp_hero', walkSprite: 'sp_hero_walk', attackSprite: 'sp_hero_atk', spriteBack: 'sp_hero_back', walkBack: 'sp_hero_backwalk', hp: 30, move: 3, energy: 3, aggro: 4, deck: [{ card: 'c_slash', n: 3 }, { card: 'c_stab', n: 2 }, { card: 'c_guard', n: 3 }, { card: 'c_roll', n: 1 }, { card: 'c_combo', n: 1 }, { card: 'c_trap', n: 1 }, { card: 'c_bleed', n: 1 }] },
         { id: 'ch_ally', name: '동료 기사', side: 'ally', sprite: 'sp_ally', walkSprite: 'sp_ally_walk', attackSprite: 'sp_ally_atk', hp: 18, move: 3, energy: 1, aggro: 4, ai: 'rush', follow: true, deck: [{ card: 'c_slash', n: 1 }] },
-        { id: 'ch_spirit', name: '불 정령', side: 'summon', sprite: 'sp_spirit', hp: 8, move: 3, energy: 1, ai: 'rush', life: 4, deck: [{ card: 'e_bite', n: 1 }] },
-        { id: 'ch_slime', name: '슬라임', side: 'enemy', sprite: 'sp_slime', hp: 10, move: 2, energy: 1, aggro: 3, ai: 'rush', gold: 8, deck: [{ card: 'e_bite', n: 1 }] },
-        { id: 'ch_pslime', name: '독 슬라임', side: 'enemy', sprite: 'sp_pslime', hp: 9, move: 2, energy: 1, aggro: 3, ai: 'flee', gold: 10, deck: [{ card: 'e_sting', n: 1 }] },
-        { id: 'ch_goblin', name: '고블린', side: 'enemy', sprite: 'sp_goblin', walkSprite: 'sp_goblin_walk', hp: 8, move: 2, energy: 1, aggro: 5, ai: 'ranged', gold: 12, deck: [{ card: 'e_rock', n: 1 }] },
-        { id: 'ch_boss', name: '왕슬라임', side: 'enemy', sprite: 'sp_boss', hp: 34, move: 2, energy: 2, aggro: 5, ai: 'rush', gold: 60, deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }, { card: 'e_call', n: 1 }] }],
+        { id: 'ch_spirit', name: '불 정령', side: 'summon', sprite: 'sp_spirit', hp: 8, move: 3, energy: 1, ai: 'rush', life: 4, element: 'el_fire', passives: [{ status: 'st_deathburst', n: 1 }], deck: [{ card: 'e_bite', n: 1 }] },
+        { id: 'ch_slime', name: '슬라임', side: 'enemy', sprite: 'sp_slime', hp: 10, move: 2, energy: 1, aggro: 3, ai: 'rush', gold: 8, exp: 6, element: 'el_grass', deck: [{ card: 'e_bite', n: 1 }] },
+        { id: 'ch_pslime', name: '독 슬라임', side: 'enemy', sprite: 'sp_pslime', hp: 9, move: 2, energy: 1, aggro: 3, ai: 'flee', gold: 10, exp: 8, element: 'el_water', deck: [{ card: 'e_sting', n: 1 }] },
+        { id: 'ch_goblin', name: '고블린', side: 'enemy', sprite: 'sp_goblin', walkSprite: 'sp_goblin_walk', hp: 8, move: 2, energy: 1, aggro: 5, ai: 'ranged', gold: 12, exp: 8, deck: [{ card: 'e_rock', n: 1 }] },
+        { id: 'ch_boss', name: '왕슬라임', side: 'enemy', sprite: 'sp_boss', hp: 34, move: 2, energy: 2, aggro: 5, ai: 'guard', gold: 60, exp: 40, element: 'el_fire', passives: [{ status: 'st_rage', n: 2 }],
+          phases: [{ at: 50, text: '왕슬라임이 날뛰기 시작했다!', status: 'st_power', n: 2, heal: 0, ai: 'rush', summon: 'ch_slime', deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }] }],
+          deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }, { card: 'e_call', n: 1 }] }],
       cards,
-      maps: [forest, ruin],
+      maps: [forest, ruin, cave],
       scripts: [
         { name: '기본 규칙', enabled: true, code: [
           '// 여기에 자바스크립트로 게임 규칙을 덧붙일 수 있습니다.',
@@ -379,7 +430,7 @@
     const hero = s.chars[0];
     hero.deck = [];
     return Object.assign(s, {
-      name: name || '새 게임', cards: [], chars: [hero], recipes: [], quests: [], enchants: [], items: [], traps: [],
+      name: name || '새 게임', cards: [], chars: [hero], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [],
       maps: [{ id: 'm_1', name: '첫 맵', w: 16, h: 10, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(160).fill('tl_grass'), heights: new Array(160).fill(0), deco: new Array(160).fill(''), roof: new Array(160).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
       scripts: [s.scripts[0]], settings: Object.assign(s.settings, { startMap: 'm_1', startGold: 0 }),
       screens: Object.assign(s.screens, { title: Object.assign(s.screens.title, { text: name || '새 게임', sub: '' }) })

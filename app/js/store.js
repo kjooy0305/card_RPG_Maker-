@@ -6,7 +6,7 @@
   const CAT_DIR = { char: '캐릭터', card: '카드그림', tile: '타일', effect: '이펙트', icon: '아이콘', ui: '화면', etc: '기타' };
   const RUNTIME = ['pixel.js', 'font.js', 'audio.js', 'core.js', 'world.js', 'battle.js', 'screens.js']; // 게임에 들어가는 파일 (이 순서대로)
   // project.json 에 통째로 들어가는 작은 목록들
-  const INLINE = ['settings', 'screens', 'palette', 'rarities', 'statuses', 'tiles', 'traps', 'enchants', 'recipes', 'items', 'quests', 'sounds', 'music'];
+  const INLINE = ['settings', 'screens', 'palette', 'rarities', 'statuses', 'tiles', 'traps', 'enchants', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements', 'i18n'];
   const clean = (s) => String(s || '이름없음').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 60) || '이름없음';
   const J = (o) => JSON.stringify(o, null, 1);
 

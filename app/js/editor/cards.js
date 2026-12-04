@@ -4,14 +4,16 @@
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const view = { by: 'rarity', q: '', closed: {}, sub: 'card' };
   const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['status', '기믹·상태 부여'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'],
-    ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '덫 설치'], ['summon', '소환']];
+    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '덫 설치'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
+  const PER = [['', '그대로'], ['summons', '× 내 소환수 수'], ['sac', '× 방금 바친 수'], ['hand', '× 손패 장수'], ['traps', '× 내 덫 수'], ['lost', '× 잃은 체력 5마다']];
   const TARGETS = {
     damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두']],
     heal: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
     block: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
-    status: [['foes', '범위 안의 적'], ['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']]
+    status: [['foes', '범위 안의 적'], ['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
+    cleanse: [['self', '자신'], ['allies', '범위 안의 아군'], ['foes', '범위 안의 적']]
   };
-  const NOTE = { push: '범위 안의 적', move: '빈 칸만 고를 수 있음', draw: '자신', energy: '자신', trap: '범위의 칸마다 (수치 = 위력)', summon: '범위의 빈 칸에 (수치 = 머무는 턴, 0이면 계속)' };
+  const NOTE = { pull: '범위 안의 적을 내 쪽으로', sacrifice: '범위 안의 내 소환수 (수치는 쓰지 않음)', push: '범위 안의 적 (낭떠러지로 밀면 추락 피해)', move: '빈 칸만 고를 수 있음', draw: '자신', energy: '자신', trap: '범위의 칸마다 (수치 = 위력)', summon: '범위의 빈 칸에 (수치 = 머무는 턴, 0이면 계속)' };
   const TYPES = Object.entries(CE.TYPE_NAMES);
 
   // 효과 목록 편집표. o.values 가 있으면 카드 수치 이름을 고르고, 없으면 숫자(n)를 직접 넣는다. o.types 로 종류를 줄일 수 있다.
@@ -26,7 +28,7 @@
       if (e.type === 'trap' && !CE.byId(P.traps, e.trap) && P.traps[0]) e.trap = P.traps[0].id;
       if (e.type === 'summon' && !CE.byId(P.chars, e.char)) e.char = (P.chars.find(c => c.side === 'summon') || P.chars.find(c => c.side !== 'player') || {}).id || '';
       const cells = [h('td', null, U.sel(e, 'type', types, rer))];
-      if (e.type === 'move') cells.push(h('td'));
+      if (e.type === 'move' || e.type === 'sacrifice' || e.type === 'cleanse') cells.push(h('td'));
       else if (o.values) cells.push(h('td', null, o.values.length ? U.sel(e, 'value', o.values.map(v => [v.k, v.k + ' (' + v.v + ')']), aft) : h('span', { className: 'hint' }, '수치를 먼저 추가')));
       else cells.push(h('td', null, U.num(e, 'n', { min: 0, after: o.after })));
       if (e.type === 'status') cells.push(h('td', null, U.sel(e, 'status', P.statuses.map(s => [s.id, s.name]), aft)));
@@ -35,6 +37,7 @@
       else cells.push(h('td'));
       if (TARGETS[e.type] && !o.noTarget) { if (!TARGETS[e.type].some(p => p[0] === e.target)) e.target = TARGETS[e.type][0][0]; cells.push(h('td', null, U.sel(e, 'target', TARGETS[e.type], aft))); }
       else cells.push(h('td', { className: 'hint' }, o.noTarget ? '' : (NOTE[e.type] || '')));
+      cells.push(h('td', null, o.values && !['move', 'sacrifice', 'cleanse'].includes(e.type) ? U.sel(e, 'per', PER, aft) : ''));
       cells.push(h('td', null, U.btn('▲', () => { if (i) { list.splice(i - 1, 0, list.splice(i, 1)[0]); ed.touch(); ed.render(); } }, 'mini'), U.btn('✕', () => { list.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')));
       t.appendChild(h('tr', null, cells));
     });
@@ -145,7 +148,7 @@
         const users = P.chars.filter(ch => (ch.deck || []).some(d => d.card === c.id)).map(ch => ch.name);
         if (!await U.sure('"' + c.name + '" 카드를 지울까요?' + (users.length ? ' (덱에서 쓰는 캐릭터: ' + users.join(', ') + ')' : ''))) return;
         P.cards.splice(P.cards.indexOf(c), 1); P.chars.forEach(ch => { ch.deck = (ch.deck || []).filter(d => d.card !== c.id); });
-        P.recipes = P.recipes.filter(r => r.a !== c.id && r.b !== c.id && r.result !== c.id);
+        P.recipes = P.recipes.filter(r => r.rule || (r.a !== c.id && r.b !== c.id && r.c !== c.id && r.result !== c.id));
         ed.sel.card = null; ed.touch(); ed.render();
       }, 'bad')));
 
@@ -155,7 +158,7 @@
     f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('span', { className: 'lbl' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders', onchange: () => ed.render() } }), folders));
     f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, o), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
       U.chk(c, 'reward', '전투 보상에 나옴', { def: true })));
-    f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' })));
+    f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' }), P.elements.length ? [h('span', { className: 'lbl' }, '속성'), U.pick(c, 'element', P.elements, { none: '(쓰는 캐릭터의 속성)' })] : null));
     const kw = (k) => h('label', { className: 'chk', title: CE.KEYWORDS[k][1] }, h('input', { type: 'checkbox', checked: c.keywords.includes(k), onchange: (e) => { c.keywords = c.keywords.filter(z => z !== k); if (e.target.checked) c.keywords.push(k); ed.touch(); upd(); } }), CE.KEYWORDS[k][0]);
     f.appendChild(U.row('키워드', Object.keys(CE.KEYWORDS).map(kw), h('span', { className: 'lbl', title: '이번 턴에 이미 다른 카드를 쓴 뒤라면 주 수치에 더해지는 값. 0이면 없음' }, '연계 +'), U.num(c, 'combo', { min: 0, max: 99, after: upd })));
 
@@ -222,7 +225,7 @@
     f.appendChild(U.txt(c, 'script', { area: true, rows: 3, cls: 'codebox', attrs: { style: 'height:70px;min-height:60px', spellcheck: false } }));
 
     upd();
-    const inRecipes = P.recipes.filter(r => r.a === c.id || r.b === c.id || r.result === c.id).map(r => [r.a, r.b].map(id => (CE.byId(P.cards, id) || {}).name || '?').join(' + ') + ' → ' + ((CE.byId(P.cards, r.result) || {}).name || '?'));
+    const inRecipes = P.recipes.filter(r => !r.rule && (r.a === c.id || r.b === c.id || r.c === c.id || r.result === c.id)).map(r => [r.a, r.b, r.c].filter(Boolean).map(id => (CE.byId(P.cards, id) || {}).name || '?').join(' + ') + ' → ' + ((CE.byId(P.cards, r.result) || {}).name || '?'));
     const side = h('div', { className: 'col side' }, h('h3', null, '게임에서 보이는 모습'), prev,
       h('h3', null, '범위 미리보기'), mini, h('div', { className: 'hint' }, '파랑: 쓸 수 있는 칸 · 빨강: 위쪽을 겨눴을 때 맞는 범위'),
       h('h3', null, '조합법'), h('div', { className: 'hint' }, inRecipes.length ? inRecipes.join('\n') : '이 카드가 들어간 조합법이 없습니다.'),
@@ -245,6 +248,7 @@
       h('span', { className: 'lbl', title: '같은 인챈트를 한 카드에 몇 번까지 겹칠 수 있나. 0이면 제한 없음' }, '겹치기 한도'), U.num(e, 'max', { min: 0, max: 99 })));
     const kw = (k) => h('label', { className: 'chk', title: CE.KEYWORDS[k][1] }, h('input', { type: 'checkbox', checked: e.keywords.includes(k), onchange: (ev) => { e.keywords = e.keywords.filter(z => z !== k); if (ev.target.checked) e.keywords.push(k); ed.touch(); } }), CE.KEYWORDS[k][0]);
     f.appendChild(U.row('키워드 부여', Object.keys(CE.KEYWORDS).map(kw)));
+    f.appendChild(U.row('윗단계', U.pick(e, 'upgradeTo', P.enchants.filter(x => x !== e)), h('span', { className: 'lbl' }, '주문서'), U.num(e, 'need', { min: 2, max: 9, ph: '2' }), h('span', { className: 'hint' }, '장을 가방에서 합치면 윗단계 주문서 1장 (윗단계에도 주문서 아이템이 있어야 함)')));
     f.appendChild(h('h3', null, '추가 효과 (카드를 쓸 때 카드 효과 뒤에 함께 실행)'));
     f.appendChild(CE.effectTable(P, e.effects, { types: ['damage', 'block', 'heal', 'status', 'draw', 'energy', 'push'] }));
     f.appendChild(h('div', { className: 'hint' }, '추가 효과는 그 카드의 범위를 그대로 씁니다. 숫자는 고정값입니다.'));
@@ -258,19 +262,26 @@
 
   function recipeForm(P) {
     const f = h('div', { className: 'col form' });
-    f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '조합법'), h('span', { className: 'grow' }), U.btn('+ 조합법', () => {
-      if (P.cards.length < 2) return U.status('카드를 먼저 만드세요', 'bad');
-      P.recipes.push({ a: P.cards[0].id, b: P.cards[1].id, result: P.cards[0].id }); ed.touch(); ed.render();
-    }, 'pri')));
-    const opts = P.cards.map(c => [c.id, c.name + ' (' + ((CE.byId(P.rarities, c.rarity) || {}).name || '?') + ')']);
+    f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '조합법'), h('span', { className: 'grow' }),
+      U.btn('+ 카드 조합', () => { if (P.cards.length < 2) return U.status('카드를 먼저 만드세요', 'bad'); P.recipes.push({ a: P.cards[0].id, b: P.cards[1].id, c: '', result: P.cards[0].id }); ed.touch(); ed.render(); }, 'pri'),
+      U.btn('+ 등급 규칙', () => { P.recipes.push({ rule: true, rarity: P.rarities[0].id, n: 3, resultRarity: (P.rarities[1] || P.rarities[0]).id }); ed.touch(); ed.render(); })));
+    const opts = P.cards.map(c => [c.id, c.name + ' (' + ((CE.byId(P.rarities, c.rarity) || {}).name || '?') + ')']), rars = P.rarities.map(r => [r.id, r.name]);
+    const del = (i) => U.btn('✕', () => { P.recipes.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad');
+    f.appendChild(h('h3', null, '카드 조합 (정해 둔 카드끼리)'));
     const t = h('table', { className: 't', style: 'width:auto' });
-    P.recipes.forEach((r, i) => t.appendChild(h('tr', null,
-      h('td', null, U.sel(r, 'a', opts)), h('td', null, '+'), h('td', null, U.sel(r, 'b', opts)), h('td', null, '→'), h('td', null, U.sel(r, 'result', opts)),
-      h('td', null, U.btn('✕', () => { P.recipes.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')))));
+    P.recipes.forEach((r, i) => { if (!r.rule) t.appendChild(h('tr', null,
+      h('td', null, U.sel(r, 'a', opts)), h('td', null, '+'), h('td', null, U.sel(r, 'b', opts)), h('td', null, '+'), h('td', null, U.sel(r, 'c', [['', '(없음 — 2장 조합)']].concat(opts))),
+      h('td', null, '→'), h('td', null, U.sel(r, 'result', opts)), h('td', null, del(i)))); });
     f.appendChild(t);
+    f.appendChild(h('h3', null, '등급 규칙 (같은 등급 여러 장 → 윗등급 무작위 1장)'));
+    const t2 = h('table', { className: 't', style: 'width:auto' });
+    P.recipes.forEach((r, i) => { if (r.rule) t2.appendChild(h('tr', null,
+      h('td', null, U.sel(r, 'rarity', rars)), h('td', null, U.sel(r, 'n', [[2, '2장'], [3, '3장']], { num: true })), h('td', null, '→'), h('td', null, U.sel(r, 'resultRarity', rars)), h('td', { className: 'hint' }, '카드 중 무작위 (보상에 나오는 카드만)'), h('td', null, del(i)))); });
+    f.appendChild(t2);
     if (!P.recipes.length) f.appendChild(h('div', { className: 'empty' }, '조합법이 없습니다. 지금은 어떤 카드를 합쳐도 바탕 카드의 주 수치만 오릅니다.'));
-    f.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '순서는 상관없습니다 (A+B = B+A). 결과 카드는 바탕 카드에 붙어 있던 인챈트를 물려받습니다. 한 번 성공한 조합법은 그 뒤로 결과가 미리 보입니다.'));
-    return [f, h('div', { className: 'col side' }, h('h3', null, '틀린 조합일 때'), h('div', { className: 'hint' }, '바탕 카드의 주 수치가 "강화 1단계마다 +" 값만큼 영구히 오릅니다. 강화 단계와는 따로 쌓입니다.'))];
+    f.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '순서는 상관없습니다. 합성은 바탕 1장 + 재료 1~2장입니다. 결과 카드는 바탕 카드에 붙어 있던 인챈트를 물려받습니다. 한 번 성공한 카드 조합은 그 뒤로 결과가 미리 보입니다.'));
+    return [f, h('div', { className: 'col side' }, h('h3', null, '틀린 조합일 때'), h('div', { className: 'hint' }, '바탕 카드의 주 수치가 "강화 1단계마다 +" 값 × 재료 수만큼 영구히 오릅니다. 강화 단계와는 따로 쌓입니다.'),
+      h('h3', null, '어디서 합성하나'), h('div', { className: 'hint' }, '기본은 게임 메뉴의 덱 화면입니다. "화면·설정" 탭에서 "대장간에서만"을 켜면, NPC 이벤트의 "대장간 열기" 명령으로만 강화·합성·인챈트를 할 수 있습니다.'))];
   }
 
   ed.tabs.cards = {

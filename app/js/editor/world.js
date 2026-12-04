@@ -16,7 +16,7 @@
       SIDES.forEach(([side, label]) => {
         const mine = P.chars.filter(c => c.side === side);
         list.appendChild(U.group(label, mine.length, () => {
-          const c = { id: CE.uid('ch'), name: '새 ' + label, side, sprite: '', hp: side === 'player' ? 30 : 10, move: side === 'player' ? 3 : 2, energy: side === 'player' ? 3 : 1, aggro: 4, ai: 'rush', gold: side === 'enemy' ? 5 : 0, life: side === 'summon' ? 3 : 0, deck: [] };
+          const c = { id: CE.uid('ch'), name: '새 ' + label, side, sprite: '', hp: side === 'player' ? 30 : 10, move: side === 'player' ? 3 : 2, energy: side === 'player' ? 3 : 1, aggro: 4, ai: 'rush', gold: side === 'enemy' ? 5 : 0, exp: side === 'enemy' ? 5 : 0, life: side === 'summon' ? 3 : 0, deck: [], passives: [], phases: [] };
           P.chars.push(c); ed.sel.char = c.id; ed.touch(); ed.render();
         }, mine.map(c => U.item(cur === c, () => { ed.sel.char = c.id; ed.render(); }, U.thumb(CE.byId(P.sprites, c.sprite), 24), c.name, h('span', { className: 'sub' }, 'HP ' + c.hp)))));
       });
@@ -35,7 +35,8 @@
       f.appendChild(U.row('진영', U.sel(cur, 'side', SIDES, { after: () => ed.render() })));
       f.appendChild(U.row('체력', U.num(cur, 'hp', { min: 1, attrs: nameDone }), h('span', { className: 'lbl' }, '턴당 이동'), U.num(cur, 'move', { min: 0, max: 12 }),
         h('span', { className: 'lbl' }, '턴당 에너지'), U.num(cur, 'energy', { min: 0, max: 10 })));
-      if (cur.side === 'enemy') f.appendChild(U.row('인식 거리', U.num(cur, 'aggro', { min: 1, max: 20 }), h('span', { className: 'lbl' }, '쓰러뜨리면 금'), U.num(cur, 'gold', { min: 0 })));
+      if (cur.side === 'enemy') f.appendChild(U.row('인식 거리', U.num(cur, 'aggro', { min: 1, max: 20 }), h('span', { className: 'lbl' }, '쓰러뜨리면 금'), U.num(cur, 'gold', { min: 0 }), h('span', { className: 'lbl' }, '경험치'), U.num(cur, 'exp', { min: 0 })));
+      if (P.elements.length) f.appendChild(U.row('속성', U.pick(cur, 'element', P.elements), h('span', { className: 'hint' }, '이 캐릭터가 쓰는 카드의 기본 속성이자, 맞을 때의 상성')));
       if (cur.side !== 'player') f.appendChild(U.row('행동 방식', U.sel(cur, 'ai', Object.entries(CE.AI_NAMES))));
       if (cur.side === 'ally') f.appendChild(U.row('동료', U.chk(cur, 'follow', '주인공이 옆에 오면 동료가 되어 따라다닌다 (맵을 옮겨도 함께)')));
       if (cur.side === 'summon') f.appendChild(U.row('머무는 턴', U.num(cur, 'life', { min: 0, max: 99 }), h('span', { className: 'hint' }, '0이면 전투가 끝날 때까지. 카드의 소환 수치가 있으면 그 값이 우선')));
@@ -43,6 +44,24 @@
       f.appendChild(U.row('서 있을 때', U.spritePick(cur, 'sprite', { cat: 'char' })));
       f.appendChild(U.row('걸을 때', U.spritePick(cur, 'walkSprite', { cat: 'char' }), h('span', { className: 'hint' }, '여러 장면짜리 그림. 비우면 통통 튀며 이동')));
       f.appendChild(U.row('공격할 때', U.spritePick(cur, 'attackSprite', { cat: 'char' }), h('span', { className: 'hint' }, '공격 카드를 쓸 때 한 번 재생 (예: 검 휘두르기 3장면)')));
+      f.appendChild(U.row('뒷모습', U.spritePick(cur, 'spriteBack', { cat: 'char' }), h('span', { className: 'lbl' }, '뒷모습 걷기'), U.spritePick(cur, 'walkBack', { cat: 'char' }), h('span', { className: 'hint' }, '위쪽을 볼 때. 비우면 앞모습을 씀 (왼쪽은 자동으로 뒤집음)')));
+      // 패시브: 전투가 시작될 때 처음부터 걸려 있는 기믹
+      f.appendChild(h('h3', null, '패시브 기믹 (전투 시작부터 걸려 있음)'));
+      cur.passives.forEach((ps, i) => f.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.pick(ps, 'status', P.statuses), ' 수치 ', U.num(ps, 'n', { min: 1 }), U.btn('✕', () => { cur.passives.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
+      f.appendChild(U.btn('+ 패시브', () => { if (!P.statuses.length) return; cur.passives.push({ status: P.statuses[0].id, n: 1 }); ed.touch(); ed.render(); }, 'mini'));
+      f.appendChild(h('div', { className: 'hint' }, '예: 소환수에게 "쓰러질 때 주변에 피해" 기믹, 보스에게 "피해를 받을 때 반격" 기믹. 사라지지 않게 하려면 그 기믹의 "사라지기"를 "전투가 끝날 때까지"로 두세요.'));
+      if (cur.side === 'enemy') {
+        f.appendChild(h('h3', null, '단계 (체력이 줄면 달라지는 보스 패턴)'));
+        cur.phases.forEach((ph, i) => {
+          ph.deck = ph.deck || [];
+          f.appendChild(h('div', { className: 'page' }, h('div', { className: 'bar' }, '체력이 ', U.num(ph, 'at', { min: 1, max: 99 }), '% 아래로 내려가면', h('span', { className: 'grow' }), U.btn('단계 삭제', () => { cur.phases.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')),
+            U.row('알림 글', U.txt(ph, 'text', { ph: cur.name + '의 기세가 변했다!' })),
+            U.row('기믹 얻기', U.pick(ph, 'status', P.statuses), U.num(ph, 'n', { min: 1 }), h('span', { className: 'lbl' }, '체력 회복'), U.num(ph, 'heal', { min: 0 })),
+            U.row('행동 방식', U.sel(ph, 'ai', [['', '(그대로)']].concat(Object.entries(CE.AI_NAMES))), h('span', { className: 'lbl' }, '부하 소환'), U.pick(ph, 'summon', P.chars.filter(c => c.side !== 'player'))),
+            U.row('카드 바꾸기', ph.deck.map((d, j) => [U.sel(d, 'card', P.cards.map(c => [c.id, c.name])), U.btn('✕', () => { ph.deck.splice(j, 1); ed.touch(); ed.render(); }, 'mini bad')]), U.btn('+ 카드', () => { if (P.cards[0]) { ph.deck.push({ card: P.cards[0].id, n: 1 }); ed.touch(); ed.render(); } }, 'mini'), h('span', { className: 'hint' }, ph.deck.length ? '' : '비워 두면 쓰던 카드 그대로'))));
+        });
+        f.appendChild(U.btn('+ 단계', () => { cur.phases.push({ at: 50, text: '', status: '', n: 1, heal: 0, ai: '', summon: '', deck: [] }); ed.touch(); ed.render(); }, 'mini'));
+      }
       f.appendChild(h('h3', null, cur.side === 'player' ? '시작 덱' : '쓰는 카드'));
       f.appendChild(h('div', { className: 'hint' }, cur.side === 'player' ? '전투에서 이 덱을 섞어 손패로 뽑습니다.' : '에너지가 되는 만큼, 가장 효과가 큰 카드를 골라 씁니다. 다음에 쓸 카드는 전투 중 머리 위에 미리 보입니다.'));
       const t = h('table', { className: 't', style: 'width:auto' });
@@ -83,9 +102,11 @@
 
   /* ---------- 조건 · 명령 편집 부품 ---------- */
   const CONDS = [['none', '항상'], ['sw', '스위치가 켜져 있으면'], ['nosw', '스위치가 꺼져 있으면'], ['noquest', '퀘스트를 아직 안 받았으면'], ['quest', '퀘스트 진행 중이면'],
-    ['questReady', '퀘스트 목표를 달성했으면'], ['questDone', '퀘스트를 끝냈으면'], ['item', '아이템을 가졌으면']];
+    ['questReady', '퀘스트 목표를 달성했으면'], ['questDone', '퀘스트를 끝냈으면'], ['item', '아이템·유물·장비를 가졌으면'], ['level', '레벨이 이 이상이면']];
   const ACTS = [['say', '대사'], ['sw', '스위치 바꾸기'], ['quest', '퀘스트 시작'], ['questDone', '퀘스트 완료·보상'], ['gold', '금 주기'], ['item', '아이템 주기'], ['take', '아이템 가져가기'],
-    ['card', '카드 주기'], ['heal', '체력 모두 회복'], ['remove', '이 오브젝트 없애기'], ['join', '동료로 합류'], ['goto', '다른 맵으로'], ['win', '게임 승리'], ['code', '코드 실행']];
+    ['card', '카드 주기'], ['exp', '경험치 주기'], ['heal', '체력 모두 회복'], ['remove', '이 오브젝트 없애기'], ['join', '동료로 합류'], ['forge', '대장간 열기 (강화·합성·인챈트)'], ['removeCard', '카드 없애기 서비스'],
+    ['goto', '다른 맵으로'], ['win', '게임 승리'], ['code', '코드 실행'],
+    ['wait', '연출: 기다리기'], ['fade', '연출: 화면 어둡게/밝게'], ['shake', '연출: 화면 흔들기'], ['cam', '연출: 카메라 옮기기'], ['moveNpc', '연출: 이 NPC 걷기'], ['movePlayer', '연출: 주인공 걷기'], ['sfx', '연출: 효과음']];
   function switches(P) {
     const s = new Set();
     const c = (o) => { if (o && (o.t === 'sw' || o.t === 'nosw') && o.k) s.add(o.k); };
@@ -100,6 +121,7 @@
     const out = [U.sel(c, 't', CONDS, { after: () => { c.k = ''; redraw(); } })];
     if (c.t === 'sw' || c.t === 'nosw') out.push(swInput(P, c, 'k'));
     else if (c.t === 'item') out.push(U.pick(c, 'k', P.items), ' × ', U.num(c, 'n', { min: 1 }));
+    else if (c.t === 'level') out.push(U.num(c, 'n', { min: 1 }));
     else if (c.t !== 'none') out.push(U.pick(c, 'k', P.quests));
     return out;
   }
@@ -110,7 +132,13 @@
       if (a.a === 'say') r.appendChild(U.txt(a, 'text', { ph: '대사' }));
       else if (a.a === 'sw') { if (a.on == null) a.on = true; r.append(...swInput(P, a, 'k'), U.sel(a, 'on', [[true, '켜기'], [false, '끄기']], { after: () => { a.on = String(a.on) !== 'false'; } })); }
       else if (a.a === 'quest' || a.a === 'questDone') r.appendChild(U.pick(a, 'k', P.quests));
-      else if (a.a === 'gold') r.appendChild(U.num(a, 'n', { min: 0 }));
+      else if (a.a === 'gold' || a.a === 'exp') r.appendChild(U.num(a, 'n', { min: 0 }));
+      else if (a.a === 'removeCard') r.append('금 ', U.num(a, 'n', { min: 0 }));
+      else if (a.a === 'wait' || a.a === 'shake') r.append(U.num(a, 'n', { min: 50, step: 50, ph: '500' }), ' 밀리초');
+      else if (a.a === 'fade') r.append(U.sel(a, 'k', [['out', '어둡게'], ['in', '밝게']]), U.num(a, 'n', { min: 50, step: 50, ph: '500' }), ' 밀리초');
+      else if (a.a === 'cam') r.append(U.sel(a, 'k', [['to', '이 칸으로'], ['back', '주인공에게 돌아가기']], { after: redraw }), a.k === 'back' ? '' : [U.num(a, 'x', { min: 0 }), ',', U.num(a, 'y', { min: 0 })]);
+      else if (a.a === 'moveNpc' || a.a === 'movePlayer') r.append('오른쪽으로 ', U.num(a, 'x', { min: -20, max: 20 }), ' 아래로 ', U.num(a, 'y', { min: -20, max: 20 }), h('span', { className: 'hint' }, '(음수 = 왼쪽·위)'));
+      else if (a.a === 'sfx') r.appendChild(U.pick(a, 'k', P.sounds));
       else if (a.a === 'item' || a.a === 'take') r.append(U.pick(a, 'k', P.items), ' × ', U.num(a, 'n', { min: 1 }));
       else if (a.a === 'card') r.appendChild(U.pick(a, 'k', P.cards));
       else if (a.a === 'join') r.appendChild(U.pick(a, 'k', P.chars.filter(c => c.side === 'ally')));
@@ -153,7 +181,7 @@
   /* ---------- 맵 ---------- */
   const tool = { mode: 'tile', layer: 'cells', tile: null, obj: 'unit', char: null, trap: null, zoom: 1.5, picked: -1, selR: null, clip: null, pasting: false, show: { deco: true, roof: true } };
   const LAYERS = [['cells', '바닥'], ['deco', '장식'], ['roof', '지붕']];
-  const OBJ = [['start', '주인공 시작 지점'], ['unit', '캐릭터 (적·아군)'], ['npc', 'NPC·이벤트 (대화, 상자 등)'], ['shop', '상점'], ['portal', '다른 맵으로 가는 문'], ['trap', '바닥 덫']];
+  const OBJ = [['start', '주인공 시작 지점'], ['unit', '캐릭터 (적·아군)'], ['npc', 'NPC·이벤트 (대화, 상자 등)'], ['shop', '상점'], ['portal', '다른 맵으로 가는 문'], ['trap', '바닥 덫'], ['trigger', '자동 이벤트 (보이지 않음)']];
   const undos = {};
   const GRIDS = ['cells', 'deco', 'roof', 'heights'];
   function resizeMap(m, w, hh) {
@@ -169,21 +197,44 @@
     const draw = () => {
       box.textContent = '';
       const t = h('table', { className: 't' });
-      t.appendChild(h('tr', { style: 'color:var(--dim)' }, ['이름', '그림', '색', '', '솟은 높이', ''].map(s => h('td', null, s))));
+      t.appendChild(h('tr', { style: 'color:var(--dim)' }, ['이름', '그림', '색', '', '솟은 높이', '', ''].map(s => h('td', null, s))));
       P.tiles.forEach((tl, i) => t.appendChild(h('tr', null,
         h('td', null, U.txt(tl, 'name', { cls: ' ' })), h('td', null, U.spritePick(tl, 'sprite', { cat: 'tile', after: draw })), h('td', null, U.col(tl, 'color')),
-        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true })), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })),
+        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true })), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })), h('td', null, U.chk(tl, 'edge', '가장자리')),
         h('td', null, U.btn('삭제', () => {
           if (P.tiles.length < 2) return;
           if (P.maps.some(m => m.cells.includes(tl.id) || m.deco.includes(tl.id) || m.roof.includes(tl.id))) return U.status('맵에서 쓰고 있는 타일은 지울 수 없습니다: ' + tl.name, 'bad');
           P.tiles.splice(i, 1); ed.touch(); draw();
         }, 'mini bad')))));
       box.appendChild(t);
-      box.appendChild(h('div', { className: 'hint' }, '타일은 바닥·장식·지붕 어느 겹에나 칠할 수 있습니다. 장식·지붕용 그림은 투명한 부분이 있게 그리면 아래가 비쳐 보입니다. "솟은 높이"는 바닥 겹에서 벽·나무처럼 칸이 위로 올라와 보이게 합니다. 여러 장면짜리 그림을 쓰면 물처럼 움직입니다.'));
+      box.appendChild(h('div', { className: 'hint' }, '타일은 바닥·장식·지붕 어느 겹에나 칠할 수 있습니다. 장식·지붕용 그림은 투명한 부분이 있게 그리면 아래가 비쳐 보입니다. "솟은 높이"는 바닥 겹에서 벽·나무처럼 칸이 위로 올라와 보이게 합니다. "가장자리"를 켜면 다른 타일과 맞닿는 쪽에 테두리가 자동으로 생깁니다 (물가, 길 가장자리). 여러 장면짜리 그림을 쓰면 물처럼 움직입니다.'));
       box.appendChild(U.btn('+ 타일 종류 추가', () => { P.tiles.push({ id: CE.uid('tl'), name: '새 타일', sprite: '', color: '#777777', walk: true, tall: 0 }); ed.touch(); draw(); }));
     };
     draw();
     U.modal('타일 종류', box, [['닫기']], { onClose: () => ed.render() });
+  }
+
+  // 무작위 던전: 방과 복도, 적·덫·상자를 자동으로 놓는다. "들어올 때마다 새로"를 켜면 게임에서 매번 달라진다
+  function genEditor(P, map, snap) {
+    const gc = map.gen || (map.gen = { live: false, rooms: 5, floor: '', wall: '', enemies: [], enemyCount: 4, traps: [], trapCount: 2, chestGold: 20, chestSprite: '', exitMap: '', exitX: 1, exitY: 1, backMap: '', backX: 1, backY: 1 });
+    gc.enemies = gc.enemies || []; gc.traps = gc.traps || [];
+    const box = h('div', { style: 'width:560px' });
+    const multi = (list, all) => h('div', { className: 'chips' }, all.map(o => h('label', { className: 'chk' }, h('input', { type: 'checkbox', checked: list.includes(o.id), onchange: (e) => { const i = list.indexOf(o.id); if (e.target.checked && i < 0) list.push(o.id); else if (!e.target.checked && i >= 0) list.splice(i, 1); ed.touch(); } }), o.name)));
+    const draw = () => {
+      box.textContent = '';
+      box.appendChild(h('div', { className: 'row' }, U.chk(gc, 'live', '게임에서 이 맵에 들어올 때마다 새로 만든다 (아래 맵 그림은 무시됨)')));
+      box.appendChild(U.row('방 개수', U.num(gc, 'rooms', { min: 1, max: 12 }), h('span', { className: 'lbl' }, '바닥'), U.pick(gc, 'floor', P.tiles.filter(t => t.walk !== false), { none: '(자동)' }), h('span', { className: 'lbl' }, '벽'), U.pick(gc, 'wall', P.tiles.filter(t => t.walk === false), { none: '(자동)' })));
+      box.appendChild(U.row('적', U.num(gc, 'enemyCount', { min: 0, max: 30 }), '마리, 이 중에서:'));
+      box.appendChild(multi(gc.enemies, P.chars.filter(c => c.side === 'enemy')));
+      box.appendChild(U.row('덫', U.num(gc, 'trapCount', { min: 0, max: 20 }), '개 (복도에), 이 중에서:'));
+      box.appendChild(multi(gc.traps, P.traps));
+      box.appendChild(U.row('보물상자', '금 ', U.num(gc, 'chestGold', { min: 0 }), U.spritePick(gc, 'chestSprite', { cat: 'char', after: draw })));
+      box.appendChild(U.row('출구', U.pick(gc, 'exitMap', P.maps.filter(m => m !== map)), ' 칸 ', U.num(gc, 'exitX', { min: 0 }), ',', U.num(gc, 'exitY', { min: 0 })));
+      box.appendChild(U.row('돌아가는 문', U.pick(gc, 'backMap', P.maps.filter(m => m !== map)), ' 칸 ', U.num(gc, 'backX', { min: 0 }), ',', U.num(gc, 'backY', { min: 0 })));
+      box.appendChild(h('div', { className: 'hint' }, '"지금 만들어 보기"는 이 설정으로 맵을 한 번 만들어 줍니다. 마음에 들면 그대로 손봐서 고정 맵으로 써도 됩니다 (그때는 맨 위 체크를 끄세요). 맵 크기는 왼쪽 "크기"를 따릅니다.'));
+    };
+    draw();
+    U.modal('무작위 던전 — ' + map.name, box, [['지금 만들어 보기', () => { snap(); CE.genDungeon(P, map); tool.picked = -1; ed.touch(); ed.render(); U.status('던전을 만들었습니다. 되돌리기(Ctrl+Z)로 취소할 수 있습니다.', 'ok'); return false; }, 'pri'], ['닫기']], { onClose: () => ed.render() });
   }
 
   ed.tabs.maps = {
@@ -215,6 +266,8 @@
       list.appendChild(U.row('배경색', U.col(map, 'bg', { after: () => draw() })));
       list.appendChild(U.row('배경음', U.pick(map, 'bgm', P.music, { none: '(기본)' })));
       list.appendChild(h('div', { className: 'row' }, U.chk(map, 'clearGoal', '이 맵의 적을 다 잡으면 승리')));
+      list.appendChild(h('div', { className: 'row' }, U.chk(map, 'waypoint', '이동 지점 (가 본 뒤 메뉴에서 빠른 이동)')));
+      list.appendChild(h('div', { className: 'bar' }, U.btn('무작위 던전 설정…', () => genEditor(P, map, snap), 'mini' + (map.gen && map.gen.live ? ' on' : ''))));
       list.appendChild(h('div', { className: 'bar' }, U.btn('맵 삭제', async () => {
         if (P.maps.length < 2) return U.status('맵은 하나 이상 있어야 합니다', 'bad');
         if (!await U.sure('"' + map.name + '" 맵을 지울까요?')) return;
@@ -245,7 +298,7 @@
               else {
                 const ch = o.type === 'unit' ? CE.byId(P.chars, o.char) : null, tr = o.type === 'trap' ? CE.byId(P.traps, o.trap) : null;
                 const sp = CE.byId(P.sprites, ch ? ch.sprite : tr ? tr.sprite : o.sprite);
-                if (sp) CE.drawSprite(x, sp, sx + ((TS - sp.w * 2) >> 1), sy + TS - sp.h * 2 - (tr ? 0 : 2), 2); else mark(sx, sy, o.type === 'npc' ? '말' : o.type === 'shop' ? '상점' : o.type === 'trap' ? '덫' : '?', '#ffd75e');
+                if (sp) CE.drawSprite(x, sp, sx + ((TS - sp.w * 2) >> 1), sy + TS - sp.h * 2 - (tr ? 0 : 2), 2); else mark(sx, sy, o.type === 'npc' ? '말' : o.type === 'shop' ? '상점' : o.type === 'trap' ? '덫' : o.type === 'trigger' ? '자동' : '?', o.type === 'trigger' ? '#8fd3ff' : '#ffd75e');
                 if (ch) { x.fillStyle = ch.side === 'enemy' ? '#e0524c' : '#59d36a'; x.fillRect(sx + 3, sy + TS - 4, TS - 6, 3); }
                 if (o.type === 'shop') CE.Text.draw(x, '상점', sx + TS / 2, sy - 2, { color: '#ffd75e', align: 'center' });
               }
@@ -284,6 +337,7 @@
             if (tool.obj === 'unit') { const c = CE.byId(P.chars, tool.char) || P.chars.find(c => c.side === 'enemy' || c.side === 'ally'); if (!c) return U.status('적이나 아군 캐릭터를 먼저 만드세요', 'bad'); o.char = c.id; }
             if (tool.obj === 'npc') Object.assign(o, { name: '이름', sprite: '', text: '안녕하세요.', pages: [] });
             if (tool.obj === 'shop') Object.assign(o, { name: '상점', sprite: '', text: '어서 오세요.', goods: [] });
+            if (tool.obj === 'trigger') Object.assign(o, { name: '', auto: 'step', once: true, pages: [{ cond: { t: 'none', k: '' }, text: '', choices: [], acts: [] }] });
             if (tool.obj === 'portal') Object.assign(o, { toMap: (P.maps.find(m => m !== map) || map).id, tx: 1, ty: 1 });
             if (tool.obj === 'trap') { const tr = CE.byId(P.traps, tool.trap) || P.traps[0]; if (!tr) return U.status('"이펙트" 탭에서 덫을 먼저 만드세요', 'bad'); o.trap = tr.id; }
             map.objects.push(o); tool.picked = map.objects.length - 1;
@@ -349,6 +403,14 @@
           side.appendChild(h('div', { className: 'hint' }, '나타나는 조건'));
           side.appendChild(h('div', { className: 'bar' }, condEdit(P, o, rer)));
         }
+        if (o.type === 'trigger') {
+          side.appendChild(U.row('언제', U.sel(o, 'auto', [['step', '주인공이 이 칸을 밟을 때'], ['enter', '이 맵에 들어올 때']])));
+          side.appendChild(h('div', { className: 'row' }, U.chk(o, 'once', '한 번만 실행', { def: true })));
+          side.appendChild(h('div', { className: 'hint' }, '실행 조건'));
+          side.appendChild(h('div', { className: 'bar' }, condEdit(P, o, rer)));
+          side.appendChild(h('div', { className: 'bar' }, U.btn('이벤트 편집… (' + (o.pages || []).length + '쪽)', () => eventEditor(P, o), 'pri')));
+          side.appendChild(h('div', { className: 'hint' }, '컷신에 씁니다: 화면 어둡게 → 카메라 옮기기 → 대사 → 밝게 같은 연출 명령을 차례로 넣으세요.'));
+        }
         if (o.type === 'npc') {
           const n = (o.pages || []).length;
           side.appendChild(h('div', { className: 'bar' }, U.btn('이벤트 편집… (' + n + '쪽)', () => eventEditor(P, o), 'pri')));
@@ -374,7 +436,7 @@
       const count = (f) => map.objects.filter(f).length, sideOf = (q) => (CE.byId(P.chars, q.char) || {}).side;
       side.appendChild(h('h3', null, '이 맵에 놓인 것'));
       side.appendChild(h('div', { className: 'hint' }, '적 ' + count(q => q.type === 'unit' && sideOf(q) === 'enemy') + ' · 아군 ' + count(q => q.type === 'unit' && sideOf(q) === 'ally') +
-        ' · NPC ' + count(q => q.type === 'npc') + ' · 상점 ' + count(q => q.type === 'shop') + ' · 문 ' + count(q => q.type === 'portal') + ' · 덫 ' + count(q => q.type === 'trap') + (count(q => q.type === 'start') ? '' : ' · ⚠ 시작 지점 없음')));
+        ' · NPC ' + count(q => q.type === 'npc') + ' · 상점 ' + count(q => q.type === 'shop') + ' · 문 ' + count(q => q.type === 'portal') + ' · 덫 ' + count(q => q.type === 'trap') + ' · 자동 이벤트 ' + count(q => q.type === 'trigger') + (count(q => q.type === 'start') ? '' : ' · ⚠ 시작 지점 없음')));
       const sws = switches(P);
       if (sws.length) { side.appendChild(h('h3', null, '쓰고 있는 스위치')); side.appendChild(h('div', { className: 'hint' }, sws.join(', '))); }
       main.appendChild(side);

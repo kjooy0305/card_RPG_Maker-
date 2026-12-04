@@ -1,4 +1,4 @@
-/* 게임 런타임 2/4 — 맵 위의 세계: 캐릭터, 탐험, 동료, 이벤트(대화·선택지·스위치), 퀘스트, 아이템, 저장, 맵 그리기 */
+/* 게임 런타임 2/4 — 맵 위의 세계: 캐릭터, 탐험, 동료, 이벤트(대화·선택지·연출), 퀘스트, 아이템·유물·장비, 레벨, 저장, 맵 그리기 */
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
@@ -38,8 +38,52 @@
     X.pathTo = (node) => { const p = []; while (node && node.p) { p.unshift(node); node = node.p; } return p; };
     X.float = (u, text, color) => { G.floats.push({ x: u.x, y: u.y, h: cellH(G.map, u.x, u.y), text: String(text), color: color || '#ffffff', t: X.now }); };
 
+    /* ---------- 유물 · 장비 보너스, 레벨 ---------- */
+    // 유물(얻으면 계속 적용)과 장비(칸에 낀 것)의 보너스를 모두 더한다
+    X.bonus = function () {
+      const b = { maxHp: 0, energy: 0, move: 0, hand: 0, dmg: 0, block: 0, statuses: [] };
+      const add = (id) => {
+        const it = CE.byId(P.items, id); if (!it) return;
+        const o = it.bonus || {};
+        ['maxHp', 'energy', 'move', 'hand', 'dmg', 'block'].forEach(k => { b[k] += Number(o[k]) || 0; });
+        if (it.status && CE.byId(P.statuses, it.status)) b.statuses.push({ id: it.status, n: Number(it.n) || 1 });
+      };
+      G.relics.forEach(add);
+      Object.keys(G.equip).forEach(slot => add(G.equip[slot]));
+      return b;
+    };
+    X.recalcHp = function () {
+      const p = G.player; if (!p) return;
+      const max = Math.max(1, (p.def.hp || 10) + (G.level - 1) * (Number(S.lvHp) || 0) + X.bonus().maxHp), d = max - p.maxHp;
+      p.maxHp = max; p.hp = Math.max(1, Math.min(max, p.hp + Math.max(0, d)));
+    };
+    X.expNeed = () => (Number(S.expBase) || 0) * G.level;
+    X.addExp = function (n) {
+      if (!(Number(S.expBase) > 0) || !(n > 0)) return;
+      G.exp += n;
+      while (G.exp >= X.expNeed()) {
+        G.exp -= X.expNeed(); G.level++;
+        X.recalcHp(); G.player.hp = G.player.maxHp;
+        X.toast('레벨 ' + G.level + '! 최대 체력 +' + (Number(S.lvHp) || 0) + ', 체력 회복', '#7dff8a'); X.sfx('quest');
+        X.emit('levelUp', { level: G.level });
+      }
+    };
+    X.addRelic = function (id) {
+      const d = CE.byId(P.items, id); if (!d) return;
+      G.relics.push(id); X.recalcHp();
+      X.toast('유물을 얻었다: ' + d.name, '#ffb347'); X.sfx('quest'); X.emit('relic', { item: d });
+    };
+    X.equipItem = function (id) {
+      const d = CE.byId(P.items, id); if (!d || d.kind !== 'equip' || !(G.items[id] > 0)) return;
+      const slot = d.slot || 'weapon', old = G.equip[slot];
+      if (old) G.items[old] = (G.items[old] || 0) + 1;
+      G.equip[slot] = id; if (--G.items[id] <= 0) delete G.items[id];
+      X.recalcHp(); X.sfx('click');
+    };
+    X.unequip = function (slot) { const id = G.equip[slot]; if (!id) return; G.items[id] = (G.items[id] || 0) + 1; delete G.equip[slot]; X.recalcHp(); G.player.hp = Math.min(G.player.hp, G.player.maxHp); };
+
     /* ---------- 조건 · 스위치 · 돈 · 아이템 · 카드 ---------- */
-    // 조건 = { t: none|sw|nosw|quest|questReady|questDone|noquest|item, k, n }
+    // 조건 = { t: none|sw|nosw|quest|questReady|questDone|noquest|item|level, k, n }
     X.cond = function (c) {
       if (!c || !c.t || c.t === 'none') return true;
       const q = G.quests[c.k];
@@ -49,7 +93,8 @@
       if (c.t === 'questReady') return !!q && q.s === 'ready';
       if (c.t === 'questDone') return !!q && q.s === 'done';
       if (c.t === 'noquest') return !q;
-      if (c.t === 'item') return (G.items[c.k] || 0) >= (Number(c.n) || 1);
+      if (c.t === 'item') return (G.items[c.k] || 0) + (G.relics.includes(c.k) ? 1 : 0) + (Object.values(G.equip).includes(c.k) ? 1 : 0) >= (Number(c.n) || 1);
+      if (c.t === 'level') return G.level >= (Number(c.n) || 1);
       return true;
     };
     X.setSwitch = (k, on) => { if (!k) return; G.sw[k] = !!on; X.questEvent('sw', k, 0); };
@@ -57,6 +102,7 @@
     X.addItem = function (id, n) {
       const d = CE.byId(P.items, id); if (!d) return;
       n = n == null ? 1 : n;
+      if (d.kind === 'relic' && n > 0) { for (let i = 0; i < n; i++) X.addRelic(id); return; }
       G.items[id] = Math.max(0, (G.items[id] || 0) + n);
       if (!G.items[id]) delete G.items[id];
       if (n > 0) { X.toast('얻었다: ' + d.name + (n > 1 ? ' ×' + n : ''), UI.accent); X.questEvent('item', id, n); }
@@ -75,6 +121,7 @@
       if (d.kind === 'heal') { if (p.hp >= p.maxHp) { X.toast('체력이 이미 가득하다'); return false; } X.heal(p, Number(d.value) || 0); }
       else if (d.kind === 'card') X.giveCard(d.card);
       else if (d.kind === 'code') X.runCode('아이템 ' + d.name, d.code || '', { api: X.api, game: G, log: X.log });
+      else if (d.kind === 'equip') { X.equipItem(id); return true; }
       else { X.toast(d.kind === 'enchant' ? '덱 화면에서 카드에 붙인다' : '여기서는 쓸 수 없다'); return false; }
       X.addItem(id, -1); X.sfx('heal'); X.emit('itemUsed', { item: d });
       return true;
@@ -119,27 +166,34 @@
       X.toast('퀘스트 완료: ' + q.name, '#7dff8a'); X.sfx('quest');
       const r = q.reward || {};
       if (r.gold) X.addGold(Number(r.gold));
+      if (r.exp) X.addExp(Number(r.exp));
       if (r.item) X.addItem(r.item, 1);
       if (r.card) X.giveCard(r.card);
       X.emit('questDone', { quest: q });
     };
 
     /* ---------- 새 게임 · 저장 · 불러오기 ---------- */
+    const reset = () => {
+      G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
+      G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {};
+      for (const k in G.vars) delete G.vars[k];
+    };
     X.newGame = function () {
       const d = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player') || { name: '주인공', hp: 20, move: 3, energy: 3, deck: [] };
+      reset();
       G.player = X.mkUnit(d, 0, 0, 'player');
-      G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
-      for (const k in G.vars) delete G.vars[k];
       (d.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (e.n || 1); i++) G.deck.push(X.mkCard(cd)); });
+      (S.startRelics || []).forEach(id => { if (CE.byId(P.items, id)) G.relics.push(id); });
+      X.recalcHp(); G.player.hp = G.player.maxHp;
       X.enterMap(S.startMap, null, null, true);
       X.emit('gameStart', {});
     };
     const pack = (c) => ({ id: c.def.id, lv: c.lv, ench: c.ench, plus: c.plus });
     const unpack = (o) => { const d = CE.byId(P.cards, o.id); return d ? X.mkCard(d, { lv: o.lv || 0, ench: (o.ench || []).filter(id => CE.byId(P.enchants, id)), plus: o.plus || {} }) : null; };
     X.snapshot = () => ({
-      v: 1, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, maxHp: G.player.maxHp, gold: G.gold,
+      v: 2, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
-      party: G.party.map(u => ({ char: u.def.id, hp: u.hp }))
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen
     });
     X.save = function (quiet) {
       if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
@@ -150,12 +204,13 @@
     X.loadGame = function () {
       const d = X.readSave(); if (!d) return false;
       const def = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player');
+      reset();
       G.player = X.mkUnit(def || { name: '주인공', hp: 20 }, 0, 0, 'player');
-      G.player.hp = d.hp; G.player.maxHp = d.maxHp || G.player.maxHp;
       G.deck = (d.deck || []).map(unpack).filter(Boolean); G.box = (d.box || []).map(unpack).filter(Boolean);
-      G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {}; G.end = null;
-      for (const k in G.vars) delete G.vars[k];
+      G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {};
+      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {};
       Object.assign(G.vars, d.vars || {});
+      X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
       X.enterMap(d.map, d.x, d.y, true);
       X.emit('gameLoad', {});
@@ -164,9 +219,16 @@
 
     /* ---------- 맵 들어가기 ---------- */
     X.enterMap = function (id, x, y, first) {
-      const map = CE.byId(P.maps, id) || P.maps[0];
+      let map = CE.byId(P.maps, id) || P.maps[0];
       if (!map) { X.fail('맵', new Error('맵이 없습니다')); return; }
-      G.map = map; G.battle = null; G.trail = [];
+      // 무작위 던전: 들어올 때마다 새로 만든다 (저장을 이어 할 때는 만들어 둔 모양을 그대로 쓴다)
+      if (map.gen && map.gen.live) {
+        const saved = first && G.gen[map.id];
+        if (saved) Object.assign(map, saved);
+        else { CE.genDungeon(P, map); G.cleared[map.id] = {}; G.gen[map.id] = { cells: map.cells, heights: map.heights, deco: map.deco, roof: map.roof, objects: map.objects }; x = null; y = null; }
+      }
+      G.map = map; G.battle = null; G.trail = []; G.camLock = null;
+      G.visited[map.id] = true;
       const gone = G.cleared[map.id] || (G.cleared[map.id] = {});
       G.units = []; G.traps = [];
       let start = null;
@@ -189,9 +251,11 @@
       const near = [...X.paths(p.x, p.y, 4).values()].filter(n => n.d > 0);
       G.party.forEach(f => { const n = near.shift(); if (!n) return; f.x = f.vx = n.x; f.y = f.vy = n.y; f.alive = true; G.units.push(f); });
       G.scene = 'field';
+      X.reveal();
       X.emit('mapEnter', { map });
       X.log('맵 입장: ' + map.name);
       if (!first) X.save(true);
+      X.autoEvents('enter');
     };
     // 조건이 바뀌면 NPC·상점이 나타나거나 사라진다
     X.syncNpcs = function () {
@@ -210,15 +274,16 @@
       X.emit('join', { unit: u });
     };
 
-    /* ---------- 이벤트 (NPC 대화 · 선택지 · 명령) ---------- */
+    /* ---------- 이벤트 (NPC 대화 · 선택지 · 명령 · 연출) ---------- */
     X.runActs = async function (acts, c) {
-      const p = G.player;
+      const p = G.player, me = () => c && G.units.find(u => u.obj === c.i && group(u) === 'N');
       for (const a of acts || []) {
         if (a.a === 'say') await X.say(a.name != null && a.name !== '' ? a.name : (c && c.name) || '', a.text);
         else if (a.a === 'sw') X.setSwitch(a.k, a.on !== false);
         else if (a.a === 'quest') X.startQuest(a.k);
         else if (a.a === 'questDone') X.completeQuest(a.k);
         else if (a.a === 'gold') X.addGold(Number(a.n) || 0);
+        else if (a.a === 'exp') X.addExp(Number(a.n) || 0);
         else if (a.a === 'item') X.addItem(a.k, Number(a.n) || 1);
         else if (a.a === 'take') X.addItem(a.k, -(Number(a.n) || 1));
         else if (a.a === 'card') X.giveCard(a.k);
@@ -226,29 +291,58 @@
         else if (a.a === 'remove') { if (c && c.i != null) G.cleared[G.map.id][c.i] = true; }
         else if (a.a === 'join') { const d = CE.byId(P.chars, a.k); if (d && c) { const u = X.mkUnit(d, c.o.x, c.o.y, 'ally'); G.cleared[G.map.id][c.i] = true; X.syncNpcs(); if (!X.unitAt(u.x, u.y)) { G.units.push(u); X.recruit(u); } } }
         else if (a.a === 'code') X.runCode('이벤트 코드', a.code || '', { api: X.api, game: G, log: X.log });
+        else if (a.a === 'forge') { X.openDeck('forge'); return; }
+        else if (a.a === 'removeCard') { X.openDeck('remove', Number(a.n) || 0); return; }
+        // 연출
+        else if (a.a === 'wait') await X.wait(Number(a.n) || 500);
+        else if (a.a === 'fade') { const ms = Number(a.n) || 500, out = a.k !== 'in'; G.fade = { from: out ? 0 : 1, to: out ? 1 : 0, t: X.now, ms }; await X.wait(ms); }
+        else if (a.a === 'shake') { G.shakeT = X.now + (Number(a.n) || 300); await X.wait(Number(a.n) || 300); }
+        else if (a.a === 'sfx') X.sfxId(a.k);
+        else if (a.a === 'cam') { G.camLock = a.k === 'back' ? null : { x: Number(a.x) || 0, y: Number(a.y) || 0 }; await X.wait(700); }
+        else if (a.a === 'moveNpc' || a.a === 'movePlayer') {
+          const u = a.a === 'movePlayer' ? p : me();
+          for (let i = 0, n = Math.abs(Number(a.x) || 0) + Math.abs(Number(a.y) || 0); u && i < n; i++) {
+            const dx = i < Math.abs(a.x || 0) ? Math.sign(a.x) : 0, dy = dx ? 0 : Math.sign(a.y || 0);
+            if (!X.walkable(u.x + dx, u.y + dy) || X.unitAt(u.x + dx, u.y + dy)) break;
+            u.face = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0; u.x += dx; u.y += dy;
+            if (c && u !== p) { c.o.x = u.x; c.o.y = u.y; }
+            await X.wait(140);
+          }
+        }
         else if (a.a === 'goto') { X.enterMap(a.k, a.x, a.y); return; }
         else if (a.a === 'win') { X.endGame(true); return; }
       }
       if (G.scene === 'field') X.syncNpcs();
     };
-    X.runEvent = async function (u) {
+    async function runObject(o, i, unit) {
       if (X.busy) return;
       X.busy = true;
       try {
-        const o = G.map.objects[u.obj], c = { o, i: u.obj, name: o.name };
+        const c = { o, i, name: o.name };
         let page = null;
         (o.pages || []).forEach(pg => { if (X.cond(pg.cond)) page = pg; });
         const text = page ? page.text : o.text;
         const choices = page && page.choices && page.choices.length ? page.choices : null;
         let acts = page ? page.acts : null;
-        X.emit('talk', { npc: u, object: o });
+        if (unit) X.emit('talk', { npc: unit, object: o });
         if (text || choices) {
-          const i = await X.say(o.name, text || '', choices && choices.map(ch => ch.label));
-          if (choices) acts = choices[i].acts;
+          const k = await X.say(o.name, text || '', choices && choices.map(ch => ch.label));
+          if (choices) acts = choices[k].acts;
         }
         await X.runActs(acts, c);
         if (o.type === 'shop' && G.scene === 'field') X.openShop(o);
       } finally { X.busy = false; }
+    }
+    X.runEvent = (u) => runObject(G.map.objects[u.obj], u.obj, u);
+    // 보이지 않는 자동 이벤트 칸: 맵에 들어올 때 / 그 칸을 밟을 때
+    X.autoEvents = function (when, x, y) {
+      const gone = G.cleared[G.map.id];
+      G.map.objects.forEach((o, i) => {
+        if (o.type !== 'trigger' || gone[i] || (o.auto || 'step') !== when || !X.cond(o.cond)) return;
+        if (when === 'step' && (o.x !== x || o.y !== y)) return;
+        if (o.once !== false) gone[i] = true;
+        runObject(o, i, null);
+      });
     };
 
     /* ---------- 탐험 ---------- */
@@ -284,6 +378,8 @@
         else X.toast(portal.lockText || '잠겨 있다');
         return false;
       }
+      X.autoEvents('step', nx, ny);
+      if (X.busy || G.scene !== 'field') return false;
       G.units.filter(u => u.alive && u.side === 'ally' && !u.follower && u.def.follow && Math.abs(u.x - nx) + Math.abs(u.y - ny) <= 1).forEach(X.recruit);
       const foe = G.units.find(u => u.alive && u.side === 'enemy' && Math.abs(u.x - nx) + Math.abs(u.y - ny) <= (u.def.aggro || 4));
       if (foe) { X.startBattle(); return false; }
@@ -304,7 +400,7 @@
     X.scenes.field = {
       music: () => G.map.bgm || S.fieldBgm,
       draw() { X.drawWorld(VH); X.fieldHud(); },
-      click(t) { if (t) X.walkTo(t.x, t.y); },
+      click(t) { if (t && !X.busy) X.walkTo(t.x, t.y); },
       key(k) {
         const dir = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
         if (dir && !walking && !X.busy) X.fieldStep(dir[0], dir[1]);
@@ -335,7 +431,9 @@
       summon: (charId, x, y, side) => X.summon(charId, x, y, side === 'enemy' ? { side: 'enemy' } : G.player, 0),
       placeTrap: (trapId, x, y, power) => X.placeTrap(trapId, x, y, G.player, power || 0),
       gold: () => G.gold, addGold: (n) => X.addGold(n),
+      level: () => G.level, addExp: (n) => X.addExp(n),
       addItem: (id, n) => X.addItem(id, n), hasItem: (id) => G.items[id] || 0,
+      addRelic: (id) => X.addRelic(id), relics: () => G.relics.slice(),
       setSwitch: (k, on) => X.setSwitch(k, on !== false), getSwitch: (k) => !!G.sw[k],
       startQuest: (id) => X.startQuest(id), completeQuest: (id) => X.completeQuest(id),
       say: (text, name, choices) => X.say(name || '', text, choices),
@@ -354,13 +452,16 @@
       else { u.vx += ddx * 0.3; u.vy += ddy * 0.3; if (Math.abs(ddx) < 0.02) u.vx = u.x; if (Math.abs(ddy) < 0.02) u.vy = u.y; }
       const moving = Math.abs(ddx) + Math.abs(ddy) > 0.06;
       const sx = Math.round(u.vx * TS - camX), sy = Math.round(u.vy * TS - camY - cellH(G.map, u.x, u.y) * HS);
+      const back = u.face === 0; // 위를 볼 때는 뒷모습 그림이 있으면 그것을 쓴다
       const atk = X.sprite(u.def.attackSprite), since = X.now - u.atkT;
-      let sp = X.sprite(u.def.sprite), f = sp ? CE.animFrame(sp, X.now) : 0;
+      const walkSp = X.sprite(back && u.def.walkBack ? u.def.walkBack : u.def.walkSprite);
+      let sp = X.sprite(back && u.def.spriteBack ? u.def.spriteBack : u.def.sprite), f = sp ? CE.animFrame(sp, X.now) : 0;
       if (atk && since < 330) { sp = atk; f = Math.min(CE.frameCount(atk) - 1, Math.floor(since / (330 / CE.frameCount(atk)))); }
-      else if (moving && X.sprite(u.def.walkSprite)) { sp = X.sprite(u.def.walkSprite); f = Math.floor(X.now / (sp.ms || 110)) % CE.frameCount(sp); }
-      let ox = 0, oy = moving && !X.sprite(u.def.walkSprite) ? -Math.abs(Math.sin(X.now / 60)) * 2 : 0;
+      else if (moving && walkSp) { sp = walkSp; f = Math.floor(X.now / (sp.ms || 110)) % CE.frameCount(sp); }
+      let ox = 0, oy = moving && !walkSp ? -Math.abs(Math.sin(X.now / 60)) * 2 : 0;
       if (u.bump && X.now - u.bump.t < 160) { const k = Math.sin((X.now - u.bump.t) / 160 * Math.PI) * 7; ox += DIRS[u.bump.d][0] * k; oy += DIRS[u.bump.d][1] * k; }
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + TS - 5, TS - 12, 4);
+      if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 2, sy + 2, TS - 4, TS - 4); ctx.lineWidth = 1; }
       if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
       if (sp) { const sc = Math.max(1, Math.floor(TS / Math.max(16, sp.h))); CE.drawSprite(ctx, sp, sx + ox + ((TS - sp.w * sc) >> 1), sy + oy + TS - sp.h * sc - 2, sc, u.face === 3, f); }
       else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : group(u) === 'N' ? '#ffd75e' : '#5bc0de'; ctx.fillRect(sx + 8 + ox, sy + 6 + oy, 16, 22); }
@@ -370,12 +471,15 @@
       if (B || u.hp < u.maxHp) {
         ctx.fillStyle = '#05060a'; ctx.fillRect(sx + 3, sy - 6, TS - 6, 5);
         ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(sx + 4, sy - 5, Math.max(0, Math.round((TS - 8) * u.hp / u.maxHp)), 3);
+        const el = CE.byId(P.elements, u.def.element);
+        if (el) { ctx.fillStyle = '#05060a'; ctx.fillRect(sx - 2, sy - 7, 6, 7); ctx.fillStyle = el.color || '#ffffff'; ctx.fillRect(sx - 1, sy - 6, 4, 5); }
       }
       if (!B) return;
       let ix = sx + 2;
       if (u.block) { ctx.fillStyle = '#3b79c9'; ctx.fillRect(ix, sy - 19, 15, 12); T.draw(ctx, String(u.block), ix + 7, sy - 19, { color: '#ffffff', align: 'center' }); ix += 17; }
       for (const id in u.st) {
         const d = CE.byId(P.statuses, id), isp = d && X.sprite(d.icon);
+        if (d && d.hide) continue;
         if (isp) ctx.drawImage(CE.spriteCanvas(isp), ix, sy - 19, 12, 12); else { ctx.fillStyle = '#a66bd6'; ctx.fillRect(ix, sy - 19, 12, 12); }
         T.draw(ctx, String(u.st[id]), ix + 9, sy - 13, { color: '#ffffff' }); ix += 20;
       }
@@ -392,10 +496,11 @@
     }
     X.drawWorld = function (areaH) {
       const map = G.map, p = G.player;
-      const tx = p.vx * TS + TS / 2 - VW / 2, ty = p.vy * TS + TS / 2 - areaH / 2;
+      const fx = G.camLock ? G.camLock.x : p.vx, fy = G.camLock ? G.camLock.y : p.vy;
+      const tx = fx * TS + TS / 2 - VW / 2, ty = fy * TS + TS / 2 - areaH / 2;
       const lim = (v, max) => max < 0 ? max / 2 : Math.max(0, Math.min(max, v));
       const cx = lim(tx, map.w * TS - VW), cy = lim(ty, map.h * TS - areaH);
-      G.cam.x += (cx - G.cam.x) * 0.2; G.cam.y += (cy - G.cam.y) * 0.2;
+      G.cam.x += (cx - G.cam.x) * (G.camLock ? 0.08 : 0.2); G.cam.y += (cy - G.cam.y) * (G.camLock ? 0.08 : 0.2);
       let camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
       if (X.now < G.shakeT) { camX += X.rand(-2, 2); camY += X.rand(-2, 2); }
       ctx.fillStyle = map.bg || '#0b0c12'; ctx.fillRect(0, 0, VW, VH);
@@ -410,7 +515,7 @@
           if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
           if (portals.some(o => o.x === x && o.y === y)) { const k = (Math.sin(X.now / 250) + 1) * 3; ctx.fillStyle = 'rgba(190,140,255,.75)'; ctx.fillRect(sx + 8 - k / 2, sy + 8 - k / 2, 16 + k, 16 + k); ctx.fillStyle = '#1b1030'; ctx.fillRect(sx + 12, sy + 12, 8, 8); }
           for (const t of G.traps) {
-            if (t.x !== x || t.y !== y || (t.def.hidden && t.side !== 'P')) continue;
+            if (t.x !== x || t.y !== y || !X.trapVisible(t)) continue;
             const sp = X.sprite(t.def.sprite);
             if (sp) ctx.drawImage(CE.spriteCanvas(sp, CE.animFrame(sp, X.now)), sx, sy, TS, TS);
             else { ctx.strokeStyle = t.side === 'P' ? '#7dff8a' : '#ff8d8d'; ctx.strokeRect(sx + 6.5, sy + 6.5, TS - 13, TS - 13); }

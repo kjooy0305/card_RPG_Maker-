@@ -6,7 +6,9 @@
   const rer = { after: () => ed.render() };
 
   /* ---------- 아이템 · 퀘스트 ---------- */
-  const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행']];
+  const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행'],
+    ['relic', '유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)']];
+  const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어']];
   const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['none', '직접 완료 (이벤트 명령으로)']];
   ed.tabs.items = {
     label: '아이템·퀘스트',
@@ -34,6 +36,14 @@
         if (it.kind === 'enchant') f.appendChild(U.row('인챈트', U.pick(it, 'enchant', P.enchants), h('span', { className: 'hint' }, '게임의 덱 화면 → 카드 → "인챈트…"에서 붙입니다')));
         if (it.kind === 'card') f.appendChild(U.row('카드', U.pick(it, 'card', P.cards)));
         if (it.kind === 'code') { f.appendChild(h('div', { className: 'hint' }, '쓸 때 실행할 코드 (api 사용 가능)')); f.appendChild(U.txt(it, 'code', { area: true, rows: 4, cls: 'codebox', attrs: { style: 'height:90px;min-height:60px', spellcheck: false } })); }
+        if (it.kind === 'relic' || it.kind === 'equip') {
+          it.bonus = it.bonus || {};
+          if (it.kind === 'equip') f.appendChild(U.row('끼는 칸', U.sel(it, 'slot', CE.SLOTS)));
+          f.appendChild(h('h3', null, '보너스'));
+          f.appendChild(h('div', { className: 'bar' }, BONUS.map(b => [h('span', { className: 'lbl' }, b[1] + ' +'), U.num(it.bonus, b[0], { min: -99, max: 99, attrs: { style: 'width:52px' } })])));
+          f.appendChild(U.row('패시브 기믹', U.pick(it, 'status', P.statuses), ' 수치 ', U.num(it, 'n', { min: 1 }), h('span', { className: 'hint' }, '전투가 시작될 때 주인공에게 걸림')));
+          f.appendChild(h('div', { className: 'hint' }, it.kind === 'relic' ? '유물은 얻는 순간부터 계속 적용되고 가방에 들어가지 않습니다. 상점·이벤트·퀘스트 보상으로 줍니다.' : '장비는 게임 메뉴의 "장비·유물"에서 칸에 낍니다. 칸은 무기·방어구·장신구 세 가지입니다.'));
+        }
         f.appendChild(U.row('기본 가격', U.num(it, 'price', { min: 0, attrs: nameDone }), h('span', { className: 'hint' }, '상점에 넣을 때 처음 들어가는 값')));
         f.appendChild(U.row('설명', U.txt(it, 'desc')));
         const shops = []; P.maps.forEach(m => m.objects.forEach(o => { if ((o.goods || []).some(gd => gd.kind === 'item' && gd.id === it.id)) shops.push(m.name + ' / ' + o.name); }));
@@ -55,7 +65,7 @@
         f.appendChild(h('div', { className: 'bar' }, g));
         if (q.goal.t !== 'none') f.appendChild(U.row('완료 방식', U.sel(q, 'auto', [[true, '목표를 이루면 바로 완료·보상'], [false, '목표를 이룬 뒤 NPC에게 돌아가야 완료']], { after: () => { q.auto = String(q.auto) !== 'false'; } })));
         f.appendChild(h('h3', null, '보상'));
-        f.appendChild(U.row('금', U.num(q.reward, 'gold', { min: 0 })));
+        f.appendChild(U.row('금', U.num(q.reward, 'gold', { min: 0 }), h('span', { className: 'lbl' }, '경험치'), U.num(q.reward, 'exp', { min: 0 })));
         f.appendChild(U.row('아이템', U.pick(q.reward, 'item', P.items)));
         f.appendChild(U.row('카드', U.pick(q.reward, 'card', P.cards)));
         side.appendChild(h('h3', null, '쓰는 방법'));

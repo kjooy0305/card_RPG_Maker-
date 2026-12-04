@@ -5,7 +5,7 @@
   const VW = 640, VH = 360, TS = 32, HS = 10, CW = 84, CH = 116;
   CE.VIEW = { W: VW, H: VH, TS, HS, CW, CH };
   CE.DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  CE.VERSION = '0.2.0';
+  CE.VERSION = '0.3.0';
   CE.parts = [];
   CE.TYPE_NAMES = { attack: '공격', guard: '방어', move: '이동', skill: '보조', summon: '소환', trap: '덫' };
   CE.KEYWORDS = {
@@ -18,8 +18,9 @@
   /* ---------- 빠진 값 채우기 (에디터·게임 공용) ---------- */
   CE.normalize = function (P) {
     ['cards', 'chars', 'maps', 'effects', 'sprites', 'glyphs', 'scripts', 'tiles', 'statuses', 'rarities', 'palette',
-      'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
-    P.settings = Object.assign({ handSize: 5, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, startGold: 0, showIntent: true }, P.settings || {});
+      'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
+    P.settings = Object.assign({ handSize: 5, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, startGold: 0, showIntent: true,
+      detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5 }, P.settings || {});
     P.settings.sfx = P.settings.sfx || {};
     P.screens = P.screens || {};
     P.cards.forEach(c => {
@@ -32,7 +33,7 @@
         if (!e.target) { if (e.type === 'damage' || e.type === 'status') e.target = 'foes'; else if (e.type === 'heal' || e.type === 'block') e.target = 'self'; }
       });
     });
-    P.chars.forEach(c => { c.deck = c.deck || []; c.ai = c.ai || 'rush'; });
+    P.chars.forEach(c => { c.deck = c.deck || []; c.ai = c.ai || 'rush'; c.passives = c.passives || []; c.phases = c.phases || []; });
     P.maps.forEach(m => {
       m.objects = m.objects || [];
       ['heights', 'deco', 'roof'].forEach(k => { if (!Array.isArray(m[k]) || m[k].length !== m.w * m.h) m[k] = new Array(m.w * m.h).fill(k === 'heights' ? 0 : ''); });
@@ -72,6 +73,14 @@
           ctx.fillStyle = CE.shade(col, 0.36); ctx.fillRect(sx, sy + TS + h * HS - 2, TS, 2);
         }
         tileDraw(ctx, P, t, sx, sy, now);
+        if (t.edge) { // 가장자리: 옆 칸이 다른 타일이면 테두리를 그려 자연스럽게 이어 붙인다
+          const id = map.cells[y * map.w + x], ec = t.edgeColor || CE.shade(col, 0.6);
+          ctx.fillStyle = ec;
+          if (y > 0 && map.cells[(y - 1) * map.w + x] !== id) ctx.fillRect(sx, sy, TS, 3);
+          if (y < map.h - 1 && map.cells[(y + 1) * map.w + x] !== id) ctx.fillRect(sx, sy + TS - 3, TS, 3);
+          if (x > 0 && map.cells[y * map.w + x - 1] !== id) ctx.fillRect(sx, sy, 3, TS);
+          if (x < map.w - 1 && map.cells[y * map.w + x + 1] !== id) ctx.fillRect(sx + TS - 3, sy, 3, TS);
+        }
         if (h > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.2, 0.06 * h) + ')'; ctx.fillRect(sx, sy, TS, TS); }
         const d = !hide.deco && layerOf(P, map, 'deco', x, y);
         if (d) tileDraw(ctx, P, d, sx, sy, now);
@@ -97,6 +106,45 @@
       if (wy >= top && wy < top + TS + h * HS) return { x, y };
     }
     return null;
+  };
+
+  /* ---------- 무작위 던전 ---------- */
+  // map.gen = { rooms, floor, wall, enemies:[캐릭터 id], enemyCount, traps:[덫 id], trapCount, chestGold, exitMap, exitX, exitY, backMap, backX, backY }
+  // 방 여러 개를 놓고 복도로 이은 뒤 시작점·출구·적·상자·덫을 배치해 map 을 직접 고친다.
+  CE.genDungeon = function (P, map, rnd) {
+    rnd = rnd || Math.random;
+    const gcfg = map.gen || {}, W = map.w, H = map.h, ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+    const floor = CE.byId(P.tiles, gcfg.floor) ? gcfg.floor : (P.tiles.find(t => t.walk !== false) || P.tiles[0]).id;
+    const wall = CE.byId(P.tiles, gcfg.wall) ? gcfg.wall : (P.tiles.find(t => t.walk === false) || P.tiles[0]).id;
+    map.cells = new Array(W * H).fill(wall); map.heights = new Array(W * H).fill(0); map.deco = new Array(W * H).fill(''); map.roof = new Array(W * H).fill('');
+    const rooms = [], dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) map.cells[y * W + x] = floor; };
+    for (let tries = 0; tries < 200 && rooms.length < (Number(gcfg.rooms) || 5); tries++) {
+      const w = ri(3, 6), h = ri(3, 5), x = ri(1, Math.max(1, W - w - 2)), y = ri(1, Math.max(1, H - h - 2));
+      if (rooms.some(r => x <= r.x + r.w && x + w >= r.x && y <= r.y + r.h && y + h >= r.y)) continue;
+      rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) dig(i, j);
+    }
+    if (!rooms.length) { rooms.push({ x: 1, y: 1, w: W - 2, h: H - 2, cx: W >> 1, cy: H >> 1 }); for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) dig(i, j); }
+    rooms.sort((a, b) => a.cx - b.cx);
+    const halls = [];
+    for (let k = 1; k < rooms.length; k++) {
+      const a = rooms[k - 1], b = rooms[k];
+      for (let x = Math.min(a.cx, b.cx); x <= Math.max(a.cx, b.cx); x++) { dig(x, a.cy); halls.push([x, a.cy]); }
+      for (let y = Math.min(a.cy, b.cy); y <= Math.max(a.cy, b.cy); y++) { dig(b.cx, y); halls.push([b.cx, y]); }
+    }
+    const used = {}, objs = [], first = rooms[0], last = rooms[rooms.length - 1];
+    const put = (o) => { const k = o.x + ',' + o.y; if (used[k] || map.cells[o.y * W + o.x] !== floor) return false; used[k] = 1; objs.push(o); return true; };
+    const inRoom = (r) => ({ x: ri(r.x, r.x + r.w - 1), y: ri(r.y, r.y + r.h - 1) });
+    put({ type: 'start', x: first.cx, y: first.cy });
+    if (CE.byId(P.maps, gcfg.backMap)) put({ type: 'portal', x: first.x, y: first.y, toMap: gcfg.backMap, tx: Number(gcfg.backX) || 1, ty: Number(gcfg.backY) || 1 });
+    if (CE.byId(P.maps, gcfg.exitMap)) put({ type: 'portal', x: last.x + last.w - 1, y: last.y + last.h - 1, toMap: gcfg.exitMap, tx: Number(gcfg.exitX) || 1, ty: Number(gcfg.exitY) || 1 });
+    const foes = (gcfg.enemies || []).filter(id => CE.byId(P.chars, id)), others = rooms.length > 1 ? rooms.slice(1) : rooms;
+    for (let i = 0, t = 0; i < (Number(gcfg.enemyCount) || 0) && foes.length && t < 200; t++) { const r = others[ri(0, others.length - 1)]; if (put(Object.assign({ type: 'unit', char: foes[ri(0, foes.length - 1)] }, inRoom(r)))) i++; }
+    const traps = (gcfg.traps || []).filter(id => CE.byId(P.traps, id)), spots = halls.filter(c => !rooms.some(r => c[0] >= r.x && c[0] < r.x + r.w && c[1] >= r.y && c[1] < r.y + r.h));
+    for (let i = 0, t = 0; i < (Number(gcfg.trapCount) || 0) && traps.length && spots.length && t < 100; t++) { const c = spots[ri(0, spots.length - 1)]; if (put({ type: 'trap', trap: traps[ri(0, traps.length - 1)], x: c[0], y: c[1] })) i++; }
+    if (Number(gcfg.chestGold) > 0) { const r = others[ri(0, others.length - 1)]; for (let t = 0; t < 30; t++) if (put(Object.assign({ type: 'npc', name: '보물상자', sprite: gcfg.chestSprite || '', text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: Number(gcfg.chestGold) }, { a: 'remove' }] }] }, inRoom(r)))) break; }
+    map.objects = objs;
+    return map;
   };
 
   /* ---------- 카드 계산 ---------- */
@@ -214,7 +262,7 @@
     const S = P.settings;
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
-      gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [],
+      gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, fade: null, camLock: null,
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };
     const X = {
@@ -225,7 +273,7 @@
     let raf = 0;
     X.log = (m) => { if (opts.onLog) opts.onLog(String(m)); };
     X.fail = (where, e) => { if (opts.onError) opts.onError(where, e); else console.error(where, e); };
-    X.wait = (ms) => new Promise(r => setTimeout(() => { if (!X.dead) r(); }, ms));
+    X.wait = (ms) => opts.fast ? Promise.resolve() : new Promise(r => setTimeout(() => { if (!X.dead) r(); }, ms));
     X.toast = (text, color) => { G.toasts.push({ text: String(text), color: color || '#ffffff', t: X.now }); };
     X.sprite = (id) => CE.byId(P.sprites, id);
     X.rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -306,6 +354,11 @@
       if (nh) T.draw(ctx, notes.join('\n'), px + 6, py + h - nh, { maxW: W - 12, color: '#8e94ab' });
     };
     function drawOverlay() {
+      if (G.fade) { // 화면 어둡게/밝게 (컷신)
+        const k = Math.min(1, (X.now - G.fade.t) / Math.max(1, G.fade.ms)), a = G.fade.from + (G.fade.to - G.fade.from) * k;
+        if (a > 0.01) { ctx.fillStyle = 'rgba(0,0,0,' + a + ')'; ctx.fillRect(0, 0, VW, VH); }
+        if (k >= 1 && G.fade.to === 0) G.fade = null;
+      }
       G.toasts = G.toasts.filter(t => X.now - t.t < 1900);
       G.toasts.slice(-3).forEach((t, i) => {
         const w = T.measure(t.text, {}).w + 16;
@@ -361,12 +414,28 @@
     }
     function onWheel(e) { if (scene().wheel) { e.preventDefault(); scene().wheel(e.deltaY > 0 ? 1 : -1); } }
     const noMenu = (e) => e.preventDefault();
+    // 터치: 손가락으로 누른 곳을 마우스 클릭처럼 다룬다
+    function onTouch(e) { const t = e.touches[0]; if (!t) return; e.preventDefault(); onDown({ clientX: t.clientX, clientY: t.clientY, button: 0 }); }
+    // 게임패드: 방향 패드·왼쪽 스틱 = 이동, A = 확인, B = 취소/메뉴, X = 턴 종료
+    const padHeld = {};
+    function pollPad() {
+      const pads = g.navigator && g.navigator.getGamepads ? g.navigator.getGamepads() : [];
+      const gp = [...pads].find(Boolean); if (!gp) return;
+      const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed), ax = gp.axes || [];
+      const map = { ArrowUp: b(12) || ax[1] < -0.5, ArrowDown: b(13) || ax[1] > 0.5, ArrowLeft: b(14) || ax[0] < -0.5, ArrowRight: b(15) || ax[0] > 0.5, Enter: b(0), Escape: b(1), e: b(2), q: b(3) };
+      for (const k in map) {
+        const rep2 = k.indexOf('Arrow') === 0 && padHeld[k] && X.now - padHeld[k] > 180;
+        if (map[k] && (!padHeld[k] || rep2)) { padHeld[k] = X.now; onKey({ key: k, preventDefault() {} }); }
+        else if (!map[k]) padHeld[k] = 0;
+      }
+    }
 
     /* ---------- 한 장면 그리기 ---------- */
     function frame(t) {
       if (X.dead) return;
       X.now = t; X.btns = [];
       try {
+        pollPad();
         const sc = scene();
         if (sc.draw) sc.draw();
         drawOverlay();
@@ -380,20 +449,23 @@
     for (const s of P.scripts || []) {
       if (s.enabled !== false) X.runCode('스크립트 ' + s.name, s.code, { on: X.on, api: X.api, game: G, log: X.log });
     }
-    canvas.tabIndex = 0;
-    canvas.addEventListener('mousemove', toView);
-    canvas.addEventListener('mousedown', onDown);
-    canvas.addEventListener('contextmenu', noMenu);
-    canvas.addEventListener('wheel', onWheel, { passive: false });
-    g.addEventListener('keydown', onKey);
+    if (!opts.headless) {
+      canvas.tabIndex = 0;
+      canvas.addEventListener('mousemove', toView);
+      canvas.addEventListener('mousedown', onDown);
+      canvas.addEventListener('contextmenu', noMenu);
+      canvas.addEventListener('wheel', onWheel, { passive: false });
+      canvas.addEventListener('touchstart', onTouch, { passive: false });
+      g.addEventListener('keydown', onKey);
+    }
     if (opts.skipTitle) X.newGame();
-    raf = requestAnimationFrame(frame);
+    if (!opts.headless) raf = requestAnimationFrame(frame);
     return {
       state: G, api: X.api, X,
       stop() {
         X.dead = true; cancelAnimationFrame(raf); CE.Audio.stopMusic();
         canvas.removeEventListener('mousemove', toView); canvas.removeEventListener('mousedown', onDown);
-        canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('wheel', onWheel); g.removeEventListener('keydown', onKey);
+        canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('wheel', onWheel); canvas.removeEventListener('touchstart', onTouch); g.removeEventListener('keydown', onKey);
       }
     };
   };
