@@ -175,6 +175,12 @@
       f.appendChild(U.row('추락 피해', U.num(S, 'fallDamage', { min: 0, max: 50 }), h('span', { className: 'hint' }, '밀려서 2층 이상 아래로 떨어지면 층마다 이만큼. 0이면 없음')));
       f.appendChild(U.row('덫 발견 거리', U.num(S, 'detectRange', { min: 0, max: 6 }), h('span', { className: 'hint' }, '숨겨진 덫이 이 거리 안에 들면 보임')));
       f.appendChild(U.row('속성 배율', '강할 때 ×', U.num(S, 'elemStrong', { min: 1, max: 5, step: 0.1 }), '약할 때 ×', U.num(S, 'elemWeak', { min: 0, max: 1, step: 0.1 })));
+      // 난이도
+      f.appendChild(h('h3', null, '난이도 (둘 이상이면 제목 화면에서 고름)'));
+      S.difficulties = S.difficulties || [];
+      S.difficulties.forEach((d, i) => f.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.txt(d, 'name', { cls: ' ', attrs: { style: 'width:110px' } }), ' 적 체력 ', U.num(d, 'hp', { min: 10, max: 500, step: 10 }), '%  적이 주는 피해 ', U.num(d, 'dmg', { min: 10, max: 500, step: 10 }), '%', U.btn('✕', () => { S.difficulties.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
+      if (S.difficulties.length > 1) f.appendChild(U.row('처음 고른 것', U.sel(S, 'defaultDiff', S.difficulties.map((d, i) => [i, d.name]), { num: true })));
+      f.appendChild(U.btn('+ 난이도', () => { S.difficulties.push({ name: ['쉬움', '보통', '어려움', '지옥'][S.difficulties.length] || '난이도', hp: 100, dmg: 100 }); ed.touch(); ed.render(); }, 'mini'));
       f.appendChild(h('h3', null, '성장'));
       f.appendChild(U.row('레벨', '필요 경험치 = ', U.num(S, 'expBase', { min: 0 }), ' × 레벨', h('span', { className: 'hint' }, '0이면 레벨 없음')));
       f.appendChild(U.row('레벨업', '최대 체력 +', U.num(S, 'lvHp', { min: 0 })));

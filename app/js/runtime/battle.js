@@ -25,11 +25,13 @@
       if (c === 'tile') return CE.mapUtil.tileOf(P, G.map, u.x, u.y).id === d.condTile;
       return true;
     };
+    // 전투 기록 (화면의 "기록" 버튼으로 본다)
+    X.blog = (t) => { const B = G.battle; if (B) { (B.log = B.log || []).push(t); if (B.log.length > 60) B.log.shift(); } };
     X.stacks = (u, kind) => { let n = 0; for (const id in u.st) { const d = CE.byId(P.statuses, id); if (d && d.kind === kind && X.stActive(u, d)) n += u.st[id]; } return n; };
     X.addStatus = function (u, id, n) {
       const d = CE.byId(P.statuses, id);
       if (!d || !u || !u.alive || !(n > 0)) return;
-      u.st[id] = (u.st[id] || 0) + n; X.float(u, d.name + ' ' + n, '#d7a8ff');
+      u.st[id] = (u.st[id] || 0) + n; X.float(u, d.name + ' ' + n, '#d7a8ff'); X.blog(u.name + ': ' + d.name + ' ' + n);
     };
     X.addBlock = (u, n) => { if (!u || !u.alive || !(n > 0)) return; u.block += n; X.float(u, '+' + n + ' 방어', '#8fd3ff'); X.sfx('block'); };
     X.heal = function (u, n) { if (!u || !u.alive) return; const v = Math.min(u.maxHp - u.hp, Math.max(0, n | 0)); u.hp += v; X.float(u, '+' + v, '#7dff8a'); X.sfx('heal'); };
@@ -55,12 +57,14 @@
       if (!o.flat) amt += X.stacks(tgt, 'vuln');
       const em = X.elemMult(o.element, tgt.def.element);
       if (em !== 1) { amt *= em; X.float(tgt, em > 1 ? '효과적!' : '반감', em > 1 ? '#ffd75e' : '#aab0c8'); }
+      if (real0 && src.side === 'enemy' && X.diff() && !o.flat) amt *= (Number(X.diff().dmg) || 100) / 100; // 난이도
       amt = Math.max(0, Math.round(X.emit('damage', { source: src, target: tgt, amount: amt, element: o.element }).amount));
       const absorbed = Math.min(tgt.block, amt);
       tgt.block -= absorbed;
       const real = amt - absorbed;
       tgt.hp -= real; tgt.flashT = X.now;
       X.float(tgt, real ? '-' + real : '막음', real ? '#ff6b6b' : '#8fd3ff');
+      X.blog((real0 ? src.name + ' → ' : '') + tgt.name + (real ? ' ' + real + ' 피해' : ' 막음') + (absorbed && real ? ' (방어 ' + absorbed + ')' : ''));
       X.sfx(real ? 'hit' : 'block');
       if (tgt.hp <= 0) {
         tgt.hp = 0; tgt.alive = false; X.sfx('die');
@@ -74,7 +78,7 @@
         X.fire(tgt, 'death', { other: src });
         X.emit('unitDied', { unit: tgt, source: src });
         if (real0 && src.alive) X.fire(src, 'kill', { other: tgt });
-        X.log(tgt.name + ' 쓰러짐');
+        X.log(tgt.name + ' 쓰러짐'); X.blog(tgt.name + ' 쓰러짐');
       } else {
         if (!o.noTrigger) X.fire(tgt, 'hurt', { other: real0 ? src : null });
         X.checkPhase(tgt);
@@ -304,6 +308,7 @@
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = X.rand(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     X.startBattle = function () {
       const p = G.player;
+      if (!X.opts.fast) { try { G.retry = JSON.parse(JSON.stringify(X.snapshot())); } catch (e) { G.retry = null; } } // 졌을 때 이 전투 직전으로 돌아갈 수 있게
       const parts = G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= 9));
       const B = G.battle = { units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };
@@ -412,7 +417,7 @@
           if (combo) X.float(u, '연계!', '#ffb86b');
           B.stats = B.stats || {}; (B.stats[def.id] = B.stats[def.id] || { n: 0 }).n++;
         } else if (!X.opts.fast) X.toast(u.name + ': ' + def.name, u.side === 'enemy' ? '#ffb3b3' : '#b3e5ff');
-        X.sfx('card');
+        X.sfx('card'); X.blog('▶ ' + u.name + ': ' + def.name);
         const cells = CE.cardArea(def, u.x, u.y, tx, ty, u.face);
         if (tx !== u.x || ty !== u.y) { u.face = Math.abs(tx - u.x) > Math.abs(ty - u.y) ? (tx > u.x ? 1 : 3) : (ty > u.y ? 2 : 0); u.bump = { t: X.now, d: u.face }; }
         if (def.type === 'attack') u.atkT = X.now;
@@ -609,6 +614,7 @@
       X.button(VW - 84, by, 78, 20, mine ? '턴 종료 (E)' : '상대 턴…', X.endTurn, { off: !mine }); by -= 21;
       const small = (label, fn, o) => { X.button(VW - 84, by, 78, 17, label, fn, o); by -= 19; };
       small('위험 칸 (Q)', () => { B.danger = !B.danger; }, { on: B.danger, color: '#ff9a5a' });
+      small('기록', () => { B.showLog = !B.showLog; }, { on: B.showLog, color: '#c8cce0' });
       small(B.auto ? '자동 끄기' : '자동 전투', () => { B.auto = !B.auto; if (B.auto) X.autoTurn(); }, { on: B.auto, color: '#8fd3ff' });
       const its = battleItems(), left = (S.battleItems == null ? 1 : Number(S.battleItems)) - B.itemsUsed;
       if (its.length && Number(S.battleItems) !== 0) small('가방 (' + Math.max(0, left) + ')', () => { B.bag = !B.bag; }, { off: !mine || left <= 0, color: '#7dff8a' });
@@ -639,6 +645,12 @@
         const txt = hu.name + (el ? ' [' + el.name + ']' : '') + '  HP ' + hu.hp + '/' + hu.maxHp + (hu.block ? '  방어 ' + hu.block : '') + (line ? '\n' + line : '') + (sts ? '\n' + sts : '') + (hu.side === 'enemy' ? '\n(눌러서 집중 공격 지정)' : '');
         const m = T.measure(txt, { maxW: 240 });
         X.panel(180, 4, m.w + 12, m.h + 6); T.draw(ctx, txt, 186, 8, { maxW: 240 });
+      }
+      if (B.showLog) { // 전투 기록: 최근 것이 아래
+        const lines = (B.log || []).slice(-11);
+        X.panel(180, 26, 270, 8 + Math.max(1, lines.length) * 14, 'rgba(10,11,18,.9)');
+        lines.forEach((l, i) => T.draw(ctx, l, 186, 30 + i * 14, { color: l[0] === '▶' ? UI.accent : '#c8cce0', maxW: 258, maxLines: 1 }));
+        if (!lines.length) T.draw(ctx, '아직 기록이 없다', 186, 30, { color: '#8e94ab' });
       }
       // 전투 중 가방
       if (B.bag) {

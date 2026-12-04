@@ -260,7 +260,7 @@
           { cond: { t: 'questDone', k: 'q_slime' }, text: '유적의 주인은 부하를 불러낸다네. 덫을 깔아 두고 싸우게.' }] },
         { type: 'shop', x: 6, y: 2, name: '숲속 가게', sprite: 'sp_merchant', text: '어서 오세요! 천천히 보세요.', goods: [
           { kind: 'item', id: 'it_potion', price: 15 }, { kind: 'item', id: 'it_sharp', price: 30 }, { kind: 'item', id: 'it_fire', price: 40 }, { kind: 'item', id: 'it_light', price: 60 },
-          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }, { kind: 'item', id: 'it_thorn', price: 70 }, { kind: 'item', id: 'it_hourglass', price: 120 }, { kind: 'card', id: 'c_hook', price: 40 }] },
+          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }, { kind: 'item', id: 'it_thorn', price: 70 }, { kind: 'item', id: 'it_hourglass', price: 120 }, { kind: 'card', id: 'c_hook', price: 40 }, { kind: 'item', id: 'it_pack', price: 45 }] },
         { type: 'npc', x: 8, y: 2, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
           { label: '강화·합성·인챈트', acts: [{ a: 'forge' }] }, { label: '카드 없애기 (금 30)', acts: [{ a: 'removeCard', n: 30 }] }, { label: '그만두기', acts: [] }] }] },
         { type: 'portal', x: 10, y: 1, toMap: 'm_cave', tx: 1, ty: 1 },
@@ -290,7 +290,7 @@
 
     return {
       format: 3, name: '샘플 모험',
-      settings: { startMap: 'm_forest', playerChar: 'ch_hero', handSize: 5, panelColor: '#161824', accentColor: '#ffd75e', startGold: 20, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, showIntent: true, heightBonus: 1, fallDamage: 3, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, detectRange: 1, removeEnchantCost: 10, forgeOnly: false,
+      settings: { startMap: 'm_forest', playerChar: 'ch_hero', handSize: 5, panelColor: '#161824', accentColor: '#ffd75e', startGold: 20, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, showIntent: true, defaultDiff: 1, difficulties: [{ name: '쉬움', hp: 80, dmg: 70 }, { name: '보통', hp: 100, dmg: 100 }, { name: '어려움', hp: 130, dmg: 130 }], heightBonus: 1, fallDamage: 3, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, detectRange: 1, removeEnchantCost: 10, forgeOnly: false,
         dialog: { bg: 'keep', color: '#10121c', sprite: '', fit: 'cover', time: 'stop', cast: true, hero: true },
         titleBgm: 'bgm_title', fieldBgm: 'bgm_field', battleBgm: 'bgm_battle',
         sfx: { step: 's_step', card: 's_card', hit: 's_hit', block: 's_block', heal: 's_heal', die: 's_die', coin: 's_coin', click: 's_click', quest: 's_quest', trap: 's_trap', summon: 's_summon', battle: 's_battle', win: 's_win', lose: 's_lose', door: 's_door' } },
@@ -341,6 +341,7 @@
         { id: 'it_sword', name: '강철 검', icon: 'sp_sword', kind: 'equip', slot: 'weapon', price: 60, bonus: { dmg: 1 }, status: '', n: 1, desc: '무기. 주는 피해 +1' },
         { id: 'it_armor', name: '가죽 갑옷', icon: 'sp_armor', kind: 'equip', slot: 'armor', price: 50, bonus: { maxHp: 6, block: 1 }, status: '', n: 1, desc: '방어구. 최대 체력 +6, 턴 시작 방어 +1' },
         { id: 'it_thorn', name: '가시 부적', icon: 'sp_ring', kind: 'equip', slot: 'acc', price: 70, bonus: {}, status: 'st_counter', n: 2, desc: '장신구. 전투 시작 시 반격 2' },
+        { id: 'it_pack', name: '카드 팩', icon: 'sp_scroll', kind: 'pack', count: 3, rarity: '', price: 45, desc: '열면 등급 확률에 따라 카드 3장이 나온다' },
         { id: 'it_key', name: '낡은 열쇠', icon: 'sp_key', kind: 'key', price: 0, desc: '어딘가의 문을 여는 열쇠. 이벤트 조건에 쓴다' }],
       quests: [
         { id: 'q_slime', name: '슬라임 퇴치', desc: '숲길의 슬라임 두 마리를 잡고 마을 어르신에게 돌아가자.', goal: { t: 'kill', k: 'ch_slime', n: 2 }, reward: { gold: 30, exp: 10, item: 'it_sharp', card: '' }, auto: false }],

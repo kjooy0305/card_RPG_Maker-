@@ -7,7 +7,7 @@
 
   /* ---------- 아이템 · 퀘스트 ---------- */
   const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행'],
-    ['relic', '유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)']];
+    ['relic', '유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)'], ['pack', '카드 팩 (열면 무작위 카드 여러 장)']];
   const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어']];
   const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['none', '직접 완료 (이벤트 명령으로)']];
   ed.tabs.items = {
@@ -35,6 +35,7 @@
         if (it.kind === 'heal') f.appendChild(U.row('회복량', U.num(it, 'value', { min: 1 })));
         if (it.kind === 'enchant') f.appendChild(U.row('인챈트', U.pick(it, 'enchant', P.enchants), h('span', { className: 'hint' }, '게임의 덱 화면 → 카드 → "인챈트…"에서 붙입니다')));
         if (it.kind === 'card') f.appendChild(U.row('카드', U.pick(it, 'card', P.cards)));
+        if (it.kind === 'pack') f.appendChild(U.row('팩', '카드 ', U.num(it, 'count', { min: 1, max: 6, ph: '3' }), '장, 등급 ', U.pick(it, 'rarity', P.rarities, { none: '(모든 등급 — 보상 확률대로)' }), h('span', { className: 'hint' }, '가방에서 엽니다. 보상에 나오는 카드만 나옵니다')));
         if (it.kind === 'code') { f.appendChild(h('div', { className: 'hint' }, '쓸 때 실행할 코드 (api 사용 가능)')); f.appendChild(U.txt(it, 'code', { area: true, rows: 4, cls: 'codebox', attrs: { style: 'height:90px;min-height:60px', spellcheck: false } })); }
         if (it.kind === 'relic' || it.kind === 'equip') {
           it.bonus = it.bonus || {};
@@ -139,6 +140,53 @@
     }
   };
 
+  /* ---------- 카드 표(CSV) ---------- */
+  const CSV_COLS = ['id', 'name', 'rarity', 'type', 'cost', 'element', 'folder', 'reward', 'k1', 'v1', 'k2', 'v2', 'k3', 'v3', 'text'];
+  const q = (v) => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  function cardsCsv(P) {
+    const rows = [CSV_COLS.join(',')];
+    P.cards.forEach(c => { const v = c.values; rows.push([c.id, c.name, (CE.byId(P.rarities, c.rarity) || {}).name || c.rarity, c.type, c.cost, (CE.byId(P.elements, c.element) || {}).name || '', c.folder || '', c.reward === false ? 0 : 1,
+      v[0] ? v[0].k : '', v[0] ? v[0].v : '', v[1] ? v[1].k : '', v[1] ? v[1].v : '', v[2] ? v[2].k : '', v[2] ? v[2].v : '', c.text].map(q).join(',')); });
+    return rows.join('\r\n');
+  }
+  function parseCsv(text) {
+    const rows = []; let row = [], cur = '', inq = false;
+    text = text.replace(/^\ufeff/, '');
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inq) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else inq = false; } else cur += ch; }
+      else if (ch === '"') inq = true;
+      else if (ch === ',') { row.push(cur); cur = ''; }
+      else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (ch !== '\r') cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  // 수치 이름이 바뀌면 문구·효과의 이름도 따라 바꾼다. 효과·범위는 CSV에 없으므로 새 카드는 "인접 한 칸 피해"로 만들어진다
+  function cardsFromCsv(P, text) {
+    const rows = parseCsv(text), head = rows.shift() || [], ix = {}; head.forEach((k, i) => { ix[k.trim()] = i; });
+    if (ix.name == null) throw new Error('첫 줄에 name 칸이 없습니다');
+    let n = 0;
+    rows.forEach(r => {
+      const g = (k) => (ix[k] == null ? '' : (r[ix[k]] || '').trim()); if (!g('name')) return;
+      let c = CE.byId(P.cards, g('id'));
+      if (!c) { c = { id: g('id') || CE.uid('c'), name: '', rarity: P.rarities[0].id, type: 'attack', cost: 1, art: '', values: [], text: '', effects: [], reach: [[0, -1], [1, 0], [0, 1], [-1, 0]], area: [[0, 0]], rotate: true, effect: '', script: '', reward: true }; P.cards.push(c); c._new = true; }
+      c.name = g('name'); c.type = CE.TYPE_NAMES[g('type')] ? g('type') : (Object.keys(CE.TYPE_NAMES).find(k => CE.TYPE_NAMES[k] === g('type')) || c.type);
+      const rar = P.rarities.find(x => x.name === g('rarity') || x.id === g('rarity')); if (rar) c.rarity = rar.id;
+      const el = P.elements.find(x => x.name === g('element') || x.id === g('element')); c.element = el ? el.id : '';
+      if (g('cost') !== '') c.cost = Number(g('cost')) || 0;
+      if (g('folder')) c.folder = g('folder');
+      if (g('reward') !== '') c.reward = !/^(0|false|아니오|x)$/i.test(g('reward'));
+      const vals = [1, 2, 3].map(i => g('k' + i) ? { k: g('k' + i), v: Number(g('v' + i)) || 0 } : null).filter(Boolean);
+      if (vals.length) { (c.values || []).forEach((old, i) => { if (vals[i] && vals[i].k !== old.k) (c.effects || []).forEach(e => { if (e.value === old.k) e.value = vals[i].k; }); }); c.values = vals; }
+      if (ix.text != null) c.text = g('text');
+      if (c._new) { delete c._new; if (c.values[0] && !c.effects.length) c.effects = [{ type: 'damage', value: c.values[0].k, target: 'foes' }]; }
+      n++;
+    });
+    return n;
+  }
+
   /* ---------- 밸런스 표 ---------- */
   const bal = { sort: 'rarity', dir: 1, rar: '', type: '', key: '' };
   ed.tabs.balance = {
@@ -152,8 +200,10 @@
         .sort((a, b) => { const x = SORT[bal.sort](a), y = SORT[bal.sort](b); return (x > y ? 1 : x < y ? -1 : 0) * bal.dir; });
       const keys = [...new Set(P.cards.flatMap(c => c.values.map(v => v.k)))];
       if (!keys.includes(bal.key)) bal.key = keys[0] || '';
+      const csvIn = h('input', { type: 'file', accept: '.csv,text/csv', style: 'display:none', onchange: async () => { const fl = csvIn.files[0]; if (!fl) return; try { const n = cardsFromCsv(P, await fl.text()); CE.normalize(P); ed.touch(); ed.render(); U.status('CSV에서 카드 ' + n + '장을 반영했습니다', 'ok'); } catch (e) { U.status('CSV를 읽지 못했습니다: ' + e.message, 'bad'); } } });
       const bump = (d) => { let n = 0; rows.forEach(c => c.values.forEach(v => { if (v.k === bal.key) { v.v = (Number(v.v) || 0) + d; n++; } })); ed.touch(); ed.render(); U.status('"' + bal.key + '" 수치 ' + n + '개를 ' + (d > 0 ? '+' : '') + d + ' 했습니다 (지금 보이는 카드만)', 'ok'); };
       f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '카드 밸런스 표'), ' 등급 ', U.pick(bal, 'rar', P.rarities, { none: '전체', after: () => ed.render() }), ' 종류 ', U.sel(bal, 'type', [['', '전체']].concat(Object.entries(CE.TYPE_NAMES)), rer),
+        U.btn('CSV 내보내기', () => PF.saveText(CE.Store.clean(P.name) + '_카드.csv', '\ufeff' + cardsCsv(P)), 'mini', '엑셀·구글 시트에서 열어 한꺼번에 고칠 수 있습니다'), U.btn('CSV 가져오기', () => csvIn.click(), 'mini', 'id 가 같은 카드는 고치고, 없는 id 는 새로 만듭니다'), csvIn,
         h('span', { className: 'grow' }), '한꺼번에: 수치 ', U.sel(bal, 'key', keys.map(k => [k, k])), U.btn('−1', () => bump(-1), 'mini'), U.btn('+1', () => bump(1), 'mini')));
       const th = (k, label) => h('th', { onclick: () => { if (bal.sort === k) bal.dir = -bal.dir; else { bal.sort = k; bal.dir = 1; } ed.render(); }, style: 'cursor:pointer' }, label + (bal.sort === k ? (bal.dir > 0 ? ' ▲' : ' ▼') : ''));
       const t = h('table', { className: 't grid' });

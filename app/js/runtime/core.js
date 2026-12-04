@@ -266,7 +266,7 @@
     const S = P.settings;
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
-      gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, fade: null, camLock: null,
+      gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, codex: {}, diff: S.defaultDiff | 0, retry: null, fade: null, camLock: null,
       time: 0, seen: {}, stage: null,
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };

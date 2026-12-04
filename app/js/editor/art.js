@@ -22,6 +22,29 @@
         const s = { id: CE.uid('sp'), name: '새 그림', cat: cur ? cur.cat : 'char', w: n[0], h: n[1], px: new Array(n[0] * n[1]).fill(0) };
         P.sprites.push(s); ed.sel.sprite = s.id; ed.sel.frame = 0; ed.touch(); ed.render();
       }])), 'pri')));
+      // 그림 시트(PNG) 가져오기: 한 장면 크기를 정하면 가로·세로로 잘라 여러 장면짜리 그림으로 만든다
+      const sheet = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: () => {
+        const fl = sheet.files[0]; if (!fl) return;
+        const img = new Image();
+        img.onload = async () => {
+          const ans = await U.ask('한 장면의 크기 (가로x세로)', Math.min(64, img.height) + 'x' + Math.min(64, img.height), '시트 크기 ' + img.width + '×' + img.height + ' 픽셀. 예: 16x16 이면 가로·세로 16픽셀씩 잘라 장면으로 만듭니다 (한 장면 최대 64×64, 최대 48장면)');
+          const m = /^(\d+)\s*[x×*,]\s*(\d+)$/.exec(ans || ''); if (!m) return;
+          const fw = Math.min(64, +m[1]), fh = Math.min(64, +m[2]); if (!fw || !fh) return;
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          const frames = [];
+          for (let ty = 0; ty + fh <= img.height && frames.length < 48; ty += fh) for (let tx = 0; tx + fw <= img.width && frames.length < 48; tx += fw) {
+            const d = x.getImageData(tx, ty, fw, fh).data, px = []; let any = false;
+            for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] >= 128; if (on) any = true; px.push(on ? '#' + ((1 << 24) | (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).slice(1) : 0); }
+            if (any) frames.push(px);
+          }
+          if (!frames.length) return U.status('그림에서 장면을 찾지 못했습니다', 'bad');
+          const s = { id: CE.uid('sp'), name: fl.name.replace(/\.[^.]+$/, ''), cat: cur ? cur.cat : 'char', w: fw, h: fh, px: frames[0] };
+          if (frames.length > 1) { s.frames = frames.slice(1); s.ms = 120; }
+          P.sprites.push(s); ed.sel.sprite = s.id; ed.sel.frame = 0; ed.touch(); ed.render(); U.status('장면 ' + frames.length + '개짜리 그림을 가져왔습니다 (빈 칸은 건너뜀)', 'ok'); URL.revokeObjectURL(img.src);
+        };
+        img.src = URL.createObjectURL(fl); sheet.value = '';
+      } });
+      list.firstChild.appendChild(U.btn('시트 가져오기', () => sheet.click(), '', '여러 장면이 그려진 PNG 한 장을 잘라서 가져옵니다')); list.firstChild.appendChild(sheet);
       Object.entries(CE.CATS).forEach(([cat, label]) => {
         const items = P.sprites.filter(s => (s.cat || 'etc') === cat);
         if (!items.length) return;
@@ -56,6 +79,11 @@
         sizeRow(cur),
         h('div', { className: 'bar' },
           U.btn('복제', () => { const n = JSON.parse(JSON.stringify(cur)); n.id = CE.uid('sp'); n.name += ' 복사'; P.sprites.push(n); ed.sel.sprite = n.id; ed.sel.frame = 0; ed.touch(); ed.render(); }),
+          U.btn('PNG로 저장', () => { // 장면을 가로로 이어 붙인 한 장으로 저장
+            const n = CE.frameCount(cur), c = document.createElement('canvas'); c.width = cur.w * n; c.height = cur.h; const x = c.getContext('2d');
+            for (let i = 0; i < n; i++) x.drawImage(CE.spriteCanvas(cur, i), i * cur.w, 0);
+            const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = CE.Store.clean(cur.name) + '.png'; a.click();
+          }, '', '장면이 여러 개면 가로로 이어 붙여 저장합니다'),
           U.btn('삭제', async () => {
             if (!await U.sure('"' + cur.name + '" 그림을 지울까요?' + (users.length ? ' 쓰는 곳: ' + users.join(', ') : ''))) return;
             P.sprites.splice(P.sprites.indexOf(cur), 1); ed.sel.sprite = null; ed.touch(); ed.render();

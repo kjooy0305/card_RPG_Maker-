@@ -11,8 +11,11 @@
     const group = X.group = (u) => u.side === 'enemy' ? 'E' : (u.side === 'npc' || u.side === 'shop') ? 'N' : 'P';
 
     X.mkCard = (def, o) => Object.assign({ uid: uidN++, def, lv: 0, ench: [], plus: {}, bonus: {} }, o || {});
+    const diff = () => (S.difficulties || [])[G.diff | 0] || null;
+    X.diff = diff;
+    const hpOf = (def, side) => Math.max(1, Math.round((def.hp || 10) * ((side || def.side) === 'enemy' && diff() ? (Number(diff().hp) || 100) / 100 : 1)));
     X.mkUnit = (def, x, y, side, obj) => ({
-      uid: uidN++, def, name: def.name, side: side || def.side, x, y, vx: x, vy: y, hp: def.hp || 10, maxHp: def.hp || 10,
+      uid: uidN++, def, name: def.name, side: side || def.side, x, y, vx: x, vy: y, hp: hpOf(def, side), maxHp: hpOf(def, side),
       block: 0, st: {}, alive: true, face: 2, flashT: 0, atkT: -9999, obj, bump: null
     });
     X.unitAt = (x, y) => G.units.find(u => u.alive && u.x === x && u.y === y) || null;
@@ -110,6 +113,7 @@
     X.giveCard = function (id, quiet) {
       const d = CE.byId(P.cards, id); if (!d) return null;
       const c = X.mkCard(d);
+      G.codex[d.id] = 1;
       (G.deck.length < (S.deckMax || 30) ? G.deck : G.box).push(c);
       if (!quiet) X.toast('카드 획득: ' + d.name, UI.accent);
       return c;
@@ -122,6 +126,7 @@
       else if (d.kind === 'card') X.giveCard(d.card);
       else if (d.kind === 'code') X.runCode('아이템 ' + d.name, d.code || '', { api: X.api, game: G, log: X.log });
       else if (d.kind === 'equip') { X.equipItem(id); return true; }
+      else if (d.kind === 'pack') { if (G.battle) { X.toast('전투 중에는 열 수 없다'); return false; } if (!X.openPack(d)) return false; }
       else { X.toast(d.kind === 'enchant' ? '덱 화면에서 카드에 붙인다' : '여기서는 쓸 수 없다'); return false; }
       X.addItem(id, -1); X.sfx('heal'); X.emit('itemUsed', { item: d });
       return true;
@@ -175,7 +180,7 @@
     /* ---------- 새 게임 · 저장 · 불러오기 ---------- */
     const reset = () => {
       G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
-      G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {};
+      G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
     };
@@ -183,7 +188,7 @@
       const d = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player') || { name: '주인공', hp: 20, move: 3, energy: 3, deck: [] };
       reset();
       G.player = X.mkUnit(d, 0, 0, 'player');
-      (d.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (e.n || 1); i++) G.deck.push(X.mkCard(cd)); });
+      (d.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (e.n || 1); i++) { G.deck.push(X.mkCard(cd)); G.codex[cd.id] = 1; } });
       (S.startRelics || []).forEach(id => { if (CE.byId(P.items, id)) G.relics.push(id); });
       X.recalcHp(); G.player.hp = G.player.maxHp;
       X.enterMap(S.startMap, null, null, true);
@@ -194,7 +199,7 @@
     X.snapshot = () => ({
       v: 2, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
-      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen,
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
       time: G.time, seen: G.seen
     });
     X.save = function (quiet) {
@@ -203,15 +208,17 @@
       if (!quiet) X.toast(ok ? '저장했다' : '저장하지 못했다', ok ? '#7dff8a' : '#ff9a9a');
       return ok;
     };
-    X.loadGame = function () {
-      const d = X.readSave(); if (!d) return false;
+    X.loadGame = function (data) {
+      const d = data || X.readSave(); if (!d) return false;
+      G.diff = d.diff | 0;
       const def = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player');
       reset();
       G.player = X.mkUnit(def || { name: '주인공', hp: 20 }, 0, 0, 'player');
       G.deck = (d.deck || []).map(unpack).filter(Boolean); G.box = (d.box || []).map(unpack).filter(Boolean);
       G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {};
-      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {};
+      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {}; G.codex = d.codex || {};
       Object.assign(G.vars, d.vars || {});
+      G.deck.concat(G.box).forEach(c => { G.codex[c.def.id] = 1; });
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
       G.time = d.time || 0; G.seen = d.seen || {};
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);

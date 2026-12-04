@@ -33,6 +33,8 @@
         X.bigText(sc.text || P.name || '제목 없음', VW / 2, 86, 3, sc.color || UI.accent);
         if (sc.sub) T.draw(ctx, sc.sub, VW / 2, 146, { color: '#c8cce0', align: 'center', maxW: 520 });
         if (has) X.button(VW / 2 - 60, 196, 120, 24, '이어하기', () => X.loadGame());
+        const ds = S.difficulties || [];
+        if (ds.length > 1) ds.slice(0, 4).forEach((d, i) => X.button(VW / 2 - ds.length * 37 + i * 74 + 2, 270, 70, 18, d.name, () => { G.diff = i; }, { on: (G.diff | 0) === i, color: '#8fd3ff' }));
         X.button(VW / 2 - 60, has ? 226 : 206, 120, 24, sc.startLabel || '시작하기', X.newGame, has ? { color: '#aab0c8' } : null);
         T.draw(ctx, 'Enter 또는 클릭', VW / 2, has ? 258 : 240, { color: 'rgba(255,255,255,.4)', align: 'center' });
         const langs = CE.Text.langs ? CE.Text.langs() : [];
@@ -46,6 +48,7 @@
         X.backdrop(sc);
         X.bigText(sc.text || (G.end.win ? '승리!' : '패배…'), VW / 2, 100, 3, sc.color || (G.end.win ? UI.accent : '#ff7a7a'));
         if (sc.sub) T.draw(ctx, sc.sub, VW / 2, 158, { color: '#c8cce0', align: 'center', maxW: 520 });
+        if (!G.end.win && G.retry) X.button(VW / 2 - 60, 170, 120, 24, '이 전투 다시', () => { const d = G.retry; X.loadGame(d); });
         if (!G.end.win && X.readSave()) X.button(VW / 2 - 60, 200, 120, 24, '마지막 저장부터', () => X.loadGame());
         X.button(VW / 2 - 60, 230, 120, 24, '처음으로', () => { G.scene = 'title'; }, { color: '#aab0c8' });
       }
@@ -112,8 +115,9 @@
         X.drawWorld(VH); X.dim(0.7);
         const items = [['덱 편집', () => X.openDeck()], ['가방', () => { G.scene = 'bag'; }], ['장비·유물', () => { G.scene = 'gear'; }], ['퀘스트', () => { G.scene = 'quests'; }]];
         if (waypoints().length) items.push(['빠른 이동', () => { G.scene = 'travel'; }]);
+        items.push(['도감', () => { G.scene = 'codex'; }]);
         items.push(['저장하기', () => X.save()], ['제목으로', () => { G.scene = 'title'; }], ['닫기', back]);
-        const top = 40;
+        const top = 26;
         X.panel(VW / 2 - 80, top, 160, 34 + items.length * 27);
         T.draw(ctx, '메뉴', VW / 2, top + 10, { color: UI.accent, align: 'center', bold: true });
         items.forEach((it, i) => X.button(VW / 2 - 60, top + 30 + i * 27, 120, 22, it[0], it[1], i >= items.length - 2 ? { color: '#aab0c8' } : null));
@@ -294,6 +298,7 @@
           T.draw(ctx, [{ t: it.name, bold: true }, { t: '  ×' + G.items[id], color: UI.accent }], 46, y + 2, {});
           T.draw(ctx, it.desc || CE.bonusText(P, it), 46, y + 14, { color: '#8e94ab', maxW: 400, maxLines: 1 });
           if (['heal', 'card', 'code'].includes(it.kind)) X.button(VW - 80, y + 4, 62, 18, '쓰기', () => X.useItem(id));
+          else if (it.kind === 'pack') X.button(VW - 80, y + 4, 62, 18, '열기', () => X.useItem(id), { color: '#ffb347' });
           else if (it.kind === 'equip') X.button(VW - 80, y + 4, 62, 18, '장비', () => X.equipItem(id), { color: '#8fd3ff' });
           else if (it.kind === 'enchant') {
             const e = CE.byId(P.enchants, it.enchant), up = e && P.items.find(x => x.kind === 'enchant' && x.enchant === e.upgradeTo);
@@ -339,6 +344,68 @@
         });
         const b = X.bonus(), sum = [b.maxHp && '최대 체력 +' + b.maxHp, b.energy && '에너지 +' + b.energy, b.move && '이동 +' + b.move, b.hand && '손패 +' + b.hand, b.dmg && '피해 +' + b.dmg, b.block && '방어 +' + b.block].filter(Boolean).join(' · ');
         T.draw(ctx, '합계: ' + (sum || '없음'), 330, 328, { color: '#7dff8a', maxW: VW - 342 });
+      }
+    };
+
+    /* ---------- 카드 팩 ---------- */
+    // 팩 아이템을 쓰면 등급 확률에 따라 카드 여러 장이 나온다
+    let pack = null;
+    X.openPack = function (it) {
+      const pool = P.cards.filter(c => c.reward !== false && (!it.rarity || c.rarity === it.rarity));
+      if (!pool.length) { X.toast('나올 카드가 없다'); return false; }
+      const picks = [];
+      for (let i = 0; i < (Number(it.count) || 3); i++) {
+        const tot = pool.reduce((s, c) => s + (rarOf(c).weight || 1), 0);
+        let r = Math.random() * tot, k = 0;
+        for (; k < pool.length - 1; k++) { r -= rarOf(pool[k]).weight || 1; if (r <= 0) break; }
+        picks.push(pool[k]);
+      }
+      picks.forEach(d => X.giveCard(d.id, true));
+      pack = { name: it.name, cards: picks, t: X.now }; G.scene = 'pack'; X.sfx('quest');
+      return true;
+    };
+    X.scenes.pack = {
+      key(k) { if (k === 'Enter' || k === ' ' || k === 'Escape') G.scene = 'bag'; },
+      draw() {
+        X.drawWorld(VH); X.dim(0.88);
+        X.bigText(pack.name, VW / 2, 26, 2, UI.accent);
+        const n = pack.cards.length, gap = Math.min(CW + 14, (VW - 40 - CW) / Math.max(1, n - 1)), x0 = (VW - (gap * (n - 1) + CW)) >> 1;
+        let tip = null;
+        pack.cards.forEach((d, i) => {
+          const shown = X.now - pack.t > 250 + i * 220, x = x0 + i * gap;
+          if (!shown) { X.panel(x, 96, CW, CH, '#2a2c38'); T.draw(ctx, '?', x + CW / 2, 146, { color: '#5d6278', align: 'center' }); return; }
+          CE.drawCard(ctx, P, d, x, 96, { now: X.now });
+          T.draw(ctx, rarOf(d).name, x + CW / 2, 218, { color: rarOf(d).color, align: 'center' });
+          if (X.hot(x, 96, CW, CH)) tip = [d, x];
+        });
+        X.button(VW / 2 - 50, 300, 100, 22, '확인', () => { G.scene = 'bag'; });
+        if (tip) X.cardTip(tip[0], null, tip[1] - 68, 296);
+      }
+    };
+
+    /* ---------- 도감: 지금까지 얻어 본 카드와 알아낸 조합 ---------- */
+    let cxPage = 0;
+    X.scenes.codex = {
+      key(k) { if (k === 'Escape') G.scene = 'menu'; },
+      wheel(d) { cxPage = Math.max(0, cxPage + d); },
+      draw() {
+        head('도감');
+        const all = P.cards.filter(c => c.reward !== false || G.codex[c.id]).sort((a, b) => P.rarities.findIndex(r => r.id === a.rarity) - P.rarities.findIndex(r => r.id === b.rarity));
+        const got = all.filter(c => G.codex[c.id]).length, per = 12, pages = Math.max(1, Math.ceil(all.length / per));
+        cxPage = Math.min(cxPage, pages - 1);
+        T.draw(ctx, '모은 카드 ' + got + ' / ' + all.length, 84, 10, { color: '#c8cce0' });
+        let tip = null;
+        all.slice(cxPage * per, cxPage * per + per).forEach((d, i) => {
+          const x = 14 + (i % 6) * 90, y = 32 + ((i / 6) | 0) * 122;
+          if (G.codex[d.id]) { CE.drawCard(ctx, P, d, x, y, { now: X.now }); if (X.hot(x, y, CW, CH)) tip = [d, x, y]; }
+          else { X.panel(x, y, CW, CH, '#20222e'); T.draw(ctx, '?', x + CW / 2, y + 50, { color: '#454a63', align: 'center' }); T.draw(ctx, rarOf(d).name, x + CW / 2, y + 96, { color: CE.shade(rarOf(d).color, 0.6), align: 'center' }); }
+        });
+        X.button(VW / 2 - 70, 282, 40, 18, '◀', () => { cxPage = Math.max(0, cxPage - 1); }, { off: cxPage <= 0 });
+        T.draw(ctx, (cxPage + 1) + ' / ' + pages, VW / 2, 285, { color: '#aab0c8', align: 'center' });
+        X.button(VW / 2 + 30, 282, 40, 18, '▶', () => { cxPage++; }, { off: cxPage >= pages - 1 });
+        const known = Object.keys(G.known).map(k => { const ids = k.split('+'), r = P.recipes.find(r => !r.rule && [r.a, r.b, r.c].filter(Boolean).sort().join('+') === k); return r ? ids.map(id => (CE.byId(P.cards, id) || {}).name).join(' + ') + ' → ' + (CE.byId(P.cards, r.result) || {}).name : ''; }).filter(Boolean);
+        T.draw(ctx, '알아낸 조합 ' + known.length + ' / ' + P.recipes.filter(r => !r.rule).length + (known.length ? ': ' + known.join(' · ') : ''), 14, 310, { color: '#ffb86b', maxW: VW - 28, maxLines: 3 });
+        if (tip) X.cardTip(tip[0], null, tip[1] - 60, tip[2] > 120 ? tip[2] - 4 : tip[2] + CH + 90);
       }
     };
 
