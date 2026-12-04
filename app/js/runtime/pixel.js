@@ -89,14 +89,37 @@
         .catch(() => { if (Text.fontKey === key) apply(BASE, 12); });
     } catch (e) { apply(BASE, 12); }
   };
-  Text.useProject = function (P) { Text.setGlyphs(P.glyphs); Text.setFont(P.font); };
+  Text.useProject = function (P) { Text.setGlyphs(P.glyphs); Text.setFont(P.font); Text.setTable(P.i18n); };
+
+  /* ---------- 번역 ---------- */
+  // i18n = { base: '한국어', langs: [{id:'en', name:'English'}], table: { '원문': { en: '...' } } }
+  // 글자를 찍기 직전에 바꾼다. 문장이 통째로 표에 있으면 그것을, 아니면 표에 있는 낱말·구절을 찾아 바꾼다.
+  let i18n = null, keys = [], trCache = {};
+  Text.lang = '';
+  Text.setTable = function (t) {
+    i18n = t && t.table ? t : null; trCache = {};
+    if (i18n && Text.lang && !(i18n.langs || []).some(l => l.id === Text.lang)) Text.lang = '';
+    keys = i18n ? Object.keys(i18n.table).filter(k => k.length >= 2).sort((a, b) => b.length - a.length) : [];
+  };
+  Text.setLang = function (id) { Text.lang = id || ''; trCache = {}; };
+  Text.langs = () => (i18n && (i18n.langs || []).length ? [{ id: '', name: i18n.base || '한국어' }].concat(i18n.langs) : []);
+  Text.tr = function (s) {
+    if (!Text.lang || !i18n || !s) return s;
+    const hit = trCache[s];
+    if (hit !== undefined) return hit;
+    const L = Text.lang, row = i18n.table[s];
+    let out = s;
+    if (row && row[L]) out = row[L];
+    else if (/[^\x00-\x7f]/.test(s)) for (const k of keys) { if (out.indexOf(k) >= 0) { const v = i18n.table[k][L]; if (v) out = out.split(k).join(v); } }
+    return (trCache[s] = out);
+  };
 
   // 문자열(또는 [{t,color,bold}] 조각 배열)을 배치 가능한 낱개로 쪼갠다
   function itemize(src, color) {
     const segs = typeof src === 'string' ? [{ t: src }] : src;
     const items = [];
     for (const seg of segs) {
-      const col = seg.color || color, s = String(seg.t == null ? '' : seg.t);
+      const col = seg.color || color, s = Text.tr(String(seg.t == null ? '' : seg.t));
       let i = 0;
       while (i < s.length) {
         if (s[i] === ':') { // :이름: 형태의 그림 글자

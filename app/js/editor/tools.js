@@ -1,0 +1,258 @@
+/* 번역 탭, 모의전(자동 전투로 밸런스 보기), 프로젝트 검사, 전체 되돌리기, 도움말 */
+(function () {
+  'use strict';
+  const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
+
+  /* ---------- 전체 되돌리기 / 다시 하기 ---------- */
+  // 고칠 때마다(잠깐 멈추면) 프로젝트 전체를 글자로 떠 둔다. 어느 탭에서 고친 것이든 되돌릴 수 있다.
+  const hist = { undo: [], redo: [], last: null, timer: 0, busy: false };
+  const snapNow = () => {
+    if (hist.busy || !ed.P) return;
+    const cur = JSON.stringify(ed.P);
+    if (hist.last != null && cur !== hist.last) { hist.undo.push(hist.last); if (hist.undo.length > 40) hist.undo.shift(); hist.redo = []; }
+    hist.last = cur;
+  };
+  CE.history = {
+    reset() { hist.undo = []; hist.redo = []; hist.last = ed.P ? JSON.stringify(ed.P) : null; },
+    mark() { clearTimeout(hist.timer); hist.timer = setTimeout(snapNow, 350); },
+    can: () => [hist.undo.length, hist.redo.length],
+    step(dir) {
+      clearTimeout(hist.timer); snapNow();
+      const from = dir < 0 ? hist.undo : hist.redo, to = dir < 0 ? hist.redo : hist.undo;
+      if (!from.length) return U.status(dir < 0 ? '되돌릴 것이 없습니다' : '다시 할 것이 없습니다');
+      to.push(hist.last); hist.last = from.pop();
+      hist.busy = true;
+      try {
+        const P = ed.P, o = JSON.parse(hist.last);
+        Object.keys(P).forEach(k => delete P[k]); Object.assign(P, o);
+        CE.normalize(P); P.sprites.forEach(CE.invalidateSprite); CE.Text.useProject(P);
+        ed.touch(); ed.render();
+      } finally { hist.busy = false; }
+      U.status(dir < 0 ? '되돌렸습니다 (남은 ' + hist.undo.length + '단계)' : '다시 했습니다', 'ok');
+    }
+  };
+
+  /* ---------- 프로젝트 검사 ---------- */
+  CE.inspect = function (P) {
+    const out = [], add = (level, text, go) => out.push({ level, text, go });
+    CE.edTools.problems(P).forEach(t => add('bad', t));
+    const used = new Set();
+    const use = (id) => { if (id) used.add(id); };
+    P.cards.forEach(c => use(c.art)); P.tiles.forEach(t => use(t.sprite)); P.statuses.forEach(s => use(s.icon)); P.traps.forEach(t => use(t.sprite)); P.items.forEach(i => use(i.icon));
+    P.chars.forEach(c => ['sprite', 'walkSprite', 'attackSprite', 'spriteBack', 'walkBack'].forEach(k => use(c[k])));
+    P.effects.forEach(e => (e.frames || []).forEach(use));
+    P.maps.forEach(m => { m.objects.forEach(o => use(o.sprite)); if (m.gen) use(m.gen.chestSprite); });
+    Object.values(P.screens).forEach(s => use(s.bgSprite));
+    P.sprites.filter(s => !used.has(s.id)).forEach(s => add('info', '안 쓰는 그림: ' + s.name, () => { ed.tab = 'art'; ed.sel.sprite = s.id; }));
+    // 카드
+    const inDeck = new Set(P.chars.flatMap(c => c.deck.map(d => d.card)).concat(P.chars.flatMap(c => (c.phases || []).flatMap(p => (p.deck || []).map(d => d.card)))));
+    const inShop = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))));
+    const inRecipe = new Set(P.recipes.filter(r => !r.rule).map(r => r.result).concat(P.cards.map(c => c.evolve)));
+    P.cards.forEach(c => {
+      const go = () => { ed.tab = 'cards'; CE.cardsView.sub = 'card'; ed.sel.card = c.id; };
+      if (c.reward === false && !inDeck.has(c.id) && !inShop.has(c.id) && !inRecipe.has(c.id)) add('warn', '얻을 방법이 없는 카드: ' + c.name + ' (보상·덱·상점·조합 결과 어디에도 없음)', go);
+      if (!c.effects.length && !(c.script || '').trim()) add('warn', '효과가 없는 카드: ' + c.name, go);
+      if (!c.reach.length || !c.area.length) add('bad', '범위가 비어 있는 카드: ' + c.name, go);
+      if (!CE.byId(P.rarities, c.rarity)) add('bad', '등급이 없는 카드: ' + c.name, go);
+      if (c.element && !CE.byId(P.elements, c.element)) add('warn', '없는 속성을 쓰는 카드: ' + c.name, go);
+    });
+    // 기믹·덫·인챈트·아이템
+    const stUsed = new Set(P.cards.flatMap(c => c.effects.filter(e => e.type === 'status').map(e => e.status)).concat(P.traps.flatMap(t => t.effects.map(e => e.status)), P.enchants.flatMap(e => e.effects.map(x => x.status)), P.chars.flatMap(c => (c.passives || []).map(p => p.status).concat((c.phases || []).map(p => p.status))), P.items.map(i => i.status), P.statuses.map(s => s.give)));
+    P.statuses.filter(s => !stUsed.has(s.id)).forEach(s => add('info', '아무도 걸지 않는 기믹: ' + s.name, () => { ed.tab = 'effects'; ed.sel.fx = 's:' + s.id; }));
+    const trUsed = new Set(P.cards.flatMap(c => c.effects.filter(e => e.type === 'trap').map(e => e.trap)).concat(P.maps.flatMap(m => m.objects.filter(o => o.type === 'trap').map(o => o.trap).concat((m.gen && m.gen.traps) || []))));
+    P.traps.filter(t => !trUsed.has(t.id)).forEach(t => add('info', '쓰이지 않는 덫: ' + t.name, () => { ed.tab = 'effects'; ed.sel.fx = 't:' + t.id; }));
+    P.enchants.filter(e => !P.items.some(i => i.kind === 'enchant' && i.enchant === e.id)).forEach(e => add('warn', '주문서 아이템이 없는 인챈트: ' + e.name + ' (게임에서 얻을 수 없음)', () => { ed.tab = 'cards'; CE.cardsView.sub = 'ench'; ed.sel.ench = e.id; }));
+    const itGiven = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'item').map(gd => gd.id).concat((o.pages || []).flatMap(pg => (pg.acts || []).concat((pg.choices || []).flatMap(ch => ch.acts || [])).filter(a => a.a === 'item').map(a => a.k))))).concat(P.quests.map(q => (q.reward || {}).item), P.settings.startRelics || []));
+    P.items.filter(i => !itGiven.has(i.id) && !P.items.some(x => x.kind === 'enchant' && (CE.byId(P.enchants, x.enchant) || {}).upgradeTo === i.enchant && i.kind === 'enchant')).forEach(i => add('info', '얻을 곳이 없는 아이템: ' + i.name, () => { ed.tab = 'items'; ed.sel.iq = 'i:' + i.id; }));
+    // 캐릭터·맵
+    const placed = new Set(P.maps.flatMap(m => m.objects.filter(o => o.type === 'unit').map(o => o.char).concat((m.gen && m.gen.enemies) || [])));
+    const summoned = new Set(P.cards.flatMap(c => c.effects.filter(e => e.type === 'summon').map(e => e.char)).concat(P.chars.flatMap(c => (c.phases || []).map(p => p.summon))));
+    P.chars.forEach(c => {
+      const go = () => { ed.tab = 'chars'; ed.sel.char = c.id; };
+      if (c.side !== 'player' && !c.deck.length) add('warn', '쓸 카드가 없는 캐릭터: ' + c.name + ' (전투에서 아무것도 못 함)', go);
+      if ((c.side === 'enemy' || c.side === 'ally') && !placed.has(c.id) && !summoned.has(c.id)) add('info', '어느 맵에도 없는 캐릭터: ' + c.name, go);
+      if (c.side === 'summon' && !summoned.has(c.id)) add('info', '부르는 카드가 없는 소환수: ' + c.name, go);
+    });
+    P.maps.forEach(m => {
+      const go = () => { ed.tab = 'maps'; ed.sel.map = m.id; };
+      m.objects.forEach(o => {
+        if (o.type === 'portal' && !CE.byId(P.maps, o.toMap)) add('bad', '맵 "' + m.name + '": 없는 맵으로 가는 문', go);
+        if (o.type === 'unit' && !CE.byId(P.chars, o.char)) add('bad', '맵 "' + m.name + '": 없는 캐릭터가 놓여 있음', go);
+        if (o.type !== 'start' && CE.mapUtil.blocked(P, m, o.x, o.y) && o.type !== 'trigger') add('warn', '맵 "' + m.name + '": 걸을 수 없는 칸에 놓인 것 (' + o.x + ',' + o.y + ')', go);
+      });
+      const reach = !P.maps.some(o => o !== m && (o.objects.some(x => x.type === 'portal' && x.toMap === m.id) || (o.gen && (o.gen.exitMap === m.id || o.gen.backMap === m.id)) || o.objects.some(x => (x.pages || []).some(pg => (pg.acts || []).concat((pg.choices || []).flatMap(c => c.acts || [])).some(a => a.a === 'goto' && a.k === m.id)))));
+      if (reach && P.settings.startMap !== m.id) add('warn', '갈 방법이 없는 맵: ' + m.name, go);
+    });
+    return out;
+  };
+  CE.showInspect = function () {
+    const P = ed.P, list = CE.inspect(P), box = h('div', { style: 'width:640px;max-height:66vh;overflow:auto' });
+    const C = { bad: ['문제', 'var(--bad)'], warn: ['확인', 'var(--acc2)'], info: ['참고', 'var(--dim)'] };
+    let close = null;
+    ['bad', 'warn', 'info'].forEach(lv => {
+      const items = list.filter(x => x.level === lv); if (!items.length) return;
+      box.appendChild(h('h3', { style: 'color:' + C[lv][1] }, C[lv][0] + ' ' + items.length + '건'));
+      items.forEach(it => box.appendChild(h('div', { className: 'item', onclick: it.go ? () => { it.go(); close(); ed.render(); } : null, style: it.go ? '' : 'cursor:default' }, h('span', { style: 'color:' + C[lv][1] }, '● '), it.text, it.go && h('span', { className: 'sub' }, '가기 →'))));
+    });
+    if (!list.length) box.appendChild(h('div', { className: 'empty' }, '걸리는 것이 없습니다.'));
+    close = U.modal('프로젝트 검사', box, [['닫기']]);
+  };
+
+  /* ---------- 모의전: 자동 전투를 여러 번 돌려 밸런스를 본다 ---------- */
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  // mapId 맵에서, 주인공 시작 덱으로, 적 무리(그 맵에 놓인 적)와 n번 싸운다
+  CE.simulate = async function (P0, mapId, n, onProgress) {
+    const res = { n: 0, wins: 0, rounds: 0, hpLeft: 0, timeouts: 0, cards: {}, errors: [] };
+    for (let i = 0; i < n; i++) {
+      const P = JSON.parse(JSON.stringify(P0));
+      P.settings.startMap = mapId; P.settings.maxRounds = 40; P.scripts = P.scripts || [];
+      const cv = document.createElement('canvas');
+      const game = CE.Game(cv, P, { headless: true, fast: true, auto: true, mute: true, skipTitle: true, storage: { getItem: () => null, setItem() {} }, onError: (w, e) => { if (res.errors.length < 3) res.errors.push(w + ': ' + (e && e.message || e)); } });
+      const G = game.state, X = game.X;
+      try {
+        const foes = G.units.filter(u => u.side === 'enemy');
+        if (!foes.length) { game.stop(); throw new Error('이 맵에는 적이 없습니다'); }
+        // 가장 가까운 적 무리 근처(3칸 거리)에서 시작
+        const p = G.player, near = foes.slice().sort((a, b) => (Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y)))[0];
+        const spots = [...X.paths(near.x, near.y, 3, true).values()].filter(q => q.d === 3 && !X.unitAt(q.x, q.y));
+        if (spots.length) { p.x = p.vx = spots[0].x; p.y = p.vy = spots[0].y; }
+        X.startBattle();
+        for (let t = 0; t < 4000 && G.battle; t++) await tick();
+        const L = G.last || {};
+        res.n++; if (!L.lost && p.alive) { res.wins++; res.hpLeft += p.hp / p.maxHp; } if (L.timeout) res.timeouts++;
+        res.rounds += L.rounds || 0;
+        for (const id in L.stats || {}) res.cards[id] = (res.cards[id] || 0) + L.stats[id].n;
+      } finally { game.stop(); }
+      if (onProgress) onProgress(i + 1, n);
+      await tick();
+    }
+    CE.Text.useProject(P0);
+    return res;
+  };
+  const sim = { map: '', n: 20, busy: false, out: null };
+  CE.simPanel = function (P) {
+    const box = h('div');
+    const maps = P.maps.filter(m => m.objects.some(o => o.type === 'unit' && (CE.byId(P.chars, o.char) || {}).side === 'enemy'));
+    if (!CE.byId(maps, sim.map)) sim.map = maps[0] ? maps[0].id : '';
+    box.appendChild(h('h3', null, '모의전 (자동 전투)'));
+    box.appendChild(h('div', { className: 'hint' }, '주인공의 시작 덱으로, 고른 맵의 가장 가까운 적 무리와 자동으로 여러 번 싸워 봅니다. 주인공도 컴퓨터가 조종하므로 사람보다 못 싸웁니다. 수치를 바꾸기 전후를 견주는 용도로 쓰세요.'));
+    const prog = h('span', { className: 'hint' });
+    box.appendChild(h('div', { className: 'bar' }, U.pick(sim, 'map', maps, { none: '(적이 놓인 맵 없음)' }), U.sel(sim, 'n', [[10, '10번'], [20, '20번'], [50, '50번']], { num: true }),
+      U.btn(sim.busy ? '돌리는 중…' : '▶ 돌리기', async () => {
+        if (sim.busy || !sim.map) return;
+        sim.busy = true; sim.out = null; ed.render();
+        try { sim.out = await CE.simulate(P, sim.map, sim.n, (a, b) => { const el = document.getElementById('simprog'); if (el) el.textContent = a + ' / ' + b; }); }
+        catch (e) { sim.out = { error: e.message }; }
+        sim.busy = false; if (ed.tab === 'balance') ed.render();
+      }, 'go'), h('span', { id: 'simprog', className: 'hint' }), prog));
+    const o = sim.out;
+    if (o && o.error) box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, o.error));
+    else if (o && o.n) {
+      const pct = Math.round(o.wins / o.n * 100);
+      box.appendChild(h('div', { className: 'simout' }, h('b', { style: 'font-size:18px;color:' + (pct >= 70 ? 'var(--ok)' : pct >= 40 ? 'var(--acc2)' : 'var(--bad)') }, '승률 ' + pct + '%'),
+        ' (' + o.wins + '/' + o.n + ') · 평균 ' + (o.rounds / o.n).toFixed(1) + '턴 · 이겼을 때 남은 체력 ' + (o.wins ? Math.round(o.hpLeft / o.wins * 100) : 0) + '%' + (o.timeouts ? ' · 40턴 넘김 ' + o.timeouts + '번' : '')));
+      const rows = Object.entries(o.cards).sort((a, b) => b[1] - a[1]);
+      box.appendChild(h('div', { className: 'hint' }, '카드 사용 횟수 (한 판 평균): ' + rows.map(([id, k]) => ((CE.byId(P.cards, id) || {}).name || id) + ' ' + (k / o.n).toFixed(1)).join(' · ')));
+      const hero = CE.byId(P.chars, P.settings.playerChar);
+      const never = hero ? hero.deck.map(d => CE.byId(P.cards, d.card)).filter(c => c && !o.cards[c.id]).map(c => c.name) : [];
+      if (never.length) box.appendChild(h('div', { className: 'hint' }, '한 번도 안 쓴 카드: ' + never.join(', ') + ' (자동 조종이 못 쓰는 카드일 수도 있습니다: 이동·코드 카드)'));
+      if (o.errors.length) box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '오류: ' + o.errors.join(' / ')));
+    }
+    return box;
+  };
+
+  /* ---------- 번역 ---------- */
+  const tv = { q: '', empty: false, page: 0 };
+  function collect(P) {
+    const s = new Set(), add = (v) => { if (v && typeof v === 'string' && /[^\x00-\x7f]/.test(v)) s.add(v); };
+    P.cards.forEach(c => { add(c.name); add(c.text); c.values.forEach(v => add(v.k)); });
+    P.chars.forEach(c => { add(c.name); (c.phases || []).forEach(p => add(p.text)); });
+    P.items.forEach(i => { add(i.name); add(i.desc); }); P.quests.forEach(q => { add(q.name); add(q.desc); });
+    P.statuses.forEach(x => add(x.name)); P.enchants.forEach(x => { add(x.name); add(x.desc); }); P.traps.forEach(x => add(x.name));
+    P.rarities.forEach(x => add(x.name)); P.elements.forEach(x => add(x.name));
+    Object.values(P.screens).forEach(sc => { add(sc.text); add(sc.sub); add(sc.startLabel); });
+    const acts = (l) => (l || []).forEach(a => { if (a.a === 'say') { add(a.text); add(a.name); } });
+    P.maps.forEach(m => { add(m.name); m.objects.forEach(o => { add(o.name); add(o.text); add(o.lockText); (o.pages || []).forEach(pg => { add(pg.text); acts(pg.acts); (pg.choices || []).forEach(ch => { add(ch.label); acts(ch.acts); }); }); }); });
+    return [...s];
+  }
+  ed.tabs.i18n = {
+    label: '번역',
+    render(main, P) {
+      const I = P.i18n || (P.i18n = { base: '한국어', langs: [], table: {} });
+      I.langs = I.langs || []; I.table = I.table || {};
+      const sync = () => { CE.Text.setTable(I); };
+      const list = h('div', { className: 'col list' });
+      list.appendChild(h('h3', null, '언어'));
+      list.appendChild(U.row('기본', U.txt(I, 'base', { after: sync })));
+      I.langs.forEach((l, i) => list.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.txt(l, 'name', { after: sync }), h('span', { className: 'hint' }, l.id),
+        U.btn('✕', async () => { if (!await U.sure(l.name + ' 번역을 모두 지울까요?')) return; I.langs.splice(i, 1); Object.values(I.table).forEach(r => delete r[l.id]); sync(); ed.touch(); ed.render(); }, 'mini bad'))));
+      list.appendChild(U.btn('+ 언어 추가', async () => {
+        const name = await U.ask('언어 이름', 'English', '게임 제목 화면의 언어 버튼에 보일 이름'); if (!name) return;
+        const id = ({ English: 'en', 日本語: 'ja', 中文: 'zh' })[name] || ('l' + (I.langs.length + 1));
+        if (I.langs.some(l => l.id === id)) return U.status('이미 있는 언어입니다', 'bad');
+        I.langs.push({ id, name }); sync(); ed.touch(); ed.render();
+      }, 'mini'));
+      list.appendChild(h('h3', null, '문구 모으기'));
+      list.appendChild(h('div', { className: 'bar' }, U.btn('내 게임 문구', () => { let n = 0; collect(P).forEach(k => { if (!I.table[k]) { I.table[k] = {}; n++; } }); sync(); ed.touch(); ed.render(); U.status('문구 ' + n + '개를 새로 넣었습니다', 'ok'); }, 'mini', '카드·대사·아이템 등 내가 쓴 글'),
+        U.btn('엔진 기본 문구', async () => {
+          const src = (await PF.runtime()).slice(3).join('\n'), found = new Set();
+          (src.match(/'[^'\n]*[가-힣][^'\n]*'/g) || []).forEach(m => { const t = m.slice(1, -1).trim().replace(/^[:·\s(]+|[:·\s(]+$/g, ''); if (t.length >= 2 && t.length <= 40 && !/[{}\\]|^\/\//.test(t)) found.add(t); });
+          let n = 0; found.forEach(k => { if (!I.table[k]) { I.table[k] = {}; n++; } }); sync(); ed.touch(); ed.render(); U.status('엔진 문구 ' + n + '개를 넣었습니다 (턴 종료, 메뉴 같은 화면 글자)', 'ok');
+        }, 'mini', '턴 종료·메뉴·상점 같은 화면 글자')));
+      if (PF.isDesktop && I.langs.length) list.appendChild(h('div', { className: 'bar' }, U.btn('AI로 빈 칸 채우기', async () => {
+        const L = I.langs[0], todo = Object.keys(I.table).filter(k => !I.table[k][L.id]).slice(0, 120);
+        if (!todo.length) return U.status('빈 칸이 없습니다', 'ok');
+        U.status(L.name + ' 번역 ' + todo.length + '개를 AI에게 맡기는 중…');
+        try {
+          const r = await PF.aiAsk({ system: '너는 게임 번역가다. 한국어 게임 문구를 ' + L.name + '로 옮긴다. {이름} 같은 중괄호 표시와 :이름: 같은 쌍점 표시, 줄바꿈은 그대로 둔다. 짧고 게임답게. JSON 객체 하나만 출력한다: {"원문": "번역", ...}', messages: [{ role: 'user', content: JSON.stringify(todo) }] });
+          const a = r.text.indexOf('{'), b = r.text.lastIndexOf('}'), o = JSON.parse(r.text.slice(a, b + 1));
+          let n = 0; for (const k in o) if (I.table[k] && typeof o[k] === 'string') { I.table[k][L.id] = o[k]; n++; }
+          sync(); ed.touch(); ed.render(); U.status(n + '개를 채웠습니다. 한 번에 120개씩 채웁니다.', 'ok');
+        } catch (e) { U.status('AI 번역 실패: ' + e.message, 'bad'); }
+      }, 'mini', '첫 번째 언어의 빈 칸을 120개씩 채웁니다')));
+      list.appendChild(h('div', { className: 'hint', style: 'margin-top:8px' }, '게임이 글자를 찍기 직전에 바꿉니다. 문장이 통째로 표에 있으면 그 번역을 쓰고, 없으면 표에 있는 낱말·구절(이름 등)을 찾아 바꿉니다. 언어가 하나라도 있으면 제목 화면 오른쪽 아래에 언어 버튼이 생깁니다.'));
+      main.appendChild(list);
+
+      const f = h('div', { className: 'col form' });
+      let keys = Object.keys(I.table).sort();
+      if (tv.q) keys = keys.filter(k => k.includes(tv.q) || I.langs.some(l => (I.table[k][l.id] || '').includes(tv.q)));
+      if (tv.empty) keys = keys.filter(k => I.langs.some(l => !I.table[k][l.id]));
+      const per = 60, pages = Math.max(1, Math.ceil(keys.length / per)); tv.page = Math.min(tv.page, pages - 1);
+      f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '번역표'), h('input', { type: 'text', placeholder: '찾기', value: tv.q, onchange: (e) => { tv.q = e.target.value; tv.page = 0; ed.render(); } }),
+        U.chk(tv, 'empty', '빈 칸만', { after: () => { tv.page = 0; ed.render(); } }), h('span', { className: 'grow' }), h('span', { className: 'hint' }, keys.length + '개 · ' + (tv.page + 1) + '/' + pages + '쪽'),
+        U.btn('◀', () => { tv.page = Math.max(0, tv.page - 1); ed.render(); }, 'mini'), U.btn('▶', () => { tv.page = Math.min(pages - 1, tv.page + 1); ed.render(); }, 'mini')));
+      if (!I.langs.length) f.appendChild(h('div', { className: 'empty' }, '왼쪽에서 언어를 추가하세요.'));
+      else {
+        const t = h('table', { className: 't grid' });
+        t.appendChild(h('tr', null, h('th', null, I.base || '원문'), I.langs.map(l => h('th', null, l.name)), h('th')));
+        keys.slice(tv.page * per, tv.page * per + per).forEach(k => t.appendChild(h('tr', null, h('td', { style: 'max-width:340px;white-space:pre-wrap;color:var(--dim)' }, k),
+          I.langs.map(l => h('td', null, h('input', { type: 'text', value: I.table[k][l.id] || '', style: 'width:300px', oninput: (e) => { I.table[k][l.id] = e.target.value; ed.touch(); }, onchange: sync }))),
+          h('td', null, U.btn('✕', () => { delete I.table[k]; sync(); ed.touch(); ed.render(); }, 'mini bad')))));
+        f.appendChild(t);
+        if (!keys.length) f.appendChild(h('div', { className: 'empty' }, '문구가 없습니다. 왼쪽 "문구 모으기"를 눌러 채우세요.'));
+      }
+      main.appendChild(f);
+    }
+  };
+
+  /* ---------- 도움말 ---------- */
+  const HELP = [
+    ['처음 시작', ['켜면 샘플 게임이 열려 있습니다. 오른쪽 위 ▶ 플레이(F5)로 해 보고, 왼쪽 탭에서 고친 뒤 다시 ▶ 를 누르면 바로 반영됩니다.', '"저장"을 누르면 폴더를 고릅니다. 그 뒤로는 자동 저장됩니다. ↶ ↷ 는 어느 탭에서 고친 것이든 되돌립니다.', '"검사"는 끊어진 연결·안 쓰는 것·얻을 수 없는 카드를 찾아 줍니다.']],
+    ['카드 만들기', ['① 카드 탭 → + 카드 ② 수치에 이름을 붙입니다(피해 5) ③ 능력 문구에 {피해} 를 쓰면 숫자가 들어갑니다 ④ 효과에서 그 수치를 고릅니다 ⑤ 범위 격자를 칠합니다: 파랑 = 쓸 수 있는 칸, 빨강 = 맞는 범위.', '첫 번째 수치가 "주 수치"입니다. 강화·합성 실패·인챈트가 기본으로 올리는 값입니다.', '효과의 "×" 칸으로 "내 소환수 수마다", "손패 장수마다" 같은 배수를 걸 수 있습니다.']],
+    ['기믹 (특수 효과)', ['이펙트·기믹 탭 → 기믹 +. "언제 → 무엇"을 고릅니다. 예: 한 칸 움직일 때마다 → 자신이 피해.', '카드의 효과 "기믹·상태 부여"로 적·자신·아군·내 소환수에게 겁니다.', '조건(체력 절반 이하일 때만 등)과 연쇄(사라질 때 폭발, 옆으로 번짐, 다른 기믹 걸기)를 붙일 수 있습니다.', '캐릭터의 "패시브 기믹"에 넣으면 전투 시작부터 걸려 있습니다 (보스, 소환수).']],
+    ['덫', ['이펙트·기믹 탭 → 덫 +. 사용 횟수, 내구도, 지속 턴, 숨김, 폭발 반경을 정합니다.', '카드의 효과 "덫 설치"로 놓습니다. 카드 수치가 덫의 위력이 됩니다. 밀쳐내기·갈고리로 적을 덫 위로 옮기세요.', '맵 탭 → 오브젝트 → 바닥 덫으로 미리 깔아 둘 수 있습니다. 숨겨진 덫은 옆 칸에 가면 보이고, "덫 해제" 버튼으로 없앱니다.']],
+    ['인챈트와 합성', ['카드 탭 → 인챈트: 수치 올리기, 코스트 변화, 추가 효과, 키워드. "주문서 아이템 만들기"를 눌러야 게임에서 얻을 수 있습니다.', '카드 탭 → 조합법: 카드 2~3장 조합, 또는 "같은 등급 N장 → 윗등급" 규칙. 조합이 틀리면 바탕 카드의 주 수치만 오릅니다.', '게임에서는 메뉴 → 덱 편집, 또는 "대장간 열기" 명령을 넣은 NPC에서 합니다.']],
+    ['소환수', ['캐릭터 탭 → 소환수 +. 체력·카드·머무는 턴·패시브를 정합니다.', '카드의 효과 "소환"으로 부릅니다. "내 소환수 모두"를 대상으로 하는 강화, "내 소환수 바치기", "× 내 소환수 수" 로 소환 덱을 짭니다.', '전투에서 적을 누르면 "집중 공격" 대상이 되어 아군·소환수가 그 적부터 노립니다.']],
+    ['맵과 이벤트', ['타일 칠하기(바닥·장식·지붕 3겹), 층 올리기로 높낮이를 만듭니다. 높은 곳에서 때리면 피해가 늘고, 절벽 아래로 밀면 추락 피해를 줍니다(설정에서 조절).', '오브젝트: 시작 지점, 적·아군, NPC·이벤트, 상점, 문, 바닥 덫, 자동 이벤트.', 'NPC의 "이벤트 편집": 쪽마다 조건·대사·선택지·명령. 스위치와 퀘스트로 이야기를 진행시킵니다. 연출 명령(어둡게, 카메라, 걷기)으로 컷신을 만듭니다.', '"무작위 던전 설정"으로 들어올 때마다 달라지는 맵을 만듭니다.']],
+    ['성장', ['화면·설정 탭: 레벨(필요 경험치), 덱 장수, 강화 비용, 인챈트 칸, 소환수 한도.', '아이템·퀘스트 탭: 회복약, 주문서, 유물(얻으면 계속 효과), 장비(무기·방어구·장신구).', '캐릭터의 "단계"로 체력이 줄면 패턴이 바뀌는 보스를 만듭니다.']],
+    ['밸런스 보기', ['밸런스 탭: 카드 전체를 표로 보고 고칩니다. 아래 "모의전"은 자동 전투를 여러 번 돌려 승률과 카드 사용 횟수를 보여 줍니다.']],
+    ['코드와 AI', ['코드 탭: on(이벤트, 함수) 로 규칙을 덧붙입니다. api. 을 치면 쓸 수 있는 기능이 뜹니다.', 'AI 탭: 말로 요청하면 카드·기믹·덫·그림·맵·코드를 만들어 줍니다. "적용"을 눌러야 들어가고 되돌릴 수 있습니다.']],
+    ['게임 내보내기', ['HTML 한 파일(브라우저에서 실행) 또는 exe 폴더(엔진 없이 실행). 화면·설정 탭에서 창 크기와 전체 화면을 정합니다.', '게임 조작: 방향키·클릭 이동, Esc 메뉴, 전투는 카드 → 파란 칸, E 턴 종료, Q 위험 칸, R 다시 뽑기. 터치와 게임패드도 됩니다.']]
+  ];
+  CE.showHelp = function () {
+    const box = h('div', { style: 'width:720px;max-height:70vh;overflow:auto' });
+    HELP.forEach(sec => { box.appendChild(h('h3', null, sec[0])); sec[1].forEach(t => box.appendChild(h('p', { style: 'margin:4px 0;line-height:1.6' }, t))); });
+    box.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '카드픽셀 엔진 v' + CE.VERSION));
+    U.modal('도움말', box, [['닫기', null, 'pri']]);
+  };
+})();

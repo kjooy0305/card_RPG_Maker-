@@ -47,6 +47,17 @@
     }
     src.connect(gain); src.start(t); src.stop(t + dur + 0.03);
   }
+  // 가져온 소리 파일(data: 주소)을 한 번만 풀어서 기억해 둔다
+  const bufs = new WeakMap();
+  let fileSrc = null;
+  function buffer(a, def) {
+    if (bufs.has(def) && bufs.get(def).data === def.data) return bufs.get(def).p;
+    const bin = atob(String(def.data).split(',')[1] || ''), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const p = a.decodeAudioData(u8.buffer).catch(() => null);
+    bufs.set(def, { data: def.data, p });
+    return p;
+  }
   function parseTrack(s) { return String(s || '').trim().split(/\s+/).filter(Boolean); }
 
   const Audio = CE.Audio = {
@@ -54,6 +65,7 @@
     play(def) { // 효과음 하나
       if (!def || Audio.muted) return;
       const a = ctx(); if (!a) return;
+      if (def.data) return void buffer(a, def).then(b => { if (!b) return; const s = a.createBufferSource(), gn = a.createGain(); s.buffer = b; gn.gain.value = def.vol == null ? 0.6 : Number(def.vol); s.connect(gn); gn.connect(master); s.start(); }).catch(() => {});
       try { tone(a, a.currentTime + 0.005, def); } catch (e) { /* 소리는 실패해도 게임은 계속 */ }
     },
     sfx(P, id) { if (id) Audio.play(CE.byId(P.sounds, id)); },
@@ -65,6 +77,10 @@
       const def = id && CE.byId(P.music, id);
       if (!def || Audio.muted) return;
       const a = ctx(); if (!a) return;
+      if (def.data) { // 가져온 소리 파일을 되풀이해서 튼다
+        const my = songId;
+        return void buffer(a, def).then(b => { if (!b || songId !== my) return; const s = a.createBufferSource(), gn = a.createGain(); s.buffer = b; s.loop = true; gn.gain.value = def.vol == null ? 0.4 : Number(def.vol); s.connect(gn); gn.connect(master); s.start(); fileSrc = s; }).catch(() => {});
+      }
       const tracks = (def.tracks || []).map(parseTrack).filter(t => t.length);
       if (!tracks.length) return;
       const len = Math.max(...tracks.map(t => t.length)), step = 60 / Math.max(30, Number(def.bpm) || 120) / 2;
@@ -85,7 +101,7 @@
       };
       pump(); songTimer = setInterval(pump, 100);
     },
-    stopMusic() { clearInterval(songTimer); song = null; songId = ''; },
+    stopMusic() { clearInterval(songTimer); song = null; songId = ''; if (fileSrc) { try { fileSrc.stop(); } catch (e) { /* 무시 */ } fileSrc = null; } },
     setVolume(v) { vol = Math.max(0, Math.min(1, v)); if (master) master.gain.value = vol; },
     unlock() { ctx(); }
   };

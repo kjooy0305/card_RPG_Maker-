@@ -356,14 +356,14 @@
           }
         }
         G.traps.slice().forEach(t => { if (t.def.turns > 0 && --t.turns <= 0) removeTrap(t); });
-        if (Number(S.maxRounds) > 0 && B.round >= Number(S.maxRounds)) { G.battle = null; X.endGame(false); return; }
+        if (Number(S.maxRounds) > 0 && B.round >= Number(S.maxRounds)) { G.battle = null; G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {}, lost: true, timeout: true }; X.endGame(false); return; }
         again = G.battle === B;
       } finally { X.lock--; }
       if (again) playerTurn();
     };
     X.checkEnd = function () {
       const B = G.battle; if (!B) return true;
-      if (!G.player.alive) { G.battle = null; X.emit('battleEnd', { battle: B, win: false }); X.endGame(false); return true; }
+      if (!G.player.alive) { G.battle = null; G.last = { rounds: B.round, hp: 0, stats: B.stats || {}, lost: true }; X.emit('battleEnd', { battle: B, win: false }); X.endGame(false); return true; }
       if (G.units.some(u => u.alive && u.side === 'enemy' && B.units.includes(u))) return false;
       X.emit('battleEnd', { battle: B, win: true });
       G.battle = null;
@@ -372,7 +372,7 @@
       G.units.forEach(u => { u.block = 0; u.st = {}; u.intent = null; });
       G.party.forEach(f => { if (!f.alive) { f.alive = true; f.hp = 1; f.x = f.vx = G.player.x; f.y = f.vy = G.player.y; if (!G.units.includes(f)) G.units.push(f); } });
       G.deck.forEach(c => { c.bonus = {}; });
-      G.last = { rounds: B.round, hp: G.player.hp };
+      G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {} };
       if (B.gold) X.addGold(B.gold);
       if (B.exp) X.addExp(B.exp);
       if (G.map.clearGoal && !G.units.some(u => u.alive && u.side === 'enemy')) { X.endGame(true); return true; }

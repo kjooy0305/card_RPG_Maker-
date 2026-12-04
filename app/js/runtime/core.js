@@ -183,7 +183,7 @@
   };
   // 능력 문구의 {수치이름} 자리에 실제 숫자를 끼워 넣는다
   CE.cardText = function (def, bonus) {
-    const out = [], re = /\{([^}]+)\}/g, s = def.text || '';
+    const out = [], re = /\{([^}]+)\}/g, s = T.tr(def.text || '');
     let m, last = 0;
     while ((m = re.exec(s))) {
       if (m.index > last) out.push({ t: s.slice(last, m.index), color: '#d8dbe8' });
