@@ -200,8 +200,8 @@
 
   /* ---------- AI (말로 만들기) ---------- */
   const ai = { log: [], busy: false, status: null, input: '', backup: null };
-  const KINDS = { card: 'cards', char: 'chars', status: 'statuses', trap: 'traps', enchant: 'enchants', item: 'items', quest: 'quests', sound: 'sounds', sprite: 'sprites', script: 'scripts', recipe: 'recipes', element: 'elements', map: 'maps' };
-  const KNAME = { card: '카드', char: '캐릭터', status: '기믹', trap: '덫', enchant: '인챈트', item: '아이템', quest: '퀘스트', sound: '효과음', sprite: '픽셀 그림', script: '코드', recipe: '조합법', element: '속성', map: '맵' };
+  const KINDS = { card: 'cards', char: 'chars', status: 'statuses', trap: 'traps', enchant: 'enchants', item: 'items', quest: 'quests', sound: 'sounds', sprite: 'sprites', script: 'scripts', recipe: 'recipes', element: 'elements', map: 'maps', dialog: 'dialogs' };
+  const KNAME = { card: '카드', char: '캐릭터', status: '기믹', trap: '덫', enchant: '인챈트', item: '아이템', quest: '퀘스트', sound: '효과음', sprite: '픽셀 그림', script: '코드', recipe: '조합법', element: '속성', map: '맵', dialog: '대화 장면' };
   function systemPrompt(P) {
     const brief = (l, f) => l.map(f).join('; ');
     return [
@@ -225,7 +225,8 @@
       'quest: {id, name, desc, goal:{t: kill|item|sw|none, k, n}, reward:{gold, item, card}, auto}',
       'recipe: {a: 카드 id, b: 카드 id, result: 카드 id}',
       'sound: {id, name, wave(square|triangle|sawtooth|sine|noise), f0, f1, dur, vol}',
-      'sprite: {id, name, cat(char|card|tile|effect|icon), rows:["..kk..", ...], palette:{"k":"#1a1c2c", ...}}  — 글자 하나가 한 픽셀, "." 은 투명. 보통 16×16. 정성껏 그린다.',
+      'dialog(대화 장면): {id, name, bg(""=기본|keep=대화 직전 화면 그대로|color|sprite), color, sprite(배경 그림 id), fit(cover|tile), time(""=기본|stop=대화 중 게임 시간 멈춤|flow=흐름), cast(""|on|off), lines:[{who(캐릭터 id | ""=해설 | "*"=직접: name, sprite), side(left|right), text}]} — NPC 이벤트 명령 {a:"dialog", k:id}, 맵의 intro, 코드 api.playDialog(id) 로 재생',
+      'sprite: {id, name, cat(char|card|tile|effect|icon|portrait|bg), rows:["..kk..", ...], palette:{"k":"#1a1c2c", ...}}  — 글자 하나가 한 픽셀, "." 은 투명. 보통 16×16. 정성껏 그린다.',
       'script: {name, enabled:true, code:"자바스크립트"} — on(이벤트, fn) 과 api.* 를 쓴다. 이벤트: ' + CE.DOC.EVENTS.map(e => e[0]).join(', ') + '. api: ' + CE.DOC.APIS.map(a => a[0].replace(/\(.*/, '')).join(', '),
       '',
       '## 지금 프로젝트 "' + P.name + '"',
@@ -234,6 +235,7 @@
       '기믹: ' + brief(P.statuses, s => s.id + '=' + s.name + '(' + s.kind + (s.kind === 'trigger' ? ':' + s.when + '→' + s.do : '') + ')'),
       '덫: ' + brief(P.traps, s => s.id + '=' + s.name), '인챈트: ' + brief(P.enchants, s => s.id + '=' + s.name),
       '캐릭터: ' + brief(P.chars, c => c.id + '=' + c.name + '(' + c.side + ',hp' + c.hp + ')'),
+      '대화 장면: ' + brief(P.dialogs, s => s.id + '=' + s.name),
       '아이템: ' + brief(P.items, s => s.id + '=' + s.name + '(' + s.kind + ')'), '퀘스트: ' + brief(P.quests, s => s.id + '=' + s.name),
       '이펙트: ' + brief(P.effects, s => s.id + '=' + s.name), '효과음: ' + brief(P.sounds, s => s.id + '=' + s.name),
       '그림: ' + brief(P.sprites.filter(s => s.cat !== 'tile'), s => s.id + '=' + s.name + '(' + s.cat + ')'),
@@ -256,7 +258,7 @@
     for (const op of ops) {
       const key = KINDS[op.kind]; if (!key) continue;
       const list = P[key];
-      if (op.op === 'delete') { const i = list.findIndex(x => (op.kind === 'script' ? x.name : x.id) === op.id); if (i >= 0) { list.splice(i, 1); n++; } continue; }
+      if (op.op === 'delete') { const i = list.findIndex(x => (op.kind === 'script' ? x.name : x.id) === op.id); if (i >= 0) { list.splice(i, 1); n++; if (op.kind === 'card') { P.recipes = P.recipes.filter(r => r.rule || ![r.a, r.b, r.c, r.result].includes(op.id)); P.chars.forEach(c => { c.deck = (c.deck || []).filter(d => d.card !== op.id); }); } } continue; }
       const d = op.data; if (!d || typeof d !== 'object') continue;
       if (op.kind === 'sprite' && Array.isArray(d.rows)) {
         const w = Math.max(...d.rows.map(r => r.length)); d.w = w; d.h = d.rows.length; d.px = [];

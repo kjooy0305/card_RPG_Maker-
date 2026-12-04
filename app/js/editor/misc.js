@@ -183,6 +183,9 @@
       f.appendChild(U.row('화면 색', '판', U.col(S, 'panelColor', o), '강조', U.col(S, 'accentColor', o)));
       f.appendChild(U.row('게임 창', U.num(S, 'winW', { min: 640, max: 3840, step: 10, ph: '1280' }), '×', U.num(S, 'winH', { min: 360, max: 2160, step: 10, ph: '720' }), U.chk(S, 'fullscreen', '전체 화면으로 시작'), U.chk(S, 'pixelPerfect', '정수 배율만 (픽셀 또렷하게)')));
       f.appendChild(U.row('배경음', '제목', U.pick(S, 'titleBgm', P.music), '탐험', U.pick(S, 'fieldBgm', P.music), '전투', U.pick(S, 'battleBgm', P.music)));
+      f.appendChild(h('h3', null, '대화 연출 기본값'));
+      CE.dlgStyleEdit(f, S.dialog, { base: true, after: () => ed.render() });
+      f.appendChild(h('div', { className: 'hint' }, '모든 대화의 기본 모습입니다. NPC 마다(맵 탭), 대화 장면마다(대화 탭) 따로 바꿀 수 있습니다.'));
       const block = (key, label) => {
         const sc = SC[key] || (SC[key] = {});
         f.appendChild(h('h3', null, label, ' ', U.btn('미리보기', () => { show.scene = ed.sel.screen = key; restart(); }, 'mini')));
@@ -202,7 +205,7 @@
 
   /* ---------- 코드 ---------- */
   const EVENTS = [
-    ['gameStart', '새 게임을 시작할 때'], ['gameLoad', '저장을 이어서 시작할 때'], ['mapEnter', '맵에 들어갈 때. e.map'], ['step', '탐험 중 한 칸 걸을 때. e.x, e.y'], ['talk', 'NPC에게 말을 걸 때. e.npc'],
+    ['gameStart', '새 게임을 시작할 때'], ['gameLoad', '저장을 이어서 시작할 때'], ['mapEnter', '맵에 들어갈 때. e.map'], ['step', '탐험 중 한 칸 걸을 때. e.x, e.y'], ['talk', 'NPC에게 말을 걸 때. e.npc'], ['dialogStart', '대화 장면이 시작될 때. e.dialog'], ['dialogEnd', '대화 장면이 끝났을 때. e.dialog'], ['second', '게임 시간이 1초 흐를 때마다 (시간을 멈춘 대화 중에는 안 흐른다). e.time = 흐른 초'],
     ['battleStart', '전투 시작. e.battle'], ['turnStart', '누군가의 턴 시작. e.unit'], ['beforeCardPlay', '카드를 쓰기 직전. e.cancel = "이유" 를 넣으면 막는다. e.unit, e.card, e.def'],
     ['cardPlayed', '카드를 쓴 뒤. e.unit, e.card, e.cells'], ['damage', '피해가 들어가기 직전. e.amount 를 바꿀 수 있다. e.source, e.target'], ['unitDied', '누가 쓰러졌을 때. e.unit'],
     ['summon', '소환수가 나왔을 때. e.unit, e.source'], ['trapPlaced', '덫을 설치했을 때. e.trap'], ['trapTriggered', '덫이 발동했을 때. e.trap, e.unit'], ['turnEnd', '턴 끝. e.unit'], ['battleEnd', '전투 승리'],
@@ -215,7 +218,8 @@
     ["enchant(카드, 'en_fire')", '카드에 인챈트 붙이기'], ['upgrade(카드)', '카드 강화 +1'], ["summon('ch_spirit', x, y)", '소환수 부르기'], ["placeTrap('tr_spike', x, y, 5)", '덫 설치'],
     ['level()', '주인공 레벨'], ['addExp(10)', '경험치 얻기'], ["addRelic('it_id')", '유물 얻기'], ['gold()', '가진 금'], ['addGold(10)', '금 얻기 (음수면 잃기)'], ["addItem('it_potion', 1)", '아이템 얻기'], ["hasItem('it_key')", '가진 개수'],
     ["setSwitch('이름', true)", '스위치 켜고 끄기'], ["getSwitch('이름')", '스위치 확인'], ["startQuest('q_id')", '퀘스트 시작'], ["completeQuest('q_id')", '퀘스트 완료'],
-    ["say('대사', '이름')", "대화창. say('글', '이름', ['예', '아니오']).then(i => …) 로 선택지"], ["toast('글')", '화면 위 알림'], ["goto('맵id', x, y)", '맵 이동'], ["sfx('s_hit')", '효과음'],
+    ["say('대사', '이름')", "대화창. say('글', '이름', ['예', '아니오']).then(i => …) 로 선택지. 네 번째 값 { sprite: '그림id', side: 'left' } 로 인물 그림"],
+    ["playDialog('대화id')", '대화 탭에서 만든 대화 장면 재생. .then(() => …) 으로 끝난 뒤 이어서'], ["stage({ bg: 'sprite', sprite: '그림id', time: 'flow' })", "대화 배경·시간을 직접 정해 장면 열기. bg: keep(직전 화면)·color·sprite, time: stop·flow. 끝나면 endStage()"], ['endStage()', 'stage 로 연 장면 닫기'], ['time()', '게임 시간(초). 탐험·전투 중에만 흐른다'], ["toast('글')", '화면 위 알림'], ["goto('맵id', x, y)", '맵 이동'], ["sfx('s_hit')", '효과음'],
     ['save()', '저장'], ['win()', '게임 승리'], ['lose()', '게임 패배'], ['rand(1, 6)', '무작위 정수'], ['state', '게임 한 판 동안 기억할 값 보관함 (저장에 포함)']];
   function hint(cm) {
     const CM = window.CodeMirror, cur = cm.getCursor(), line = cm.getLine(cur.line).slice(0, cur.ch);

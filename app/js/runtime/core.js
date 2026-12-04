@@ -1,4 +1,4 @@
-/* 게임 런타임 1/4 — 공용 규칙(맵·카드 계산), 게임 뼈대(입력·화면·대화창·저장·스크립트) */
+/* 게임 런타임 1/5 — 공용 규칙(맵·카드 계산), 게임 뼈대(입력·화면·대화창·저장·스크립트) */
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
@@ -23,6 +23,10 @@
       detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5 }, P.settings || {});
     P.settings.sfx = P.settings.sfx || {};
     P.screens = P.screens || {};
+    // 대화 연출 기본값. bg: keep(대화 직전 화면 그대로) | color | sprite · time: stop(대화 중 게임 시간 멈춤) | flow(흐름)
+    if (!Array.isArray(P.dialogs)) P.dialogs = [];
+    P.settings.dialog = Object.assign({ bg: 'keep', color: '#10121c', sprite: '', fit: 'cover', time: 'stop', cast: true, hero: true }, P.settings.dialog || {});
+    P.dialogs.forEach(d => { d.lines = d.lines || []; d.lines.forEach(l => { l.who = l.who || ''; l.text = l.text == null ? '' : String(l.text); }); });
     P.cards.forEach(c => {
       c.values = c.values || []; c.effects = c.effects || []; c.text = c.text || '';
       c.reach = c.reach || [[0, 0]]; c.area = c.area || [[0, 0]];
@@ -263,18 +267,23 @@
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
       gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, fade: null, camLock: null,
+      time: 0, seen: {}, stage: null,
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };
     const X = {
-      P, S, G, ctx, canvas, opts, now: 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
+      P, S, G, ctx, canvas, opts, now: 10000, real: (g.performance && g.performance.now()) || 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
       UI: { panel: S.panelColor || '#161824', accent: S.accentColor || '#ffd75e' }
     };
     const UI = X.UI, mouse = X.mouse;
-    let raf = 0;
+    let raf = 0, last = 0;
     X.log = (m) => { if (opts.onLog) opts.onLog(String(m)); };
     X.fail = (where, e) => { if (opts.onError) opts.onError(where, e); else console.error(where, e); };
-    X.wait = (ms) => opts.fast ? Promise.resolve() : new Promise(r => setTimeout(() => { if (!X.dead) r(); }, ms));
-    X.toast = (text, color) => { G.toasts.push({ text: String(text), color: color || '#ffffff', t: X.now }); };
+    // 게임 시계(X.now)는 대화가 시간을 멈추면 함께 멈춘다. 기다리기(X.wait)도 게임 시계를 따르므로 적의 행동·이펙트·걷기·연출이 같이 멈춘다.
+    // 화면 장식(알림, 깜빡임)은 멈추지 않는 진짜 시계(X.real)를 쓴다. 화면 없이 도는 게임(headless)은 프레임이 없으므로 진짜 시계로 기다린다.
+    const waits = [];
+    X.wait = (ms) => opts.fast ? Promise.resolve() : opts.headless ? new Promise(r => setTimeout(() => { if (!X.dead) r(); }, ms)) : new Promise(r => waits.push({ t: X.now + (Number(ms) || 0), r }));
+    X.paused = () => !!(G.dialog && G.dialog.stop);
+    X.toast = (text, color) => { G.toasts.push({ text: String(text), color: color || '#ffffff', t: X.real }); };
     X.sprite = (id) => CE.byId(P.sprites, id);
     X.rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     X.sfx = (name) => { if (!opts.mute) CE.Audio.sfx(P, S.sfx[name]); };
@@ -294,10 +303,12 @@
     };
 
     /* ---------- 대화창 (선택지 포함) ---------- */
-    const nextDialog = () => { G.dialog = G.dialogQ.shift() || null; };
+    // 배경·인물·시간 같은 대화 연출은 runtime/dialog.js 가 맡는다 (X.stageFor, X.dialogShown, X.drawStage)
+    const nextDialog = () => { const d = G.dialog = G.dialogQ.shift() || null; if (d && X.dialogShown) X.dialogShown(d); };
     // 대사를 띄우고, 닫히면(또는 선택지를 고르면) 끝나는 약속을 돌려준다. 값 = 고른 선택지 번호
-    X.say = (name, text, choices) => new Promise(res => {
-      G.dialogQ.push({ name: name || '', text: String(text == null ? '' : text), choices: choices && choices.length ? choices : null, res });
+    // sp = { sprite: 인물 그림 id, side: left|right|none } — 그 자리에 인물이 서고, 말하는 쪽이 밝게 보인다
+    X.say = (name, text, choices, sp) => new Promise(res => {
+      G.dialogQ.push({ name: name || '', text: String(text == null ? '' : text), choices: choices && choices.length ? choices : null, res, sp: sp || null, stage: X.stageFor ? X.stageFor(sp) : null });
       if (!G.dialog) nextDialog();
     });
     function closeDialog(i) {
@@ -359,7 +370,8 @@
         if (a > 0.01) { ctx.fillStyle = 'rgba(0,0,0,' + a + ')'; ctx.fillRect(0, 0, VW, VH); }
         if (k >= 1 && G.fade.to === 0) G.fade = null;
       }
-      G.toasts = G.toasts.filter(t => X.now - t.t < 1900);
+      if (X.drawStage) X.drawStage(VH - 80); // 대화 배경과 인물 (대화창 바로 뒤)
+      G.toasts = G.toasts.filter(t => X.real - t.t < 1900);
       G.toasts.slice(-3).forEach((t, i) => {
         const w = T.measure(t.text, {}).w + 16;
         X.panel((VW - w) >> 1, 64 + i * 20, w, 17, 'rgba(10,11,18,.9)');
@@ -380,7 +392,7 @@
           T.draw(ctx, [{ t: (i + 1) + '. ', color: UI.accent }, { t: c }], VW - 22 - w, by + 4, {});
           X.zone(VW - 30 - w, by, w, 20, () => closeDialog(i));
         });
-      } else if (Math.floor(X.now / 400) % 2) T.draw(ctx, '▼', VW - 36, y + h - 16, { color: UI.accent });
+      } else if (Math.floor(X.real / 400) % 2) T.draw(ctx, '▼', VW - 36, y + h - 16, { color: UI.accent });
     }
 
     /* ---------- 입력 ---------- */
@@ -433,9 +445,20 @@
     /* ---------- 한 장면 그리기 ---------- */
     function frame(t) {
       if (X.dead) return;
-      X.now = t; X.btns = [];
+      const dt = last ? Math.max(0, Math.min(100, t - last)) : 0;
+      last = t; X.real = t; X.btns = [];
       try {
         pollPad();
+        if (!X.paused()) { // 게임 시간이 흐른다 (대화가 시간을 멈추면 건너뛴다)
+          X.now += dt;
+          const due = waits.filter(w => w.t <= X.now);
+          due.forEach(w => { waits.splice(waits.indexOf(w), 1); w.r(); });
+          if (G.scene === 'field' || G.scene === 'battle') {
+            const sec = Math.floor(G.time / 1000);
+            G.time += dt;
+            if (Math.floor(G.time / 1000) > sec) X.emit('second', { time: Math.floor(G.time / 1000) });
+          }
+        }
         const sc = scene();
         if (sc.draw) sc.draw();
         drawOverlay();

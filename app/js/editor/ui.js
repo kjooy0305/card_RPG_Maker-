@@ -105,7 +105,7 @@
     }
     return b;
   }
-  CE.CATS = { char: '캐릭터', card: '카드 그림', tile: '타일', effect: '이펙트', icon: '아이콘', ui: '화면', etc: '기타' };
+  CE.CATS = { char: '캐릭터', card: '카드 그림', tile: '타일', effect: '이펙트', icon: '아이콘', ui: '화면', portrait: '대화 인물', bg: '배경 (64×36 권장)', etc: '기타' };
 
   /* ---------- 칸 고르기 격자 (카드 범위용) ---------- */
   function cellGrid(cells, o) {

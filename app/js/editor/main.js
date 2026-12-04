@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
-  const ORDER = ['cards', 'chars', 'maps', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
+  const ORDER = ['cards', 'chars', 'maps', 'dialogs', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
@@ -116,6 +116,7 @@
     });
     P.recipes.forEach(r => { if (!r.rule && ![r.a, r.b, r.result].concat(r.c ? [r.c] : []).every(id => CE.byId(P.cards, id))) out.push('조합법에 없는 카드가 들어 있습니다'); });
     P.maps.forEach(m => { if (!m.objects.some(o => o.type === 'start')) out.push('맵 "' + m.name + '": 시작 지점이 없습니다'); });
+    if (CE.dialogProblems) out.push(...CE.dialogProblems(P));
     return out;
   }
 

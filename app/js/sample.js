@@ -219,6 +219,18 @@
     ];
 
     // 맵
+    // 대화 배경: 숲 어귀. 64×36 이면 게임 화면(640×360)에 딱 맞게 10배로 커진다
+    sprites.push(gen('bg_forest', '숲 어귀', 'bg', 64, 36, (x, y) => {
+      const speck = (a, b, n) => (x * a + y * b) % n === 0;
+      if (y >= 24) { // 풀밭과 가운데로 뻗은 길
+        if (Math.abs(x - 31.5) < (y - 22) * 0.9) return speck(7, 13, 11) ? '#8f563b' : '#b8875a';
+        return speck(5, 11, 9) ? '#265c42' : speck(3, 7, 13) ? '#63c74d' : '#3e8948';
+      }
+      if (y >= 15 + Math.abs((x % 8) - 4) && y >= 16) return speck(3, 5, 7) ? '#38b764' : '#265c42'; // 나무 줄
+      if (y >= 15 + Math.round(3 * Math.sin(x / 7) + 2 * Math.sin(x / 3.1 + 1))) return '#257179';  // 먼 언덕
+      if (y >= 3 && y <= 5 && ((x > 8 && x < 20 - (y === 3 ? 4 : 0)) || (x > 40 && x < 54 - (y === 5 ? 3 : 0)))) return '#f4f4f4'; // 구름
+      return y < 5 ? '#3b5dc9' : y < 10 ? '#41a6f6' : '#73eff7';
+    }));
     function mkMap(id, name, w, h, base, paint) {
       const m = { id, name, w, h, bg: '#0b0c12', bgm: '', cells: new Array(w * h).fill(base), heights: new Array(w * h).fill(0), deco: new Array(w * h).fill(''), roof: new Array(w * h).fill(''), objects: [], clearGoal: false };
       const set = (x, y, t, hh, layer) => { if (x < 0 || y < 0 || x >= w || y >= h) return; if (t != null) m[layer || 'cells'][y * w + x] = t; if (hh != null) m.heights[y * w + x] = hh; };
@@ -241,7 +253,7 @@
       m.objects.push({ type: 'start', x: 2, y: 7 },
         { type: 'npc', x: 4, y: 6, name: '마을 어르신', sprite: 'sp_elder', text: '어서 오게.', pages: [
           { cond: { t: 'noquest', k: 'q_slime' }, text: '어서 오게. 요즘 숲길에 슬라임이 늘어서 유적으로 가는 문을 잠가 두었다네.\n슬라임 두 마리만 잡아 주겠나? :하트:', choices: [
-            { label: '맡겨 주세요', acts: [{ a: 'quest', k: 'q_slime' }, say('고맙네. 카드를 고르고 파란 칸을 누르면 공격이야.\n위쪽 가게에서 덫이나 주문서도 사 가게.')] },
+            { label: '맡겨 주세요', acts: [{ a: 'quest', k: 'q_slime' }, { a: 'dialog', k: 'dl_request' }, say('카드를 고르고 파란 칸을 누르면 공격이야.\n위쪽 가게에서 덫이나 주문서도 사 가게.')] },
             { label: '조금 있다가요', acts: [say('준비되면 다시 오게.')] }] },
           { cond: { t: 'quest', k: 'q_slime' }, text: '아직 슬라임이 남아 있다네. 길을 따라 동쪽으로 가 보게.' },
           { cond: { t: 'questReady', k: 'q_slime' }, text: '벌써 다 잡았나! 약속한 보상일세.', acts: [{ a: 'questDone', k: 'q_slime' }, { a: 'sw', k: '유적 문', on: true }, say('유적으로 가는 문도 열어 두었네. 길 끝에 있다네.')] },
@@ -252,7 +264,7 @@
         { type: 'npc', x: 8, y: 2, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
           { label: '강화·합성·인챈트', acts: [{ a: 'forge' }] }, { label: '카드 없애기 (금 30)', acts: [{ a: 'removeCard', n: 30 }] }, { label: '그만두기', acts: [] }] }] },
         { type: 'portal', x: 10, y: 1, toMap: 'm_cave', tx: 1, ty: 1 },
-        { type: 'npc', x: 2, y: 11, name: '보물상자', sprite: 'sp_chest', text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: 25 }, { a: 'item', k: 'it_fire', n: 1 }, { a: 'item', k: 'it_armor', n: 1 }, { a: 'remove' }] }] },
+        { type: 'npc', x: 2, y: 11, name: '보물상자', sprite: 'sp_chest', dlg: { cast: 'off' }, text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: 25 }, { a: 'item', k: 'it_fire', n: 1 }, { a: 'item', k: 'it_armor', n: 1 }, { a: 'remove' }] }] },
         { type: 'unit', x: 6, y: 8, char: 'ch_ally' },
         { type: 'unit', x: 11, y: 8, char: 'ch_slime' }, { type: 'unit', x: 12, y: 6, char: 'ch_slime' },
         { type: 'unit', x: 16, y: 3, char: 'ch_goblin' }, { type: 'unit', x: 17, y: 9, char: 'ch_pslime' },
@@ -262,12 +274,12 @@
       rect(0, 0, 15, 0, 'tl_wall'); rect(0, 10, 15, 10, 'tl_wall'); rect(0, 0, 0, 10, 'tl_wall'); rect(15, 0, 15, 10, 'tl_wall');
       rect(5, 1, 5, 3, 'tl_wall'); rect(5, 7, 5, 9, 'tl_wall'); rect(9, 4, 9, 6, 'tl_wall');
       rect(11, 2, 14, 8, null, 1); rect(12, 3, 14, 7, null, 2);
-      m.clearGoal = true; m.bgm = 'bgm_battle'; m.waypoint = true;
+      m.clearGoal = true; m.bgm = 'bgm_battle'; m.waypoint = true; m.intro = 'dl_ruin'; m.introOnce = true; // 처음 들어올 때 한 번 나오는 대화
       m.objects.push({ type: 'start', x: 1, y: 5 }, { type: 'portal', x: 1, y: 8, toMap: 'm_forest', tx: 19, ty: 7 },
         { type: 'trigger', x: 1, y: 5, name: '', auto: 'enter', once: true, pages: [{ cond: { t: 'none' }, text: '', choices: [], acts: [{ a: 'cam', k: 'to', x: 13, y: 5 }, { a: 'wait', n: 500 }, { a: 'shake', n: 400 }, { a: 'say', name: '왕슬라임', text: '부글… 부글부글…!' }, { a: 'cam', k: 'back' }, { a: 'say', name: '', text: '유적의 주인이 이쪽을 노려본다. 높은 곳에서 때리면 피해가 늘고, 절벽으로 밀면 떨어뜨릴 수 있다.' }] }] },
         { type: 'trap', x: 3, y: 5, trap: 'tr_floor' }, { type: 'trap', x: 7, y: 5, trap: 'tr_floor' },
         { type: 'unit', x: 7, y: 3, char: 'ch_goblin' }, { type: 'unit', x: 7, y: 7, char: 'ch_pslime' }, { type: 'unit', x: 13, y: 5, char: 'ch_boss' },
-        { type: 'npc', x: 2, y: 2, name: '낡은 표지판', sprite: '', text: '바닥의 가시를 조심할 것. 이 맵의 적을 모두 쓰러뜨리면 승리.' });
+        { type: 'npc', x: 2, y: 2, name: '낡은 표지판', sprite: '', dlg: { cast: 'off' }, text: '바닥의 가시를 조심할 것. 이 맵의 적을 모두 쓰러뜨리면 승리.' });
     });
     const cave = mkMap('m_cave', '수상한 동굴', 26, 15, 'tl_wall', (m) => {
       m.bgm = 'bgm_battle';
@@ -279,6 +291,7 @@
     return {
       format: 3, name: '샘플 모험',
       settings: { startMap: 'm_forest', playerChar: 'ch_hero', handSize: 5, panelColor: '#161824', accentColor: '#ffd75e', startGold: 20, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, showIntent: true, heightBonus: 1, fallDamage: 3, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, detectRange: 1, removeEnchantCost: 10, forgeOnly: false,
+        dialog: { bg: 'keep', color: '#10121c', sprite: '', fit: 'cover', time: 'stop', cast: true, hero: true },
         titleBgm: 'bgm_title', fieldBgm: 'bgm_field', battleBgm: 'bgm_battle',
         sfx: { step: 's_step', card: 's_card', hit: 's_hit', block: 's_block', heal: 's_heal', die: 's_die', coin: 's_coin', click: 's_click', quest: 's_quest', trap: 's_trap', summon: 's_summon', battle: 's_battle', win: 's_win', lose: 's_lose', door: 's_door' } },
       screens: {
@@ -373,6 +386,16 @@
           deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }, { card: 'e_call', n: 1 }] }],
       cards,
       maps: [forest, ruin, cave],
+      // 대화 장면: 배경·시간·인물·대사를 묶은 한 편의 대화. NPC 이벤트 명령 "대화 장면 재생", 맵의 "입장대화", 코드 api.playDialog 로 튼다.
+      //  bg: sprite(배경 그림) · color(단색) · keep(배경 없이 대화 직전 화면 그대로) / time: stop(대화 중 게임 시간 멈춤) · flow(흐름)
+      dialogs: [
+        { id: 'dl_request', name: '어르신의 부탁', bg: 'sprite', color: '#141a2e', sprite: 'bg_forest', fit: 'cover', time: 'stop', cast: '', lines: [
+          { who: '', text: '마을 어르신은 숲 어귀를 바라보며 이야기를 시작했다.' },
+          { who: '*', name: '마을 어르신', sprite: 'sp_elder', side: 'right', text: '예전에는 이 길로 아이들도 다녔다네.\n슬라임이 늘고부터는 아무도 못 지나가.' },
+          { who: 'ch_hero', side: 'left', text: '두 마리만 잡으면 되는 거죠? 금방 다녀올게요.' },
+          { who: '*', name: '마을 어르신', sprite: 'sp_elder', side: 'right', text: '고맙네. 조심해서 다녀오게. :하트:' }] },
+        { id: 'dl_ruin', name: '유적에 들어서며', bg: 'keep', color: '#10121c', sprite: '', fit: 'cover', time: 'flow', cast: '', lines: [
+          { who: 'ch_hero', side: 'left', text: '여기가 유적인가… 바닥에 가시가 보인다. 조심해서 가자.' }] }],
       scripts: [
         { name: '기본 규칙', enabled: true, code: [
           '// 여기에 자바스크립트로 게임 규칙을 덧붙일 수 있습니다.',
@@ -430,7 +453,7 @@
     const hero = s.chars[0];
     hero.deck = [];
     return Object.assign(s, {
-      name: name || '새 게임', cards: [], chars: [hero], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [],
+      name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [],
       maps: [{ id: 'm_1', name: '첫 맵', w: 16, h: 10, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(160).fill('tl_grass'), heights: new Array(160).fill(0), deco: new Array(160).fill(''), roof: new Array(160).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
       scripts: [s.scripts[0]], settings: Object.assign(s.settings, { startMap: 'm_1', startGold: 0 }),
       screens: Object.assign(s.screens, { title: Object.assign(s.screens.title, { text: name || '새 게임', sub: '' }) })

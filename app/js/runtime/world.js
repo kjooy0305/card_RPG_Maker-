@@ -1,4 +1,4 @@
-/* 게임 런타임 2/4 — 맵 위의 세계: 캐릭터, 탐험, 동료, 이벤트(대화·선택지·연출), 퀘스트, 아이템·유물·장비, 레벨, 저장, 맵 그리기 */
+/* 게임 런타임 2/5 — 맵 위의 세계: 캐릭터, 탐험, 동료, 이벤트(대화·선택지·연출), 퀘스트, 아이템·유물·장비, 레벨, 저장, 맵 그리기 */
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
@@ -177,6 +177,7 @@
       G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
       G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {};
       for (const k in G.vars) delete G.vars[k];
+      G.time = 0; G.seen = {}; G.stage = null;
     };
     X.newGame = function () {
       const d = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player') || { name: '주인공', hp: 20, move: 3, energy: 3, deck: [] };
@@ -193,7 +194,8 @@
     X.snapshot = () => ({
       v: 2, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
-      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen,
+      time: G.time, seen: G.seen
     });
     X.save = function (quiet) {
       if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
@@ -211,6 +213,7 @@
       G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {};
       Object.assign(G.vars, d.vars || {});
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
+      G.time = d.time || 0; G.seen = d.seen || {};
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
       X.enterMap(d.map, d.x, d.y, true);
       X.emit('gameLoad', {});
@@ -278,7 +281,12 @@
     X.runActs = async function (acts, c) {
       const p = G.player, me = () => c && G.units.find(u => u.obj === c.i && group(u) === 'N');
       for (const a of acts || []) {
-        if (a.a === 'say') await X.say(a.name != null && a.name !== '' ? a.name : (c && c.name) || '', a.text);
+        if (a.a === 'say') { // who: '' 이 NPC · hero 주인공 · none 해설
+          if (a.who === 'hero') await X.say(p.name, a.text, null, X.heroSp());
+          else if (a.who === 'none') await X.say('', a.text, null, { side: 'none' });
+          else await X.say(a.name != null && a.name !== '' ? a.name : (c && c.name) || '', a.text, null, c && c.sp);
+        }
+        else if (a.a === 'dialog') await X.playDialog(a.k);
         else if (a.a === 'sw') X.setSwitch(a.k, a.on !== false);
         else if (a.a === 'quest') X.startQuest(a.k);
         else if (a.a === 'questDone') X.completeQuest(a.k);
@@ -318,18 +326,23 @@
       if (X.busy) return;
       X.busy = true;
       try {
-        const c = { o, i, name: o.name };
+        const c = { o, i, name: o.name, sp: { sprite: o.portrait || o.sprite, side: 'right' } };
         let page = null;
         (o.pages || []).forEach(pg => { if (X.cond(pg.cond)) page = pg; });
         const text = page ? page.text : o.text;
         const choices = page && page.choices && page.choices.length ? page.choices : null;
         let acts = page ? page.acts : null;
         if (unit) X.emit('talk', { npc: unit, object: o });
-        if (text || choices) {
-          const k = await X.say(o.name, text || '', choices && choices.map(ch => ch.label));
-          if (choices) acts = choices[k].acts;
-        }
-        await X.runActs(acts, c);
+        // 이 오브젝트의 대화 연출(배경·인물·시간)로 장면을 열고, 이벤트가 끝나면 닫는다
+        const prev = X.stageBegin(o.dlg), st = G.stage;
+        if (st.cast && S.dialog.hero !== false && (o.portrait || o.sprite)) st.left = { sprite: X.heroSp().sprite, t: -1e9 }; // 마주 선 상대가 있을 때만 주인공도 선다
+        try {
+          if (text || choices) {
+            const k = await X.say(o.name, text || '', choices && choices.map(ch => ch.label), c.sp);
+            if (choices) acts = choices[k].acts;
+          }
+          await X.runActs(acts, c);
+        } finally { if (G.stage === st) X.stageEnd(prev); }
         if (o.type === 'shop' && G.scene === 'field') X.openShop(o);
       } finally { X.busy = false; }
     }

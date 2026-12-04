@@ -45,6 +45,7 @@
       f.appendChild(U.row('걸을 때', U.spritePick(cur, 'walkSprite', { cat: 'char' }), h('span', { className: 'hint' }, '여러 장면짜리 그림. 비우면 통통 튀며 이동')));
       f.appendChild(U.row('공격할 때', U.spritePick(cur, 'attackSprite', { cat: 'char' }), h('span', { className: 'hint' }, '공격 카드를 쓸 때 한 번 재생 (예: 검 휘두르기 3장면)')));
       f.appendChild(U.row('뒷모습', U.spritePick(cur, 'spriteBack', { cat: 'char' }), h('span', { className: 'lbl' }, '뒷모습 걷기'), U.spritePick(cur, 'walkBack', { cat: 'char' }), h('span', { className: 'hint' }, '위쪽을 볼 때. 비우면 앞모습을 씀 (왼쪽은 자동으로 뒤집음)')));
+      f.appendChild(U.row('대화할 때', U.spritePick(cur, 'portrait', { cat: 'portrait' }), h('span', { className: 'hint' }, '대화 화면에 크게 나오는 인물 그림. 비우면 서 있을 때 그림을 키워서 씁니다')));
       // 패시브: 전투가 시작될 때 처음부터 걸려 있는 기믹
       f.appendChild(h('h3', null, '패시브 기믹 (전투 시작부터 걸려 있음)'));
       cur.passives.forEach((ps, i) => f.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.pick(ps, 'status', P.statuses), ' 수치 ', U.num(ps, 'n', { min: 1 }), U.btn('✕', () => { cur.passives.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
@@ -103,7 +104,7 @@
   /* ---------- 조건 · 명령 편집 부품 ---------- */
   const CONDS = [['none', '항상'], ['sw', '스위치가 켜져 있으면'], ['nosw', '스위치가 꺼져 있으면'], ['noquest', '퀘스트를 아직 안 받았으면'], ['quest', '퀘스트 진행 중이면'],
     ['questReady', '퀘스트 목표를 달성했으면'], ['questDone', '퀘스트를 끝냈으면'], ['item', '아이템·유물·장비를 가졌으면'], ['level', '레벨이 이 이상이면']];
-  const ACTS = [['say', '대사'], ['sw', '스위치 바꾸기'], ['quest', '퀘스트 시작'], ['questDone', '퀘스트 완료·보상'], ['gold', '금 주기'], ['item', '아이템 주기'], ['take', '아이템 가져가기'],
+  const ACTS = [['say', '대사'], ['dialog', '대화 장면 재생'], ['sw', '스위치 바꾸기'], ['quest', '퀘스트 시작'], ['questDone', '퀘스트 완료·보상'], ['gold', '금 주기'], ['item', '아이템 주기'], ['take', '아이템 가져가기'],
     ['card', '카드 주기'], ['exp', '경험치 주기'], ['heal', '체력 모두 회복'], ['remove', '이 오브젝트 없애기'], ['join', '동료로 합류'], ['forge', '대장간 열기 (강화·합성·인챈트)'], ['removeCard', '카드 없애기 서비스'],
     ['goto', '다른 맵으로'], ['win', '게임 승리'], ['code', '코드 실행'],
     ['wait', '연출: 기다리기'], ['fade', '연출: 화면 어둡게/밝게'], ['shake', '연출: 화면 흔들기'], ['cam', '연출: 카메라 옮기기'], ['moveNpc', '연출: 이 NPC 걷기'], ['movePlayer', '연출: 주인공 걷기'], ['sfx', '연출: 효과음']];
@@ -129,7 +130,8 @@
     const box = h('div', { className: 'acts' });
     list.forEach((a, i) => {
       const r = h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.sel(a, 'a', ACTS, { after: redraw }));
-      if (a.a === 'say') r.appendChild(U.txt(a, 'text', { ph: '대사' }));
+      if (a.a === 'say') r.append(U.sel(a, 'who', [['', '이 NPC'], ['hero', '주인공'], ['none', '해설']]), U.txt(a, 'text', { ph: '대사' }));
+      else if (a.a === 'dialog') r.appendChild(U.pick(a, 'k', P.dialogs));
       else if (a.a === 'sw') { if (a.on == null) a.on = true; r.append(...swInput(P, a, 'k'), U.sel(a, 'on', [[true, '켜기'], [false, '끄기']], { after: () => { a.on = String(a.on) !== 'false'; } })); }
       else if (a.a === 'quest' || a.a === 'questDone') r.appendChild(U.pick(a, 'k', P.quests));
       else if (a.a === 'gold' || a.a === 'exp') r.appendChild(U.num(a, 'n', { min: 0 }));
@@ -265,6 +267,8 @@
         U.btn('시작 맵으로', () => { P.settings.startMap = map.id; ed.touch(); ed.render(); }, 'mini')));
       list.appendChild(U.row('배경색', U.col(map, 'bg', { after: () => draw() })));
       list.appendChild(U.row('배경음', U.pick(map, 'bgm', P.music, { none: '(기본)' })));
+      list.appendChild(U.row('입장대화', U.pick(map, 'intro', P.dialogs, { after: () => ed.render() })));
+      if (map.intro) list.appendChild(h('div', { className: 'row' }, U.chk(map, 'introOnce', '처음 들어올 때 한 번만', { def: true })));
       list.appendChild(h('div', { className: 'row' }, U.chk(map, 'clearGoal', '이 맵의 적을 다 잡으면 승리')));
       list.appendChild(h('div', { className: 'row' }, U.chk(map, 'waypoint', '이동 지점 (가 본 뒤 메뉴에서 빠른 이동)')));
       list.appendChild(h('div', { className: 'bar' }, U.btn('무작위 던전 설정…', () => genEditor(P, map, snap), 'mini' + (map.gen && map.gen.live ? ' on' : ''))));
@@ -410,6 +414,12 @@
           side.appendChild(h('div', { className: 'bar' }, condEdit(P, o, rer)));
           side.appendChild(h('div', { className: 'bar' }, U.btn('이벤트 편집… (' + (o.pages || []).length + '쪽)', () => eventEditor(P, o), 'pri')));
           side.appendChild(h('div', { className: 'hint' }, '컷신에 씁니다: 화면 어둡게 → 카메라 옮기기 → 대사 → 밝게 같은 연출 명령을 차례로 넣으세요.'));
+        }
+        if (o.type === 'npc' || o.type === 'shop' || o.type === 'trigger') {
+          side.appendChild(h('h3', null, '대화 연출'));
+          if (o.type !== 'trigger') side.appendChild(U.row('인물 그림', U.spritePick(o, 'portrait', { cat: 'portrait' })));
+          if (o.type !== 'trigger') side.appendChild(h('div', { className: 'hint' }, '대화 화면에 크게 나오는 그림. 비우면 위의 그림을 키워서 씁니다.'));
+          CE.dlgStyleEdit(side, o.dlg || (o.dlg = {}), { after: rer });
         }
         if (o.type === 'npc') {
           const n = (o.pages || []).length;
