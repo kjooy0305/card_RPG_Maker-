@@ -355,16 +355,19 @@
     };
 
     /* ---------- 상점 ---------- */
-    let shop = null;
-    X.openShop = function (o) { shop = o; G.scene = 'shop'; X.sfx('click'); };
+    let shop = null, shopPage = 0;
+    X.openShop = function (o) { shop = o; shopPage = 0; G.scene = 'shop'; X.sfx('click'); };
     X.scenes.shop = {
       key(k) { if (k === 'Escape') back(); },
+      wheel(d) { shopPage = Math.max(0, shopPage + d); },
       draw() {
         head((shop && shop.name) || '상점');
         let tip = null;
         const goods = ((shop && shop.goods) || []).map(gd => ({ gd, def: CE.byId(gd.kind === 'card' ? P.cards : P.items, gd.id) })).filter(o => o.def);
         if (!goods.length) T.draw(ctx, '파는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
-        goods.slice(0, 10).forEach((o, i) => {
+        shopPage = Math.min(shopPage, Math.max(0, Math.ceil(goods.length / 10) - 1));
+        if (goods.length > 10) { X.button(VW / 2 - 60, VH - 22, 40, 16, '◀', () => { shopPage = Math.max(0, shopPage - 1); }, { off: shopPage <= 0 }); T.draw(ctx, (shopPage + 1) + ' / ' + Math.ceil(goods.length / 10), VW / 2, VH - 20, { color: '#aab0c8', align: 'center' }); X.button(VW / 2 + 20, VH - 22, 40, 16, '▶', () => { shopPage++; }, { off: shopPage >= Math.ceil(goods.length / 10) - 1 }); }
+        goods.slice(shopPage * 10, shopPage * 10 + 10).forEach((o, i) => {
           const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), price = Number(o.gd.price) || 0;
           X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);

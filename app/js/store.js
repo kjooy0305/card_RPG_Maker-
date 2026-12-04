@@ -98,7 +98,10 @@
       rt.map(src => '<script>\n' + src.replace(/<\/script/gi, '<\\/script') + '\n</script>\n').join('') +
       '<script>\nvar PROJECT = ' + data + ';\n' +
       'CE.Game(document.getElementById("game"), PROJECT, { onError: function (w, e) { var d = document.getElementById("err"); d.hidden = false; d.textContent += w + ": " + (e && e.message || e) + "\\n"; } });\n' +
-      'document.getElementById("game").focus();\n</script>\n</body></html>\n';
+      'document.getElementById("game").focus();\n' +
+      // 정수 배율: 픽셀이 뭉개지지 않게 화면에 들어가는 가장 큰 정수 배로만 키운다
+      (P.settings && P.settings.pixelPerfect ? 'function fit(){var c=document.getElementById("game"),k=Math.max(1,Math.floor(Math.min(innerWidth/640,innerHeight/360)));c.style.width=640*k+"px";c.style.height=360*k+"px";}addEventListener("resize",fit);fit();\n' : '') +
+      '</script>\n</body></html>\n';
   }
 
   /* 저장소: 데스크톱 앱이면 진짜 폴더, 브라우저면 브라우저 저장소 */
@@ -127,7 +130,7 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       return name;
     },
-    exportExe: (name, html) => desk.exportExe(name, html),
+    exportExe: (name, html, win) => desk.exportExe(name, html, win),
     reveal: (p) => desk && desk.reveal(p),
     // AI: 데스크톱이면 본체가 대신 호출한다 (Claude Code 또는 API 키)
     aiStatus: () => desk ? desk.aiStatus() : Promise.resolve({ cli: false, key: false }),

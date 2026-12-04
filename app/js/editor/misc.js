@@ -181,6 +181,7 @@
       f.appendChild(U.row('대장간', U.chk(S, 'forgeOnly', '강화·합성·인챈트는 대장간(NPC 이벤트 명령)에서만 할 수 있다')));
       f.appendChild(U.row('인챈트 떼기', '금 ', U.num(S, 'removeEnchantCost', { min: 0 })));
       f.appendChild(U.row('화면 색', '판', U.col(S, 'panelColor', o), '강조', U.col(S, 'accentColor', o)));
+      f.appendChild(U.row('게임 창', U.num(S, 'winW', { min: 640, max: 3840, step: 10, ph: '1280' }), '×', U.num(S, 'winH', { min: 360, max: 2160, step: 10, ph: '720' }), U.chk(S, 'fullscreen', '전체 화면으로 시작'), U.chk(S, 'pixelPerfect', '정수 배율만 (픽셀 또렷하게)')));
       f.appendChild(U.row('배경음', '제목', U.pick(S, 'titleBgm', P.music), '탐험', U.pick(S, 'fieldBgm', P.music), '전투', U.pick(S, 'battleBgm', P.music)));
       const block = (key, label) => {
         const sc = SC[key] || (SC[key] = {});

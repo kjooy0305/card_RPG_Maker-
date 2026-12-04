@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('ceDesktop', {
   aiSetKey: (key) => ipcRenderer.invoke('aiSetKey', key),
   aiAsk: (req) => ipcRenderer.invoke('aiAsk', req),
   saveText: (name, text) => ipcRenderer.invoke('saveText', name, text),
-  exportExe: (name, html) => ipcRenderer.invoke('exportExe', name, html),
+  exportExe: (name, html, win) => ipcRenderer.invoke('exportExe', name, html, win),
   setDirty: (v) => ipcRenderer.send('setDirty', v),
   reveal: (p) => ipcRenderer.send('reveal', p)
 });

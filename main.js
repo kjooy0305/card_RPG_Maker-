@@ -79,13 +79,14 @@ const PLAYER_MAIN = `const { app, BrowserWindow, Menu } = require('electron');
 const path = require('path');
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  const w = new BrowserWindow({ width: 1280, height: 720, backgroundColor: '#000000', useContentSize: true, webPreferences: { contextIsolation: true } });
+  let cfg = {}; try { cfg = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'window.json'), 'utf8')); } catch (e) { /* 기본값 */ }
+  const w = new BrowserWindow({ width: cfg.width || 1280, height: cfg.height || 720, fullscreen: !!cfg.fullscreen, backgroundColor: '#000000', useContentSize: true, webPreferences: { contextIsolation: true } });
   w.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'F11') w.setFullScreen(!w.isFullScreen()); });
   w.loadFile(path.join(__dirname, 'game.html'));
 });
 app.on('window-all-closed', () => app.quit());
 `;
-function exportExe(outParent, name, html) {
+function exportExe(outParent, name, html, win) {
   const srcRoot = path.dirname(process.execPath);
   const out = path.join(outParent, name);
   if (fs.existsSync(out) && fs.readdirSync(out).length) throw new Error('이미 내용이 있는 폴더입니다: ' + out);
@@ -100,6 +101,7 @@ function exportExe(outParent, name, html) {
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify({ name: 'card-pixel-game', productName: name, version: '1.0.0', main: 'main.js' }, null, 1));
   fs.writeFileSync(path.join(appDir, 'main.js'), PLAYER_MAIN);
   fs.writeFileSync(path.join(appDir, 'game.html'), html, 'utf8');
+  fs.writeFileSync(path.join(appDir, 'window.json'), JSON.stringify(win || {}));
   const exe = path.basename(process.execPath), ext = path.extname(exe);
   const target = path.join(out, name + ext);
   if (path.join(out, exe) !== target) fs.renameSync(path.join(out, exe), target);
@@ -186,9 +188,9 @@ ipcMain.handle('saveText', async (e, name, text) => {
   fs.writeFileSync(r.filePath, text, 'utf8');
   return r.filePath;
 });
-ipcMain.handle('exportExe', async (e, name, html) => {
+ipcMain.handle('exportExe', async (e, name, html, win) => {
   const parent = await pick('게임 폴더를 만들 곳 고르기 — 이 안에 "' + name + '" 폴더가 생깁니다');
-  return parent ? exportExe(parent, name, html) : null;
+  return parent ? exportExe(parent, name, html, win) : null;
 });
 ipcMain.on('setDirty', (e, v) => { dirty = !!v; });
 ipcMain.on('reveal', (e, p) => { try { shell.showItemInFolder(p); } catch (err) { /* 무시 */ } });

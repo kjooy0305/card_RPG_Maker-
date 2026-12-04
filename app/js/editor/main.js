@@ -2,12 +2,12 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
-  const ORDER = ['cards', 'chars', 'maps', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai'];
+  const ORDER = ['cards', 'chars', 'maps', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
   ed.touch = function () {
-    ed.dirty = true; mark();
+    ed.dirty = true; mark(); CE.history.mark();
     clearTimeout(saveTimer);
     if (!PF.isDesktop || ed.dir) saveTimer = setTimeout(() => save(true), PF.isDesktop ? 1500 : 500);
   };
@@ -39,6 +39,10 @@
     top.appendChild(U.btn('새로 만들기', (e) => U.menu(e.target, [['샘플 게임으로 시작', () => fresh(true)], ['빈 프로젝트', () => fresh(false)]])));
     top.appendChild(U.btn('열기', open));
     top.appendChild(U.btn('저장', () => save(false), '', 'Ctrl+S'));
+    top.appendChild(U.btn('↶', () => CE.history.step(-1), 'mini', '되돌리기 (Ctrl+Z) — 어느 탭에서 고친 것이든'));
+    top.appendChild(U.btn('↷', () => CE.history.step(1), 'mini', '다시 하기 (Ctrl+Y)'));
+    top.appendChild(U.btn('검사', () => CE.showInspect(), '', '끊어진 연결, 안 쓰는 것, 얻을 수 없는 카드 찾기'));
+    top.appendChild(U.btn('도움말', () => CE.showHelp(), '', 'F1'));
     top.appendChild(h('span', { id: 'dirty', style: 'font-size:12px' }));
     top.appendChild(h('span', { className: 'path', title: ed.dir || '' }, PF.isDesktop ? (ed.dir || '아직 폴더에 저장하지 않았습니다') : '브라우저에 자동 저장됩니다'));
     top.appendChild(U.btn('▶ 플레이', () => ed.play(), 'go', 'F5'));
@@ -51,7 +55,7 @@
   function setProject(P, dir) {
     CE.normalize(P);
     ed.P = P; ed.dir = dir || null; ed.sel = {}; ed.dirty = false;
-    CE.Text.useProject(P);
+    CE.Text.useProject(P); CE.history.reset();
     if (PF.isDesktop) { try { dir ? localStorage.setItem('cardengine.lastDir', dir) : localStorage.removeItem('cardengine.lastDir'); } catch (e) { /* 무시 */ } }
     drawTop(); ed.render();
     if (P._loadErrors && P._loadErrors.length) U.status('읽지 못한 파일 ' + P._loadErrors.length + '개: ' + P._loadErrors[0], 'bad');
@@ -151,7 +155,7 @@
     try {
       U.status('실행 파일을 만드는 중… (조금 걸립니다)');
       const html = CE.Store.buildPlayerHtml(ed.P, await PF.runtime());
-      const p = await PF.exportExe(CE.Store.clean(ed.P.name), html);
+      const S = ed.P.settings, p = await PF.exportExe(CE.Store.clean(ed.P.name), html, { width: Number(S.winW) || 1280, height: Number(S.winH) || 720, fullscreen: !!S.fullscreen });
       if (p) { U.status('내보냈습니다: ' + p, 'ok'); PF.reveal(p); } else U.status('취소했습니다');
     } catch (e) { U.status('내보내기 실패: ' + e.message, 'bad'); }
   }
@@ -159,6 +163,13 @@
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
     else if (e.key === 'F5') { e.preventDefault(); ed.play(); }
+    else if (e.key === 'F1') { e.preventDefault(); CE.showHelp(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+      // 글 입력칸·코드 편집기·그리기판·맵은 저마다의 되돌리기가 있으므로 그 밖에서만 전체 되돌리기를 쓴다
+      const a = document.activeElement, typing = a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || (a.closest && a.closest('.CodeMirror')));
+      if (typing || ['art', 'font', 'maps'].includes(ed.tab) || document.querySelector('.modalbg')) return;
+      e.preventDefault(); CE.history.step(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1);
+    }
   });
 
   /* ---------- 시작 ---------- */

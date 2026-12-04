@@ -80,6 +80,17 @@
   const WAVES = [['square', '네모파 (삐-, 8비트 느낌)'], ['triangle', '세모파 (부드러움)'], ['sawtooth', '톱니파 (거침)'], ['sine', '사인파 (맑음)'], ['noise', '잡음 (타격·발걸음)']];
   const SFX_EVENTS = [['click', '버튼'], ['step', '발걸음'], ['card', '카드 쓰기'], ['hit', '피해'], ['block', '막기'], ['heal', '회복'], ['die', '쓰러짐'], ['trap', '덫'], ['summon', '소환'],
     ['coin', '금·구매'], ['quest', '알림·퀘스트'], ['battle', '전투 시작'], ['door', '맵 이동'], ['win', '승리'], ['lose', '패배']];
+  // 소리 파일(mp3·wav·ogg)을 가져와 합성 소리 대신 쓴다. 프로젝트 안에 함께 저장된다
+  function importRow(def, maxMb) {
+    const file = h('input', { type: 'file', accept: 'audio/*,.mp3,.wav,.ogg', style: 'display:none', onchange: () => {
+      const fl = file.files[0]; if (!fl) return;
+      if (fl.size > maxMb * 1024 * 1024) return U.status('파일이 너무 큽니다 (' + maxMb + 'MB 이하)', 'bad');
+      const rd = new FileReader();
+      rd.onload = () => { def.data = String(rd.result); def.fileName = fl.name; ed.touch(); ed.render(); U.status('소리 파일을 가져왔습니다: ' + fl.name, 'ok'); };
+      rd.readAsDataURL(fl);
+    } });
+    return h('div', { className: 'bar', style: 'margin-top:8px' }, U.btn('소리 파일 가져오기', () => file.click(), 'mini'), def.data ? [h('span', { className: 'hint' }, '파일 사용 중: ' + (def.fileName || '') + ' (위 숫자·음표 대신 이 파일이 납니다. 크기 값만 적용)'), U.btn('파일 빼기', () => { delete def.data; delete def.fileName; ed.touch(); ed.render(); }, 'mini')] : h('span', { className: 'hint' }, 'mp3 · wav · ogg, ' + maxMb + 'MB 이하'), file);
+  }
   ed.tabs.sound = {
     label: '소리',
     render(main, P) {
@@ -106,6 +117,7 @@
         f.appendChild(U.row('길이', U.num(sf, 'dur', { min: 0.02, max: 3, step: 0.01, after: play }), h('span', { className: 'hint' }, '초')));
         f.appendChild(U.row('크기', U.num(sf, 'vol', { min: 0, max: 1, step: 0.05, after: play }), h('span', { className: 'hint' }, '0 ~ 1')));
         f.appendChild(h('div', { className: 'hint' }, '소리 파일 없이 숫자 몇 개로 8비트풍 효과음을 만듭니다. 값을 바꾸면 바로 들립니다.'));
+        f.appendChild(importRow(sf, 1.5));
       } else if (mu) {
         mu.tracks = mu.tracks || [''];
         while (mu.tracks.length < 3) mu.tracks.push('');
@@ -115,6 +127,7 @@
         f.appendChild(U.row('이름', U.txt(mu, 'name', { attrs: nameDone })));
         f.appendChild(U.row('빠르기', U.num(mu, 'bpm', { min: 30, max: 300 }), h('span', { className: 'lbl' }, '가락 소리'), U.sel(mu, 'wave', WAVES.slice(0, 4)), h('span', { className: 'lbl' }, '크기'), U.num(mu, 'vol', { min: 0, max: 1, step: 0.02 })));
         ['가락', '베이스', '화음'].forEach((label, i) => { f.appendChild(h('div', { className: 'hint' }, label)); f.appendChild(U.txt(mu.tracks, i, { area: true, rows: 3, cls: 'codebox', attrs: { style: 'height:64px;min-height:50px', spellcheck: false } })); });
+        f.appendChild(importRow(mu, 6));
         f.appendChild(h('div', { className: 'hint' }, '음을 띄어쓰기로 나열합니다. C4 = 4옥타브 도 (C D E F G A B = 도레미파솔라시, #은 반음 올림, b는 내림). "-" 는 앞 음을 이어서, "." 은 쉼. 한 칸이 반 박자이고 끝까지 가면 처음부터 반복합니다. 고친 뒤 ▶ 재생을 다시 누르세요.'));
       } else f.appendChild(h('div', { className: 'empty' }, '왼쪽에서 고르거나 +로 새로 만드세요.'));
       main.appendChild(f);
@@ -156,6 +169,7 @@
           h('td', null, U.chk(c, 'reward', '', { def: true })), h('td', null, String(users(c))), h('td', { className: 'hint', style: 'max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, CE.cardText(c).map(x => x.t).join(''))));
       });
       f.appendChild(t);
+      f.appendChild(CE.simPanel(P));
       f.appendChild(h('h3', null, '캐릭터'));
       const t2 = h('table', { className: 't grid', style: 'width:auto' });
       t2.appendChild(h('tr', null, ['이름', '진영', '체력', '이동', '에너지', '금', '행동 방식', '카드'].map(x => h('th', null, x))));
@@ -186,8 +200,8 @@
 
   /* ---------- AI (말로 만들기) ---------- */
   const ai = { log: [], busy: false, status: null, input: '', backup: null };
-  const KINDS = { card: 'cards', char: 'chars', status: 'statuses', trap: 'traps', enchant: 'enchants', item: 'items', quest: 'quests', sound: 'sounds', sprite: 'sprites', script: 'scripts', recipe: 'recipes' };
-  const KNAME = { card: '카드', char: '캐릭터', status: '기믹', trap: '덫', enchant: '인챈트', item: '아이템', quest: '퀘스트', sound: '효과음', sprite: '픽셀 그림', script: '코드', recipe: '조합법' };
+  const KINDS = { card: 'cards', char: 'chars', status: 'statuses', trap: 'traps', enchant: 'enchants', item: 'items', quest: 'quests', sound: 'sounds', sprite: 'sprites', script: 'scripts', recipe: 'recipes', element: 'elements', map: 'maps' };
+  const KNAME = { card: '카드', char: '캐릭터', status: '기믹', trap: '덫', enchant: '인챈트', item: '아이템', quest: '퀘스트', sound: '효과음', sprite: '픽셀 그림', script: '코드', recipe: '조합법', element: '속성', map: '맵' };
   function systemPrompt(P) {
     const brief = (l, f) => l.map(f).join('; ');
     return [
@@ -197,15 +211,17 @@
       '질문에 답만 하면 될 때는 ops 를 빈 배열로 둔다. 요청이 모호하면 가장 그럴듯하게 만들고 message 에 가정한 점을 적는다.',
       '',
       '## 종류와 data 모양 (id 가 이미 있는 것과 같으면 그 항목을 고치고, 새 id 면 추가한다. 새 id 는 영어 소문자·숫자·밑줄)',
-      'card: {id, name, rarity(등급 id), folder, type(attack|guard|move|skill|summon|trap), cost, art(그림 id), values:[{k:"피해", v:5}], text:"앞 칸에 {피해} 피해", effects:[...], reach:[[dx,dy]...], area:[[dx,dy]...], rotate:true, effect(이펙트 id 또는 ""), keywords:[exhaust|retain|innate], combo:0, maxLv:3, upgrade:{}, evolve:"", reward:true, script:""}',
+      'card: {id, name, rarity(등급 id), folder, type(attack|guard|move|skill|summon|trap), cost, art(그림 id), element(속성 id 또는 ""), values:[{k:"피해", v:5}], text:"앞 칸에 {피해} 피해", effects:[...], reach:[[dx,dy]...], area:[[dx,dy]...], rotate:true, effect(이펙트 id 또는 ""), keywords:[exhaust|retain|innate], combo:0, maxLv:3, upgrade:{}, evolve:"", reward:true, script:""}',
       '  - values 의 첫 번째가 주 수치다. text 안의 {이름} 자리에 수치가 들어가므로 text 에 쓴 {이름} 은 모두 values 에 있어야 한다.',
-      '  - effects 한 줄: {type, value:"<values 의 이름>", target?, status?, trap?, char?}. type: damage(target foes|all) | block(self|allies|summons) | heal(self|allies|summons) | status(status=기믹 id, target foes|self|allies|summons) | move | push | draw | energy | trap(trap=덫 id, value=위력) | summon(char=소환수 id, value=머무는 턴)',
+      '  - effects 한 줄: {type, value:"<values 의 이름>", target?, status?, trap?, char?, per?}. type: damage(target foes|all) | block(self|allies|summons) | heal(self|allies|summons) | status(status=기믹 id, target foes|self|allies|summons) | move | push | pull | draw | energy | trap(trap=덫 id, value=위력) | summon(char=소환수 id, value=머무는 턴) | sacrifice(범위 안 내 소환수를 바침) | cleanse. per(수치에 곱함): ""|summons|sac|hand|traps|lost',
       '  - reach = 쓸 수 있는 칸(자신 기준, [0,0]=자신, y 음수가 위), area = 고른 칸 기준으로 맞는 범위(위쪽이 앞). 예: 인접 4칸 [[0,-1],[1,0],[0,1],[-1,0]], 자신 [[0,0]]',
-      'status(기믹): {id, name, icon, kind(trigger|dot|stun|power|vuln|mark), when(turnStart|turnEnd|move|attack|hurt|play|kill), do(hurtSelf|hurtFoe|heal|block|draw|energy), fixed(0이면 걸린 수치만큼), decay(turn|use|none), desc}',
-      'trap: {id, name, sprite, when(enter|turnStart), who(foe|any), effects:[{type: damage|status|heal, n, status?}], uses(0=계속), hp(내구도, 0=파괴 불가), turns(0=계속), hidden}',
+      'status(기믹): {id, name, icon, kind(trigger|dot|stun|power|vuln|root|mark), when(turnStart|turnEnd|move|attack|hurt|play|kill|death|expire|summon), do(hurtSelf|hurtFoe|heal|block|draw|energy|burst|spread|give|giveFoe), give(다른 기믹 id), fixed(0이면 걸린 수치만큼), decay(turn|use|none), cond(none|hpLow|hpHigh|noBlock|high|tile), hide, desc}',
+      'trap: {id, name, sprite, when(enter|turnStart), who(foe|any), effects:[{type: damage|status|heal, n, status?}], uses(0=계속), hp(내구도, 0=파괴 불가), turns(0=계속), hidden, radius(0=밟은 대상만)}',
       'enchant: {id, name, color:"#rrggbb", desc, key:""(빈칸=주 수치), add, cost(코스트 변화), max(겹치기 한도, 0=무제한), effects:[{type, n, status?, target?}], keywords:[]}',
-      'char: {id, name, side(player|ally|enemy|summon), sprite, hp, move, energy, aggro, ai(rush|ranged|flee|guard), gold, follow, life, deck:[{card, n}]}',
-      'item: {id, name, icon, kind(heal|enchant|card|key|code), value, enchant, card, code, price, desc}',
+      'char: {id, name, side(player|ally|enemy|summon), sprite, hp, move, energy, aggro, ai(rush|ranged|flee|guard), gold, exp, element, follow, life, deck:[{card, n}], passives:[{status, n}], phases:[{at(체력 %), text, status, n, heal, ai, summon, deck:[{card}]}]}',
+      'item: {id, name, icon, kind(heal|enchant|card|key|code|relic|equip), value, enchant, card, code, price, desc, slot(weapon|armor|acc, 장비만), bonus:{maxHp, energy, move, hand, dmg, block}(유물·장비), status, n}',
+      'element(속성): {id, name, color, strong:[이 속성이 강한 속성 id]}',
+      'map: {id, name, w, h, rows:["####", "#..#", ...], legend:{"#": 타일 id, ".": 타일 id}, objects:[{type:"start",x,y} | {type:"unit",x,y,char} | {type:"npc",x,y,name,sprite,text} | {type:"portal",x,y,toMap,tx,ty} | {type:"trap",x,y,trap}], bgm, clearGoal} — rows 의 글자 하나가 한 칸. 가장자리는 걸을 수 없는 타일로 두른다. 보통 16×10 ~ 24×14',
       'quest: {id, name, desc, goal:{t: kill|item|sw|none, k, n}, reward:{gold, item, card}, auto}',
       'recipe: {a: 카드 id, b: 카드 id, result: 카드 id}',
       'sound: {id, name, wave(square|triangle|sawtooth|sine|noise), f0, f1, dur, vol}',
@@ -221,6 +237,7 @@
       '아이템: ' + brief(P.items, s => s.id + '=' + s.name + '(' + s.kind + ')'), '퀘스트: ' + brief(P.quests, s => s.id + '=' + s.name),
       '이펙트: ' + brief(P.effects, s => s.id + '=' + s.name), '효과음: ' + brief(P.sounds, s => s.id + '=' + s.name),
       '그림: ' + brief(P.sprites.filter(s => s.cat !== 'tile'), s => s.id + '=' + s.name + '(' + s.cat + ')'),
+      '타일: ' + brief(P.tiles, t => t.id + '=' + t.name + (t.walk === false ? '(못 걸음)' : '')), '맵: ' + brief(P.maps, m => m.id + '=' + m.name + '(' + m.w + '×' + m.h + ')'), '속성: ' + brief(P.elements, e => e.id + '=' + e.name),
       '코드: ' + brief(P.scripts, s => s.name),
       '없는 id 를 가리키지 않는다. 필요한 기믹·덫·소환수·그림이 없으면 같은 ops 안에서 먼저 만든다.'
     ].join('\n');
@@ -245,6 +262,11 @@
         const w = Math.max(...d.rows.map(r => r.length)); d.w = w; d.h = d.rows.length; d.px = [];
         d.rows.forEach(r => { for (const ch of r.padEnd(w, '.')) d.px.push((d.palette && /^#[0-9a-f]{6}$/i.test(d.palette[ch] || '')) ? d.palette[ch] : 0); });
         delete d.rows; delete d.palette;
+      }
+      if (op.kind === 'map' && Array.isArray(d.rows)) {
+        const w = Math.max(...d.rows.map(r => r.length)), base = P.tiles[0].id; d.w = w; d.h = d.rows.length; d.cells = [];
+        d.rows.forEach(r => { for (const ch of r.padEnd(w, r[r.length - 1] || ' ')) d.cells.push(CE.byId(P.tiles, (d.legend || {})[ch]) ? d.legend[ch] : base); });
+        delete d.rows; delete d.legend; delete d.heights; delete d.deco; delete d.roof; d.objects = d.objects || [];
       }
       let cur;
       if (op.kind === 'recipe') cur = list.find(r => (r.a === d.a && r.b === d.b) || (r.a === d.b && r.b === d.a));
@@ -286,6 +308,12 @@
         const box = h('div', { className: 'aimsg ' + m.role }, h('div', { className: 'who' }, m.role === 'user' ? '나' : 'AI'), h('div', { style: 'white-space:pre-wrap' }, m.text));
         if (m.ops && m.ops.length) {
           box.appendChild(h('div', { className: 'ops' }, m.ops.map(op => h('div', null, '• ' + opLabel(P, op)))));
+          const pics = m.ops.filter(op => op.kind === 'sprite' && op.data && (op.data.rows || op.data.px)).map(op => { // AI가 그린 그림 미리보기
+            const d = op.data, rows = d.rows; let sp = d;
+            if (rows) { const w = Math.max(...rows.map(r => r.length)); sp = { w, h: rows.length, px: [] }; rows.forEach(r => { for (const ch of r.padEnd(w, '.')) sp.px.push((d.palette && /^#[0-9a-f]{6}$/i.test(d.palette[ch] || '')) ? d.palette[ch] : 0); }); }
+            return h('div', { style: 'text-align:center;font-size:11px;color:var(--dim)' }, U.thumb(sp, 64), h('div', null, d.name || ''));
+          });
+          if (pics.length) box.appendChild(h('div', { className: 'bar' }, pics));
           box.appendChild(h('div', { className: 'bar' }, m.applied ? h('span', { className: 'hint', style: 'color:var(--ok)' }, '적용했습니다 (' + m.applied + '건)') : U.btn('적용 (' + m.ops.length + '건)', () => {
             ai.backup = JSON.stringify(P); m.applied = applyOps(P, m.ops); ed.touch(); ed.render(); U.status('AI 가 만든 ' + m.applied + '건을 적용했습니다.', 'ok');
           }, 'pri')));
