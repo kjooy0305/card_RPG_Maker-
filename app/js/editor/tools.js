@@ -238,6 +238,57 @@
     }
   };
 
+  /* ---------- 어디서나 찾기 ---------- */
+  // 이름이나 글 내용으로 카드·캐릭터·맵·아이템·기믹·그림·코드 등을 찾아 그 편집 화면으로 간다
+  CE.showFind = function () {
+    const P = ed.P, box = h('div', { style: 'width:560px' }), out = h('div', { className: 'scroll', style: 'max-height:54vh;margin-top:8px' });
+    const inp = h('input', { type: 'text', placeholder: '이름이나 글 내용 (예: 화상, 슬라임, 피해)', style: 'width:100%' });
+    let close = null;
+    const src = () => {
+      const L = [], add = (kind, name, text, go) => L.push({ kind, name: name || '', text: (name || '') + ' ' + (text || ''), go });
+      P.cards.forEach(c => add('카드', c.name, c.text + ' ' + c.id + ' ' + (c.script || ''), () => { ed.tab = 'cards'; CE.cardsView.sub = 'card'; ed.sel.card = c.id; }));
+      P.enchants.forEach(c => add('인챈트', c.name, c.desc + ' ' + c.id, () => { ed.tab = 'cards'; CE.cardsView.sub = 'ench'; ed.sel.ench = c.id; }));
+      P.chars.forEach(c => add('캐릭터', c.name, c.id, () => { ed.tab = 'chars'; ed.sel.char = c.id; }));
+      P.maps.forEach(m => { add('맵', m.name, m.id, () => { ed.tab = 'maps'; ed.sel.map = m.id; }); m.objects.forEach(o => { if (o.name || o.text) add('맵 "' + m.name + '"의 ' + (o.type === 'shop' ? '상점' : 'NPC'), o.name, (o.text || '') + ' ' + JSON.stringify(o.pages || ''), () => { ed.tab = 'maps'; ed.sel.map = m.id; }); }); });
+      P.statuses.forEach(c => add('기믹', c.name, c.desc + ' ' + c.id, () => { ed.tab = 'effects'; ed.sel.fx = 's:' + c.id; }));
+      P.traps.forEach(c => add('덫', c.name, c.id, () => { ed.tab = 'effects'; ed.sel.fx = 't:' + c.id; }));
+      P.effects.forEach(c => add('이펙트', c.name, c.id, () => { ed.tab = 'effects'; ed.sel.fx = 'e:' + c.id; }));
+      P.elements.forEach(c => add('속성', c.name, c.id, () => { ed.tab = 'effects'; ed.sel.fx = 'l:' + c.id; }));
+      P.items.forEach(c => add('아이템', c.name, c.desc + ' ' + c.id, () => { ed.tab = 'items'; ed.sel.iq = 'i:' + c.id; }));
+      P.quests.forEach(c => add('퀘스트', c.name, c.desc + ' ' + c.id, () => { ed.tab = 'items'; ed.sel.iq = 'q:' + c.id; }));
+      P.sprites.forEach(c => add('그림', c.name, c.id, () => { ed.tab = 'art'; ed.sel.sprite = c.id; ed.sel.frame = 0; }));
+      P.sounds.forEach(c => add('효과음', c.name, c.id, () => { ed.tab = 'sound'; ed.sel.snd = 's:' + c.id; }));
+      P.music.forEach(c => add('배경음', c.name, c.id, () => { ed.tab = 'sound'; ed.sel.snd = 'm:' + c.id; }));
+      P.scripts.forEach((c, i) => add('코드', c.name, c.code, () => { ed.tab = 'code'; ed.sel.script = i; }));
+      return L;
+    };
+    const all = src();
+    const draw = () => {
+      out.textContent = '';
+      const q = inp.value.trim().toLowerCase();
+      const hits = (q ? all.filter(x => x.text.toLowerCase().includes(q)) : all.slice(0, 0)).sort((a, b) => (b.name.toLowerCase().includes(q) ? 1 : 0) - (a.name.toLowerCase().includes(q) ? 1 : 0)).slice(0, 60);
+      hits.forEach(x => out.appendChild(h('div', { className: 'item', onclick: () => { x.go(); close(); ed.render(); } }, h('span', { className: 'hint', style: 'width:110px;flex:none;overflow:hidden;text-overflow:ellipsis' }, x.kind), x.name || '(이름 없음)')));
+      if (q && !hits.length) out.appendChild(h('div', { className: 'empty' }, '찾지 못했습니다.'));
+      if (!q) out.appendChild(h('div', { className: 'hint' }, '모두 ' + all.length + '개 항목에서 찾습니다. 이름뿐 아니라 능력 문구·대사·코드 내용도 찾습니다.'));
+    };
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && out.firstChild && out.firstChild.click) out.firstChild.click(); });
+    box.appendChild(inp); box.appendChild(out); draw();
+    close = U.modal('찾기', box, [['닫기']]);
+    setTimeout(() => inp.focus(), 0);
+  };
+
+  /* ---------- 카드 그림 시트 (모든 카드를 한 장의 PNG로) ---------- */
+  CE.exportCardSheet = function (P, cards) {
+    const CW = CE.VIEW.CW, CH = CE.VIEW.CH, cols = Math.min(8, Math.max(1, cards.length)), rows = Math.ceil(cards.length / cols), k = 3, pad = 6;
+    const small = document.createElement('canvas'); small.width = cols * (CW + pad) + pad; small.height = rows * (CH + pad) + pad;
+    const x = small.getContext('2d'); x.fillStyle = '#12131c'; x.fillRect(0, 0, small.width, small.height);
+    cards.forEach((c, i) => CE.drawCard(x, P, c, pad + (i % cols) * (CW + pad), pad + ((i / cols) | 0) * (CH + pad), {}));
+    const big = document.createElement('canvas'); big.width = small.width * k; big.height = small.height * k;
+    const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(small, 0, 0, big.width, big.height);
+    const a = document.createElement('a'); a.href = big.toDataURL('image/png'); a.download = CE.Store.clean(P.name) + '_카드.png'; a.click();
+  };
+
   /* ---------- 도움말 ---------- */
   const HELP = [
     ['처음 시작', ['켜면 샘플 게임이 열려 있습니다. 오른쪽 위 ▶ 플레이(F5)로 해 보고, 왼쪽 탭에서 고친 뒤 다시 ▶ 를 누르면 바로 반영됩니다.', '"저장"을 누르면 폴더를 고릅니다. 그 뒤로는 자동 저장됩니다. ↶ ↷ 는 어느 탭에서 고친 것이든 되돌립니다.', '"검사"는 끊어진 연결·안 쓰는 것·얻을 수 없는 카드를 찾아 줍니다.']],

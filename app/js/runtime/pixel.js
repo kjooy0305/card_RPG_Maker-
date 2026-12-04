@@ -136,7 +136,7 @@
         if (gl) items.push({ gl, color: col, w: gl.w + 1, h: gl.h });
         else {
           const c = sysChar(cp, col, seg.bold);
-          items.push({ c, w: c.width, h: SIZE, sp: cp === ' ' });
+          items.push({ c, w: c.width, h: SIZE, sp: cp === ' ', an: /[0-9A-Za-z+\-%.]/.test(cp) });
         }
       }
     }
@@ -149,7 +149,14 @@
     const push = () => { lines.push(cur); cur = { items: [], w: 0, h: SIZE }; };
     for (const it of items) {
       if (it.nl) { push(); continue; }
-      if (cur.w + it.w > maxW && cur.items.length) { push(); if (it.sp) continue; }
+      if (cur.w + it.w > maxW && cur.items.length) {
+        // 숫자·영문 낱말은 줄 끝에서 쪼개지지 않게 통째로 다음 줄로 넘긴다
+        let carry = [];
+        if (it.an) { let k = cur.items.length; while (k > 0 && cur.items[k - 1].an && cur.items.length - k < 8) k--; if (k > 0 && k < cur.items.length) carry = cur.items.splice(k); }
+        carry.forEach(c => { cur.w -= c.w; });
+        push(); if (it.sp) continue;
+        carry.forEach(c => { cur.items.push(c); cur.w += c.w; });
+      }
       cur.items.push(it); cur.w += it.w; if (it.h > cur.h) cur.h = it.h;
     }
     push();

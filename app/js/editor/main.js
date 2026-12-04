@@ -41,6 +41,7 @@
     top.appendChild(U.btn('저장', () => save(false), '', 'Ctrl+S'));
     top.appendChild(U.btn('↶', () => CE.history.step(-1), 'mini', '되돌리기 (Ctrl+Z) — 어느 탭에서 고친 것이든'));
     top.appendChild(U.btn('↷', () => CE.history.step(1), 'mini', '다시 하기 (Ctrl+Y)'));
+    top.appendChild(U.btn('찾기', () => CE.showFind(), '', 'Ctrl+K — 이름·문구·대사·코드에서 찾아 그 화면으로'));
     top.appendChild(U.btn('검사', () => CE.showInspect(), '', '끊어진 연결, 안 쓰는 것, 얻을 수 없는 카드 찾기'));
     top.appendChild(U.btn('도움말', () => CE.showHelp(), '', 'F1'));
     top.appendChild(h('span', { id: 'dirty', style: 'font-size:12px' }));
@@ -165,6 +166,7 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
     else if (e.key === 'F5') { e.preventDefault(); ed.play(); }
     else if (e.key === 'F1') { e.preventDefault(); CE.showHelp(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('.modalbg')) CE.showFind(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
       // 글 입력칸·코드 편집기·그리기판·맵은 저마다의 되돌리기가 있으므로 그 밖에서만 전체 되돌리기를 쓴다
       const a = document.activeElement, typing = a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || (a.closest && a.closest('.CodeMirror')));
