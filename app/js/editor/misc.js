@@ -165,6 +165,7 @@
       f.appendChild(U.row('손패 장수', U.num(S, 'handSize', { min: 1, max: 8 }), h('span', { className: 'lbl' }, '시작 금'), U.num(S, 'startGold', { min: 0 })));
       f.appendChild(U.row('덱 장수', '최소', U.num(S, 'deckMin', { min: 1, max: 60 }), '최대', U.num(S, 'deckMax', { min: 1, max: 99 })));
       f.appendChild(U.row('강화 비용', U.num(S, 'upgradeCost', { min: 0 }), h('span', { className: 'hint' }, '금 × (지금 단계 + 1). 진화는 금 × (최대 단계 + 2)')));
+      f.appendChild(U.row('상점에 팔 때', '아이템 ', U.num(S, 'sellRate', { min: 1, max: 200 }), '% (기본 가격의)  카드 ', U.num(S, 'cardSell', { min: 0, max: 999, ph: '8' }), h('span', { className: 'hint' }, '금 × 등급 순서 (+강화 단계 × 5). 상점마다 따로 정할 수도 있음')));
       f.appendChild(U.row('인챈트 칸', U.num(S, 'enchantSlots', { min: 0, max: 12 }), h('span', { className: 'hint' }, '카드 한 장에 겹칠 수 있는 인챈트 수. 0이면 제한 없음')));
       f.appendChild(U.row('소환수 한도', U.num(S, 'maxSummons', { min: 1, max: 12 }), h('span', { className: 'hint' }, '한쪽 편이 동시에 둘 수 있는 소환수')));
       f.appendChild(U.row('적 행동 예고', U.chk(S, 'showIntent', '적 머리 위에 다음 행동을 보여 준다', { def: true })));
