@@ -5,7 +5,7 @@
   const VW = 640, VH = 360, TS = 32, HS = 10, CW = 84, CH = 116;
   CE.VIEW = { W: VW, H: VH, TS, HS, CW, CH };
   CE.DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  CE.VERSION = '0.4.0';
+  CE.VERSION = '0.4.1';
   CE.parts = [];
   CE.TYPE_NAMES = { attack: '공격', guard: '방어', move: '이동', skill: '보조', summon: '소환', trap: '덫' };
   CE.KEYWORDS = {
