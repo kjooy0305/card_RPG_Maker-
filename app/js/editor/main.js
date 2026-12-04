@@ -49,6 +49,7 @@
     top.appendChild(U.btn('▶ 플레이', () => ed.play(), 'go', 'F5'));
     top.appendChild(U.btn('게임 내보내기', (e) => U.menu(e.target, [
       ['HTML 한 파일 (더블클릭하면 브라우저에서 실행)', exportHtml],
+      ['기획 문서 (카드·캐릭터·기믹을 한눈에 보는 HTML)', async () => { try { const p = await PF.saveText(CE.Store.clean(P.name) + '_기획문서.html', CE.designDoc(P)); if (p) U.status('기획 문서를 저장했습니다: ' + p, 'ok'); } catch (e) { U.status('저장 실패: ' + e.message, 'bad'); } }],
       PF.isDesktop ? ['실행 파일 폴더 (엔진 없이 실행되는 exe)', exportExe] : ['프로젝트를 파일 하나로 내려받기 (.json)', () => PF.saveText(CE.Store.clean(P.name) + '.cardproject.json', JSON.stringify(P))]
     ])));
     mark();
