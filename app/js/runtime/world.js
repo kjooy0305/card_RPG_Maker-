@@ -1,0 +1,453 @@
+/* 게임 런타임 2/4 — 맵 위의 세계: 캐릭터, 탐험, 동료, 이벤트(대화·선택지·스위치), 퀘스트, 아이템, 저장, 맵 그리기 */
+(function (g) {
+  'use strict';
+  const CE = g.CE, T = CE.Text;
+  const { W: VW, H: VH, TS, HS } = CE.VIEW, DIRS = CE.DIRS;
+  const cellH = CE.mapUtil.cellH;
+
+  CE.parts.push(function (X) {
+    const { P, S, G, ctx, mouse, UI } = X;
+    let uidN = 1;
+    const group = X.group = (u) => u.side === 'enemy' ? 'E' : (u.side === 'npc' || u.side === 'shop') ? 'N' : 'P';
+
+    X.mkCard = (def, o) => Object.assign({ uid: uidN++, def, lv: 0, ench: [], plus: {}, bonus: {} }, o || {});
+    X.mkUnit = (def, x, y, side, obj) => ({
+      uid: uidN++, def, name: def.name, side: side || def.side, x, y, vx: x, vy: y, hp: def.hp || 10, maxHp: def.hp || 10,
+      block: 0, st: {}, alive: true, face: 2, flashT: 0, atkT: -9999, obj, bump: null
+    });
+    X.unitAt = (x, y) => G.units.find(u => u.alive && u.x === x && u.y === y) || null;
+    X.inMap = (x, y) => x >= 0 && y >= 0 && x < G.map.w && y < G.map.h;
+    X.hostile = (a, b) => group(a) !== 'N' && group(b) !== 'N' && group(a) !== group(b);
+    X.walkable = (x, y) => X.inMap(x, y) && !CE.mapUtil.blocked(P, G.map, x, y);
+    X.canStep = (x, y, fromH, pass) => X.walkable(x, y) && Math.abs(cellH(G.map, x, y) - fromH) <= 1 && (pass === true || !X.unitAt(x, y) || (pass && pass(X.unitAt(x, y))));
+    // 너비 우선 탐색: 갈 수 있는 칸과 거리
+    X.paths = function (sx, sy, max, pass) {
+      const out = new Map(), q = [[sx, sy]];
+      out.set(sx + ',' + sy, { d: 0, p: null, x: sx, y: sy });
+      while (q.length) {
+        const [x, y] = q.shift(), cur = out.get(x + ',' + y);
+        if (cur.d >= max) continue;
+        for (const [dx, dy] of DIRS) {
+          const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+          if (out.has(k) || !X.canStep(nx, ny, cellH(G.map, x, y), pass)) continue;
+          out.set(k, { d: cur.d + 1, p: cur, x: nx, y: ny }); q.push([nx, ny]);
+        }
+      }
+      return out;
+    };
+    X.pathTo = (node) => { const p = []; while (node && node.p) { p.unshift(node); node = node.p; } return p; };
+    X.float = (u, text, color) => { G.floats.push({ x: u.x, y: u.y, h: cellH(G.map, u.x, u.y), text: String(text), color: color || '#ffffff', t: X.now }); };
+
+    /* ---------- 조건 · 스위치 · 돈 · 아이템 · 카드 ---------- */
+    // 조건 = { t: none|sw|nosw|quest|questReady|questDone|noquest|item, k, n }
+    X.cond = function (c) {
+      if (!c || !c.t || c.t === 'none') return true;
+      const q = G.quests[c.k];
+      if (c.t === 'sw') return !!G.sw[c.k];
+      if (c.t === 'nosw') return !G.sw[c.k];
+      if (c.t === 'quest') return !!q && q.s !== 'done';
+      if (c.t === 'questReady') return !!q && q.s === 'ready';
+      if (c.t === 'questDone') return !!q && q.s === 'done';
+      if (c.t === 'noquest') return !q;
+      if (c.t === 'item') return (G.items[c.k] || 0) >= (Number(c.n) || 1);
+      return true;
+    };
+    X.setSwitch = (k, on) => { if (!k) return; G.sw[k] = !!on; X.questEvent('sw', k, 0); };
+    X.addGold = (n) => { n = Math.round(n) || 0; G.gold = Math.max(0, G.gold + n); if (n > 0) { X.toast('금 +' + n, '#ffd75e'); X.sfx('coin'); } };
+    X.addItem = function (id, n) {
+      const d = CE.byId(P.items, id); if (!d) return;
+      n = n == null ? 1 : n;
+      G.items[id] = Math.max(0, (G.items[id] || 0) + n);
+      if (!G.items[id]) delete G.items[id];
+      if (n > 0) { X.toast('얻었다: ' + d.name + (n > 1 ? ' ×' + n : ''), UI.accent); X.questEvent('item', id, n); }
+    };
+    X.giveCard = function (id, quiet) {
+      const d = CE.byId(P.cards, id); if (!d) return null;
+      const c = X.mkCard(d);
+      (G.deck.length < (S.deckMax || 30) ? G.deck : G.box).push(c);
+      if (!quiet) X.toast('카드 획득: ' + d.name, UI.accent);
+      return c;
+    };
+    X.useItem = function (id) {
+      const d = CE.byId(P.items, id);
+      if (!d || !(G.items[id] > 0)) return false;
+      const p = G.player;
+      if (d.kind === 'heal') { if (p.hp >= p.maxHp) { X.toast('체력이 이미 가득하다'); return false; } X.heal(p, Number(d.value) || 0); }
+      else if (d.kind === 'card') X.giveCard(d.card);
+      else if (d.kind === 'code') X.runCode('아이템 ' + d.name, d.code || '', { api: X.api, game: G, log: X.log });
+      else { X.toast(d.kind === 'enchant' ? '덱 화면에서 카드에 붙인다' : '여기서는 쓸 수 없다'); return false; }
+      X.addItem(id, -1); X.sfx('heal'); X.emit('itemUsed', { item: d });
+      return true;
+    };
+
+    /* ---------- 퀘스트 ---------- */
+    X.startQuest = function (id) {
+      const q = CE.byId(P.quests, id);
+      if (!q || G.quests[id]) return;
+      G.quests[id] = { s: 'on', n: 0 };
+      X.toast('퀘스트 시작: ' + q.name, '#8fd3ff'); X.sfx('quest');
+      X.checkQuest(id);
+    };
+    X.questEvent = function (t, k, n) {
+      for (const id in G.quests) {
+        const st = G.quests[id], q = CE.byId(P.quests, id);
+        if (!q || st.s === 'done' || !q.goal || q.goal.t !== t || q.goal.k !== k) continue;
+        if (t === 'kill') st.n += n;
+        X.checkQuest(id);
+      }
+    };
+    X.questProgress = function (id) { // [지금, 목표]
+      const q = CE.byId(P.quests, id), st = G.quests[id] || { n: 0 }, gl = (q && q.goal) || {}, need = Number(gl.n) || 1;
+      if (gl.t === 'kill') return [Math.min(st.n, need), need];
+      if (gl.t === 'item') return [Math.min(G.items[gl.k] || 0, need), need];
+      if (gl.t === 'sw') return [G.sw[gl.k] ? 1 : 0, 1];
+      return [0, 0];
+    };
+    X.checkQuest = function (id) {
+      const q = CE.byId(P.quests, id), st = G.quests[id];
+      if (!q || !st || st.s !== 'on') return;
+      const [a, b] = X.questProgress(id);
+      if (!b || a < b) return;
+      if (q.auto === false) { st.s = 'ready'; X.toast('목표 달성: ' + q.name + ' — 돌아가서 알리자', '#8fd3ff'); }
+      else X.completeQuest(id);
+    };
+    X.completeQuest = function (id) {
+      const q = CE.byId(P.quests, id); if (!q) return;
+      const st = G.quests[id] || (G.quests[id] = { n: 0 });
+      if (st.s === 'done') return;
+      st.s = 'done';
+      X.toast('퀘스트 완료: ' + q.name, '#7dff8a'); X.sfx('quest');
+      const r = q.reward || {};
+      if (r.gold) X.addGold(Number(r.gold));
+      if (r.item) X.addItem(r.item, 1);
+      if (r.card) X.giveCard(r.card);
+      X.emit('questDone', { quest: q });
+    };
+
+    /* ---------- 새 게임 · 저장 · 불러오기 ---------- */
+    X.newGame = function () {
+      const d = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player') || { name: '주인공', hp: 20, move: 3, energy: 3, deck: [] };
+      G.player = X.mkUnit(d, 0, 0, 'player');
+      G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
+      for (const k in G.vars) delete G.vars[k];
+      (d.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (e.n || 1); i++) G.deck.push(X.mkCard(cd)); });
+      X.enterMap(S.startMap, null, null, true);
+      X.emit('gameStart', {});
+    };
+    const pack = (c) => ({ id: c.def.id, lv: c.lv, ench: c.ench, plus: c.plus });
+    const unpack = (o) => { const d = CE.byId(P.cards, o.id); return d ? X.mkCard(d, { lv: o.lv || 0, ench: (o.ench || []).filter(id => CE.byId(P.enchants, id)), plus: o.plus || {} }) : null; };
+    X.snapshot = () => ({
+      v: 1, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, maxHp: G.player.maxHp, gold: G.gold,
+      deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp }))
+    });
+    X.save = function (quiet) {
+      if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
+      const ok = X.writeSave(X.snapshot());
+      if (!quiet) X.toast(ok ? '저장했다' : '저장하지 못했다', ok ? '#7dff8a' : '#ff9a9a');
+      return ok;
+    };
+    X.loadGame = function () {
+      const d = X.readSave(); if (!d) return false;
+      const def = CE.byId(P.chars, S.playerChar) || P.chars.find(c => c.side === 'player');
+      G.player = X.mkUnit(def || { name: '주인공', hp: 20 }, 0, 0, 'player');
+      G.player.hp = d.hp; G.player.maxHp = d.maxHp || G.player.maxHp;
+      G.deck = (d.deck || []).map(unpack).filter(Boolean); G.box = (d.box || []).map(unpack).filter(Boolean);
+      G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {}; G.end = null;
+      for (const k in G.vars) delete G.vars[k];
+      Object.assign(G.vars, d.vars || {});
+      G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
+      X.enterMap(d.map, d.x, d.y, true);
+      X.emit('gameLoad', {});
+      return true;
+    };
+
+    /* ---------- 맵 들어가기 ---------- */
+    X.enterMap = function (id, x, y, first) {
+      const map = CE.byId(P.maps, id) || P.maps[0];
+      if (!map) { X.fail('맵', new Error('맵이 없습니다')); return; }
+      G.map = map; G.battle = null; G.trail = [];
+      const gone = G.cleared[map.id] || (G.cleared[map.id] = {});
+      G.units = []; G.traps = [];
+      let start = null;
+      map.objects.forEach((o, i) => {
+        if (o.type === 'start') start = o;
+        else if (o.type === 'unit' && !gone[i]) {
+          const d = CE.byId(P.chars, o.char);
+          if (d && d.side !== 'player') G.units.push(X.mkUnit(d, o.x, o.y, d.side === 'summon' ? 'ally' : d.side, i));
+        } else if (o.type === 'trap' && !gone[i]) {
+          const d = CE.byId(P.traps, o.trap);
+          if (d) G.traps.push(X.mkTrap(d, o.x, o.y, 'none', 0, i));
+        }
+      });
+      const p = G.player;
+      p.x = p.vx = x != null ? x : (start ? start.x : 1);
+      p.y = p.vy = y != null ? y : (start ? start.y : 1);
+      G.units.push(p);
+      X.syncNpcs();
+      // 동료는 주인공 가까운 빈 칸에 선다
+      const near = [...X.paths(p.x, p.y, 4).values()].filter(n => n.d > 0);
+      G.party.forEach(f => { const n = near.shift(); if (!n) return; f.x = f.vx = n.x; f.y = f.vy = n.y; f.alive = true; G.units.push(f); });
+      G.scene = 'field';
+      X.emit('mapEnter', { map });
+      X.log('맵 입장: ' + map.name);
+      if (!first) X.save(true);
+    };
+    // 조건이 바뀌면 NPC·상점이 나타나거나 사라진다
+    X.syncNpcs = function () {
+      const map = G.map, gone = G.cleared[map.id];
+      G.units = G.units.filter(u => group(u) !== 'N');
+      map.objects.forEach((o, i) => {
+        if ((o.type !== 'npc' && o.type !== 'shop') || gone[i] || !X.cond(o.cond) || X.unitAt(o.x, o.y)) return;
+        G.units.push(X.mkUnit({ name: o.name || '???', sprite: o.sprite, hp: 1 }, o.x, o.y, o.type, i));
+      });
+    };
+    X.recruit = function (u) {
+      if (u.follower) return;
+      u.follower = true; u.side = 'ally'; G.party.push(u);
+      if (u.obj != null) { G.cleared[G.map.id][u.obj] = true; u.obj = null; }
+      X.toast(u.name + '이(가) 동료가 되었다!', '#7dff8a'); X.sfx('quest');
+      X.emit('join', { unit: u });
+    };
+
+    /* ---------- 이벤트 (NPC 대화 · 선택지 · 명령) ---------- */
+    X.runActs = async function (acts, c) {
+      const p = G.player;
+      for (const a of acts || []) {
+        if (a.a === 'say') await X.say(a.name != null && a.name !== '' ? a.name : (c && c.name) || '', a.text);
+        else if (a.a === 'sw') X.setSwitch(a.k, a.on !== false);
+        else if (a.a === 'quest') X.startQuest(a.k);
+        else if (a.a === 'questDone') X.completeQuest(a.k);
+        else if (a.a === 'gold') X.addGold(Number(a.n) || 0);
+        else if (a.a === 'item') X.addItem(a.k, Number(a.n) || 1);
+        else if (a.a === 'take') X.addItem(a.k, -(Number(a.n) || 1));
+        else if (a.a === 'card') X.giveCard(a.k);
+        else if (a.a === 'heal') { p.hp = p.maxHp; X.toast('체력이 모두 회복됐다', '#7dff8a'); X.sfx('heal'); }
+        else if (a.a === 'remove') { if (c && c.i != null) G.cleared[G.map.id][c.i] = true; }
+        else if (a.a === 'join') { const d = CE.byId(P.chars, a.k); if (d && c) { const u = X.mkUnit(d, c.o.x, c.o.y, 'ally'); G.cleared[G.map.id][c.i] = true; X.syncNpcs(); if (!X.unitAt(u.x, u.y)) { G.units.push(u); X.recruit(u); } } }
+        else if (a.a === 'code') X.runCode('이벤트 코드', a.code || '', { api: X.api, game: G, log: X.log });
+        else if (a.a === 'goto') { X.enterMap(a.k, a.x, a.y); return; }
+        else if (a.a === 'win') { X.endGame(true); return; }
+      }
+      if (G.scene === 'field') X.syncNpcs();
+    };
+    X.runEvent = async function (u) {
+      if (X.busy) return;
+      X.busy = true;
+      try {
+        const o = G.map.objects[u.obj], c = { o, i: u.obj, name: o.name };
+        let page = null;
+        (o.pages || []).forEach(pg => { if (X.cond(pg.cond)) page = pg; });
+        const text = page ? page.text : o.text;
+        const choices = page && page.choices && page.choices.length ? page.choices : null;
+        let acts = page ? page.acts : null;
+        X.emit('talk', { npc: u, object: o });
+        if (text || choices) {
+          const i = await X.say(o.name, text || '', choices && choices.map(ch => ch.label));
+          if (choices) acts = choices[i].acts;
+        }
+        await X.runActs(acts, c);
+        if (o.type === 'shop' && G.scene === 'field') X.openShop(o);
+      } finally { X.busy = false; }
+    };
+
+    /* ---------- 탐험 ---------- */
+    X.endGame = function (win) { G.end = { win }; G.scene = 'end'; G.battle = null; X.sfx(win ? 'win' : 'lose'); X.emit('gameEnd', { win }); };
+    let walking = false;
+    X.fieldStep = function (dx, dy) {
+      const p = G.player, map = G.map;
+      const dir = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
+      p.face = dir;
+      const nx = p.x + dx, ny = p.y + dy;
+      if (!X.inMap(nx, ny)) return false;
+      const other = X.unitAt(nx, ny);
+      if (other && group(other) === 'N') { X.runEvent(other); return false; }
+      if (other && !other.follower) return false;
+      if (!X.canStep(nx, ny, cellH(map, p.x, p.y), true)) return false;
+      const ox = p.x, oy = p.y;
+      if (other) { other.x = ox; other.y = oy; } // 동료와 자리 바꾸기
+      p.x = nx; p.y = ny; X.sfx('step');
+      G.trail.unshift([ox, oy]); if (G.trail.length > 8) G.trail.length = 8;
+      G.party.forEach((f, i) => {
+        const t = G.trail[i];
+        if (!f.alive || !t) return;
+        const o2 = X.unitAt(t[0], t[1]);
+        if (o2 && o2 !== f) return;
+        f.face = t[0] > f.x ? 1 : t[0] < f.x ? 3 : t[1] > f.y ? 2 : 0; f.x = t[0]; f.y = t[1];
+      });
+      X.emit('step', { x: nx, y: ny });
+      X.stepOn(p);
+      if (!p.alive) { X.endGame(false); return false; }
+      const portal = map.objects.find(o => o.type === 'portal' && o.x === nx && o.y === ny);
+      if (portal && CE.byId(P.maps, portal.toMap)) {
+        if (X.cond(portal.cond)) { X.sfx('door'); X.enterMap(portal.toMap, portal.tx, portal.ty); }
+        else X.toast(portal.lockText || '잠겨 있다');
+        return false;
+      }
+      G.units.filter(u => u.alive && u.side === 'ally' && !u.follower && u.def.follow && Math.abs(u.x - nx) + Math.abs(u.y - ny) <= 1).forEach(X.recruit);
+      const foe = G.units.find(u => u.alive && u.side === 'enemy' && Math.abs(u.x - nx) + Math.abs(u.y - ny) <= (u.def.aggro || 4));
+      if (foe) { X.startBattle(); return false; }
+      return true;
+    };
+    X.walkTo = async function (tx, ty) {
+      if (walking || X.busy) return;
+      const p = G.player;
+      const node = X.paths(p.x, p.y, 40, u => !!u.follower).get(tx + ',' + ty);
+      if (!node || !node.d) { // 옆 칸의 NPC는 눌러서 말 걸기
+        if (Math.abs(tx - p.x) + Math.abs(ty - p.y) === 1) X.fieldStep(tx - p.x, ty - p.y);
+        return;
+      }
+      walking = true;
+      try { for (const s of X.pathTo(node)) { if (G.scene !== 'field' || G.dialog || !X.fieldStep(s.x - p.x, s.y - p.y)) break; await X.wait(85); } }
+      finally { walking = false; }
+    };
+    X.scenes.field = {
+      music: () => G.map.bgm || S.fieldBgm,
+      draw() { X.drawWorld(VH); X.fieldHud(); },
+      click(t) { if (t) X.walkTo(t.x, t.y); },
+      key(k) {
+        const dir = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
+        if (dir && !walking && !X.busy) X.fieldStep(dir[0], dir[1]);
+        else if (k === 'Escape' || k === 'm' || k === 'Tab') X.openMenu();
+      }
+    };
+
+    /* ---------- 스크립트에서 쓰는 api ---------- */
+    X.api = {
+      state: G.vars, rand: X.rand, toast: X.toast, log: X.log,
+      player: () => G.player,
+      units: (side) => G.units.filter(u => u.alive && (!side || u.side === side)),
+      enemies: () => G.units.filter(u => u.alive && u.side === 'enemy'),
+      summons: (side) => G.units.filter(u => u.alive && u.summoned && (!side || u.side === side)),
+      battle: () => G.battle,
+      hand: () => G.battle ? G.battle.hand : [],
+      deck: () => G.deck,
+      damage: (u, n, src) => X.dealDamage(src || null, u, n),
+      heal: (u, n) => X.heal(u, n),
+      block: (u, n) => X.addBlock(u, n),
+      addStatus: (u, id, n) => X.addStatus(u, id, n),
+      draw: (n) => X.drawCards(n),
+      gainEnergy: (n) => { if (G.battle) G.battle.energy += n; },
+      giveCard: (id) => X.giveCard(id),
+      card: (id) => CE.byId(P.cards, id),
+      enchant: (card, id) => { if (card && CE.byId(P.enchants, id)) card.ench.push(id); },
+      upgrade: (card) => { if (card) card.lv = (card.lv || 0) + 1; },
+      summon: (charId, x, y, side) => X.summon(charId, x, y, side === 'enemy' ? { side: 'enemy' } : G.player, 0),
+      placeTrap: (trapId, x, y, power) => X.placeTrap(trapId, x, y, G.player, power || 0),
+      gold: () => G.gold, addGold: (n) => X.addGold(n),
+      addItem: (id, n) => X.addItem(id, n), hasItem: (id) => G.items[id] || 0,
+      setSwitch: (k, on) => X.setSwitch(k, on !== false), getSwitch: (k) => !!G.sw[k],
+      startQuest: (id) => X.startQuest(id), completeQuest: (id) => X.completeQuest(id),
+      say: (text, name, choices) => X.say(name || '', text, choices),
+      goto: (mapId, x, y) => X.enterMap(mapId, x, y),
+      sfx: (id) => X.sfxId(id),
+      save: () => X.save(),
+      win: () => X.endGame(true), lose: () => X.endGame(false)
+    };
+
+    /* ---------- 맵과 캐릭터 그리기 ---------- */
+    function drawUnit(u, camX, camY) {
+      const B = G.battle;
+      // 실제 칸(x,y)으로 화면 위치(vx,vy)가 부드럽게 따라간다
+      const ddx = u.x - u.vx, ddy = u.y - u.vy;
+      if (Math.abs(ddx) + Math.abs(ddy) > 3) { u.vx = u.x; u.vy = u.y; }
+      else { u.vx += ddx * 0.3; u.vy += ddy * 0.3; if (Math.abs(ddx) < 0.02) u.vx = u.x; if (Math.abs(ddy) < 0.02) u.vy = u.y; }
+      const moving = Math.abs(ddx) + Math.abs(ddy) > 0.06;
+      const sx = Math.round(u.vx * TS - camX), sy = Math.round(u.vy * TS - camY - cellH(G.map, u.x, u.y) * HS);
+      const atk = X.sprite(u.def.attackSprite), since = X.now - u.atkT;
+      let sp = X.sprite(u.def.sprite), f = sp ? CE.animFrame(sp, X.now) : 0;
+      if (atk && since < 330) { sp = atk; f = Math.min(CE.frameCount(atk) - 1, Math.floor(since / (330 / CE.frameCount(atk)))); }
+      else if (moving && X.sprite(u.def.walkSprite)) { sp = X.sprite(u.def.walkSprite); f = Math.floor(X.now / (sp.ms || 110)) % CE.frameCount(sp); }
+      let ox = 0, oy = moving && !X.sprite(u.def.walkSprite) ? -Math.abs(Math.sin(X.now / 60)) * 2 : 0;
+      if (u.bump && X.now - u.bump.t < 160) { const k = Math.sin((X.now - u.bump.t) / 160 * Math.PI) * 7; ox += DIRS[u.bump.d][0] * k; oy += DIRS[u.bump.d][1] * k; }
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + TS - 5, TS - 12, 4);
+      if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
+      if (sp) { const sc = Math.max(1, Math.floor(TS / Math.max(16, sp.h))); CE.drawSprite(ctx, sp, sx + ox + ((TS - sp.w * sc) >> 1), sy + oy + TS - sp.h * sc - 2, sc, u.face === 3, f); }
+      else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : group(u) === 'N' ? '#ffd75e' : '#5bc0de'; ctx.fillRect(sx + 8 + ox, sy + 6 + oy, 16, 22); }
+      ctx.globalAlpha = 1;
+      if (X.now - u.flashT < 110) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(sx + 4, sy + 2, TS - 8, TS - 4); }
+      if (group(u) === 'N') { if (u.side === 'shop') T.draw(ctx, '상점', sx + TS / 2, sy - 12, { color: '#ffd75e', align: 'center' }); return; }
+      if (B || u.hp < u.maxHp) {
+        ctx.fillStyle = '#05060a'; ctx.fillRect(sx + 3, sy - 6, TS - 6, 5);
+        ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(sx + 4, sy - 5, Math.max(0, Math.round((TS - 8) * u.hp / u.maxHp)), 3);
+      }
+      if (!B) return;
+      let ix = sx + 2;
+      if (u.block) { ctx.fillStyle = '#3b79c9'; ctx.fillRect(ix, sy - 19, 15, 12); T.draw(ctx, String(u.block), ix + 7, sy - 19, { color: '#ffffff', align: 'center' }); ix += 17; }
+      for (const id in u.st) {
+        const d = CE.byId(P.statuses, id), isp = d && X.sprite(d.icon);
+        if (isp) ctx.drawImage(CE.spriteCanvas(isp), ix, sy - 19, 12, 12); else { ctx.fillStyle = '#a66bd6'; ctx.fillRect(ix, sy - 19, 12, 12); }
+        T.draw(ctx, String(u.st[id]), ix + 9, sy - 13, { color: '#ffffff' }); ix += 20;
+      }
+      if (u.summoned && u.life > 0) T.draw(ctx, u.life + '턴', sx + TS - 2, sy + TS - 12, { color: '#bfe9ff', align: 'right' });
+      // 적이 다음에 할 행동
+      const it = u.intent;
+      if (it && S.showIntent !== false && B.turn === 'player' && u.side === 'enemy') {
+        const iy = sy - 34 + Math.sin(X.now / 300 + u.uid) * 1.5;
+        X.panel(sx + 4, iy, 24, 13, 'rgba(20,12,12,.85)');
+        const isp = it.def && X.sprite(it.def.art);
+        if (isp) ctx.drawImage(CE.spriteCanvas(isp), sx + 5, iy + 1, 11, 11);
+        T.draw(ctx, it.stun ? '기절' : it.def ? (it.dmg ? String(it.dmg) : '!') : it.go ? '→' : '…', sx + (isp ? 22 : 16), iy, { color: it.dmg ? '#ff8d8d' : '#ffd75e', align: 'center' });
+      }
+    }
+    X.drawWorld = function (areaH) {
+      const map = G.map, p = G.player;
+      const tx = p.vx * TS + TS / 2 - VW / 2, ty = p.vy * TS + TS / 2 - areaH / 2;
+      const lim = (v, max) => max < 0 ? max / 2 : Math.max(0, Math.min(max, v));
+      const cx = lim(tx, map.w * TS - VW), cy = lim(ty, map.h * TS - areaH);
+      G.cam.x += (cx - G.cam.x) * 0.2; G.cam.y += (cy - G.cam.y) * 0.2;
+      let camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
+      if (X.now < G.shakeT) { camX += X.rand(-2, 2); camY += X.rand(-2, 2); }
+      ctx.fillStyle = map.bg || '#0b0c12'; ctx.fillRect(0, 0, VW, VH);
+      const hi = G.battle && X.battleHi ? X.battleHi() : {};
+      const portals = map.objects.filter(o => o.type === 'portal');
+      const underRoof = !!CE.mapUtil.layerOf(P, map, 'roof', p.x, p.y);
+      CE.drawMap(ctx, P, map, camX, camY, VW, VH, {
+        now: X.now, roofAlpha: underRoof ? 0.12 : 1,
+        onTile(x, y, sx, sy) {
+          const c = hi[x + ',' + y];
+          if (c) { ctx.fillStyle = c; ctx.fillRect(sx + 1, sy + 1, TS - 2, TS - 2); }
+          if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
+          if (portals.some(o => o.x === x && o.y === y)) { const k = (Math.sin(X.now / 250) + 1) * 3; ctx.fillStyle = 'rgba(190,140,255,.75)'; ctx.fillRect(sx + 8 - k / 2, sy + 8 - k / 2, 16 + k, 16 + k); ctx.fillStyle = '#1b1030'; ctx.fillRect(sx + 12, sy + 12, 8, 8); }
+          for (const t of G.traps) {
+            if (t.x !== x || t.y !== y || (t.def.hidden && t.side !== 'P')) continue;
+            const sp = X.sprite(t.def.sprite);
+            if (sp) ctx.drawImage(CE.spriteCanvas(sp, CE.animFrame(sp, X.now)), sx, sy, TS, TS);
+            else { ctx.strokeStyle = t.side === 'P' ? '#7dff8a' : '#ff8d8d'; ctx.strokeRect(sx + 6.5, sy + 6.5, TS - 13, TS - 13); }
+            ctx.fillStyle = t.side === 'P' ? '#59d36a' : t.side === 'E' ? '#e0524c' : '#c0cbdc'; ctx.fillRect(sx + 2, sy + 2, 4, 4);
+            if (t.def.uses > 0) T.draw(ctx, '×' + t.uses, sx + TS - 2, sy + TS - 13, { color: '#ffffff', align: 'right' });
+            if (t.def.hp > 0) T.draw(ctx, '♥' + t.hp, sx + 2, sy + TS - 13, { color: '#ffb3a7' });
+          }
+        },
+        onRow(y) {
+          for (const u of G.units) if (u.alive && u.y === y) drawUnit(u, camX, camY);
+          for (const a of G.anims) {
+            const fr = a.frames, i = Math.floor((X.now - a.t) / a.ms);
+            if (i >= fr.length) continue;
+            for (const c of a.cells) if (c[1] === y && X.inMap(c[0], c[1])) ctx.drawImage(fr[i], c[0] * TS - camX, y * TS - camY - cellH(map, c[0], y) * HS, TS, TS);
+          }
+        }
+      });
+      G.anims = G.anims.filter(a => X.now - a.t < a.frames.length * a.ms);
+      for (const f of G.floats) {
+        const k = (X.now - f.t) / 900;
+        T.draw(ctx, f.text, f.x * TS - camX + TS / 2, f.y * TS - camY - f.h * HS - 10 - k * 24, { color: f.color, align: 'center', bold: true });
+      }
+      G.floats = G.floats.filter(f => X.now - f.t < 900);
+      if (G.flash) { const k = 1 - (X.now - G.flash.t) / 180; if (k > 0) { ctx.globalAlpha = k * 0.35; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; } else G.flash = null; }
+    };
+    // 이펙트 재생: 장면 목록(스프라이트 여러 개 또는 여러 장면짜리 스프라이트 하나)을 칸마다 그린다
+    X.playEffect = function (effId, cells) {
+      const eff = CE.byId(P.effects, effId);
+      if (!eff) return 120;
+      const frames = [];
+      (eff.frames || []).forEach(id => { const sp = X.sprite(id); if (sp) for (let i = 0; i < CE.frameCount(sp); i++) frames.push(CE.spriteCanvas(sp, i)); });
+      const ms = eff.frameMs || 70;
+      if (frames.length) G.anims.push({ frames, cells, ms, t: X.now });
+      if (eff.shake) G.shakeT = X.now + 160;
+      if (eff.flash) G.flash = { color: eff.flash, t: X.now };
+      X.sfxId(eff.sound);
+      return Math.max(120, frames.length * ms);
+    };
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,16 +1,57 @@
-/* 카드 탭: 등급별·폴더별 관리, 수치와 능력 문구, 효과, 범위 */
+/* 카드 탭: 카드(등급별·폴더별, 수치·문구·효과·범위·키워드·강화), 인챈트, 조합법 */
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
-  const view = { by: 'rarity', q: '', closed: {} };
-  const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'], ['status', '상태 부여'], ['draw', '카드 뽑기'], ['energy', '에너지 얻기']];
+  const view = { by: 'rarity', q: '', closed: {}, sub: 'card' };
+  const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['status', '기믹·상태 부여'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'],
+    ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '덫 설치'], ['summon', '소환']];
+  const TARGETS = {
+    damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두']],
+    heal: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
+    block: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
+    status: [['foes', '범위 안의 적'], ['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']]
+  };
+  const NOTE = { push: '범위 안의 적', move: '빈 칸만 고를 수 있음', draw: '자신', energy: '자신', trap: '범위의 칸마다 (수치 = 위력)', summon: '범위의 빈 칸에 (수치 = 머무는 턴, 0이면 계속)' };
   const TYPES = Object.entries(CE.TYPE_NAMES);
+
+  // 효과 목록 편집표. o.values 가 있으면 카드 수치 이름을 고르고, 없으면 숫자(n)를 직접 넣는다. o.types 로 종류를 줄일 수 있다.
+  CE.effectTable = function (P, list, o) {
+    o = o || {};
+    const types = o.types ? EFFECTS.filter(t => o.types.includes(t[0])) : EFFECTS;
+    const rer = { after: () => ed.render() }, aft = { after: o.after };
+    const box = h('div'), t = h('table', { className: 't', style: 'width:auto' });
+    list.forEach((e, i) => {
+      // 고른 대상이 없으면 첫 번째 것으로 채운다
+      if (e.type === 'status' && !CE.byId(P.statuses, e.status) && P.statuses[0]) e.status = P.statuses[0].id;
+      if (e.type === 'trap' && !CE.byId(P.traps, e.trap) && P.traps[0]) e.trap = P.traps[0].id;
+      if (e.type === 'summon' && !CE.byId(P.chars, e.char)) e.char = (P.chars.find(c => c.side === 'summon') || P.chars.find(c => c.side !== 'player') || {}).id || '';
+      const cells = [h('td', null, U.sel(e, 'type', types, rer))];
+      if (e.type === 'move') cells.push(h('td'));
+      else if (o.values) cells.push(h('td', null, o.values.length ? U.sel(e, 'value', o.values.map(v => [v.k, v.k + ' (' + v.v + ')']), aft) : h('span', { className: 'hint' }, '수치를 먼저 추가')));
+      else cells.push(h('td', null, U.num(e, 'n', { min: 0, after: o.after })));
+      if (e.type === 'status') cells.push(h('td', null, U.sel(e, 'status', P.statuses.map(s => [s.id, s.name]), aft)));
+      else if (e.type === 'trap') cells.push(h('td', null, U.sel(e, 'trap', P.traps.map(s => [s.id, s.name]), aft)));
+      else if (e.type === 'summon') cells.push(h('td', null, U.sel(e, 'char', P.chars.filter(c => c.side !== 'player').map(s => [s.id, s.name]), aft)));
+      else cells.push(h('td'));
+      if (TARGETS[e.type] && !o.noTarget) { if (!TARGETS[e.type].some(p => p[0] === e.target)) e.target = TARGETS[e.type][0][0]; cells.push(h('td', null, U.sel(e, 'target', TARGETS[e.type], aft))); }
+      else cells.push(h('td', { className: 'hint' }, o.noTarget ? '' : (NOTE[e.type] || '')));
+      cells.push(h('td', null, U.btn('▲', () => { if (i) { list.splice(i - 1, 0, list.splice(i, 1)[0]); ed.touch(); ed.render(); } }, 'mini'), U.btn('✕', () => { list.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')));
+      t.appendChild(h('tr', null, cells));
+    });
+    box.appendChild(t);
+    box.appendChild(U.btn('+ 효과 추가', () => {
+      const first = types[0][0];
+      list.push({ type: first, value: o.values && o.values[0] ? o.values[0].k : 0, n: 1, target: TARGETS[first] ? TARGETS[first][0][0] : '', status: P.statuses[0] ? P.statuses[0].id : '', trap: P.traps[0] ? P.traps[0].id : '', char: (P.chars.find(c => c.side === 'summon') || {}).id || '' });
+      ed.touch(); ed.render();
+    }, 'mini'));
+    return box;
+  };
 
   function newCard(rarity, folder) {
     const P = ed.P;
     const c = { id: CE.uid('c'), name: '새 카드', rarity: rarity || P.rarities[0].id, folder: folder || '기본', type: 'attack', cost: 1, art: '',
-      values: [{ k: '피해', v: 5 }], text: '{피해} 피해', effects: [{ type: 'damage', value: '피해' }], reach: [[0, -1], [1, 0], [0, 1], [-1, 0]], area: [[0, 0]], rotate: true, effect: '', script: '', reward: true };
-    P.cards.push(c); ed.sel.card = c.id; ed.touch(); ed.render();
+      values: [{ k: '피해', v: 5 }], text: '{피해} 피해', effects: [{ type: 'damage', value: '피해', target: 'foes' }], reach: [[0, -1], [1, 0], [0, 1], [-1, 0]], area: [[0, 0]], rotate: true, effect: '', script: '', reward: true, keywords: [], upgrade: {}, maxLv: 3 };
+    P.cards.push(c); ed.sel.card = c.id; view.sub = 'card'; ed.touch(); ed.render();
   }
 
   function rarityManager() {
@@ -36,8 +77,19 @@
 
   function list(P) {
     const colEl = h('div', { className: 'col list' });
-    colEl.appendChild(h('div', { className: 'bar' },
-      U.btn('+ 카드', () => newCard(), 'pri'), U.btn('등급 관리', rarityManager)));
+    const subBtn = (k, label) => U.btn(label, () => { view.sub = k; ed.render(); }, view.sub === k ? 'on' : '');
+    colEl.appendChild(h('div', { className: 'bar' }, subBtn('card', '카드 ' + P.cards.length), subBtn('ench', '인챈트 ' + P.enchants.length), subBtn('recipe', '조합법 ' + P.recipes.length)));
+    if (view.sub === 'ench') {
+      colEl.appendChild(h('div', { className: 'bar' }, U.btn('+ 인챈트', () => { const e = { id: CE.uid('en'), name: '새 인챈트', color: '#c77dff', desc: '', key: '', add: 1, cost: 0, max: 0, effects: [], keywords: [] }; P.enchants.push(e); ed.sel.ench = e.id; ed.touch(); ed.render(); }, 'pri')));
+      P.enchants.forEach(e => colEl.appendChild(U.item(ed.sel.ench === e.id, () => { ed.sel.ench = e.id; ed.render(); }, h('span', { style: 'color:' + (e.color || '#c77dff') }, '◆'), e.name, h('span', { className: 'sub' }, e.desc || ''))));
+      colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '인챈트는 카드 한 장에 여러 개 겹쳐 붙일 수 있는 강화입니다. 게임에서는 "인챈트 주문서" 아이템을 얻어 덱 화면에서 붙입니다. 카드당 붙일 수 있는 개수는 화면 탭의 "인챈트 칸"에서 정합니다.'));
+      return colEl;
+    }
+    if (view.sub === 'recipe') {
+      colEl.appendChild(h('div', { className: 'hint' }, '게임의 덱 화면에서 카드 두 장을 합성합니다. 조합법에 있는 짝이면 결과 카드가 되고, 아니면 바탕 카드의 주 수치(첫 번째 수치)만 조금 오릅니다. 재료 카드는 어느 쪽이든 사라집니다.'));
+      return colEl;
+    }
+    colEl.appendChild(h('div', { className: 'bar' }, U.btn('+ 카드', () => newCard(), 'pri'), U.btn('등급 관리', rarityManager)));
     colEl.appendChild(h('div', { className: 'bar' },
       U.btn('등급별', () => { view.by = 'rarity'; ed.render(); }, 'mini' + (view.by === 'rarity' ? ' on' : '')),
       U.btn('폴더별', () => { view.by = 'folder'; ed.render(); }, 'mini' + (view.by === 'folder' ? ' on' : '')),
@@ -78,23 +130,14 @@
     const upd = () => {
       const x = prev.getContext('2d'); x.imageSmoothingEnabled = false;
       const tmp = document.createElement('canvas'); tmp.width = 90; tmp.height = 122;
-      CE.Text.setGlyphs(P.glyphs);
       CE.drawCard(tmp.getContext('2d'), P, c, 2, 2, {});
       x.clearRect(0, 0, prev.width, prev.height); x.drawImage(tmp, 2, 2, 84, 116, 0, 0, prev.width, prev.height);
-      // 범위 미리보기: 위쪽 칸을 겨눴을 때
-      const m = mini.getContext('2d'), cs = 14;
+      const m = mini.getContext('2d');
       m.fillStyle = '#101218'; m.fillRect(0, 0, mini.width, mini.height);
-      const put = (p, colr) => { const i = p[0] + 4, j = p[1] + 4; if (i >= 0 && j >= 0 && i < 9 && j < 9) { m.fillStyle = colr; m.fillRect(i * cs + 1, j * cs + 1, cs - 2, cs - 2); } };
-      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) put([i, j], '#242736');
-      const reach = c.reach.length ? c.reach : [[0, 0]];
-      reach.forEach(p => put(p, '#3f8fc0'));
-      const pick = reach.find(p => p[0] === 0 && p[1] < 0) || reach[0];
-      CE.cardArea(c, 0, 0, pick[0], pick[1], 0).forEach(p => put(p, '#ff5a5a'));
-      m.fillStyle = '#fff'; m.fillRect(4 * cs + 4, 4 * cs + 4, cs - 8, cs - 8);
+      CE.drawRangeMini(m, c, 0, 0, 14);
     };
-    const o = { after: upd };
-    const full = { after: () => { upd(); } };
-    const rer = { after: () => ed.render() };
+    ed.onFont = upd;
+    const o = { after: upd }, rer = { after: () => ed.render() };
 
     f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '카드 편집'), h('span', { className: 'grow' }),
       U.btn('복제', () => { const n = JSON.parse(JSON.stringify(c)); n.id = CE.uid('c'); n.name += ' 복사'; P.cards.push(n); ed.sel.card = n.id; ed.touch(); ed.render(); }),
@@ -102,32 +145,38 @@
         const users = P.chars.filter(ch => (ch.deck || []).some(d => d.card === c.id)).map(ch => ch.name);
         if (!await U.sure('"' + c.name + '" 카드를 지울까요?' + (users.length ? ' (덱에서 쓰는 캐릭터: ' + users.join(', ') + ')' : ''))) return;
         P.cards.splice(P.cards.indexOf(c), 1); P.chars.forEach(ch => { ch.deck = (ch.deck || []).filter(d => d.card !== c.id); });
+        P.recipes = P.recipes.filter(r => r.a !== c.id && r.b !== c.id && r.result !== c.id);
         ed.sel.card = null; ed.touch(); ed.render();
       }, 'bad')));
 
     f.appendChild(h('h3', null, '기본'));
     f.appendChild(U.row('이름', U.txt(c, 'name', { after: upd, attrs: { onchange: () => ed.render() } })));
     const folders = h('datalist', { id: 'folders' }, [...new Set(P.cards.map(k => k.folder || '기본'))].map(v => h('option', { value: v })));
-    f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('label', { style: 'width:auto;color:var(--dim)' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders' } }), folders));
-    f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, o), h('label', { style: 'width:auto;color:var(--dim)' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
+    f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('span', { className: 'lbl' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders', onchange: () => ed.render() } }), folders));
+    f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, o), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
       U.chk(c, 'reward', '전투 보상에 나옴', { def: true })));
     f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' })));
+    const kw = (k) => h('label', { className: 'chk', title: CE.KEYWORDS[k][1] }, h('input', { type: 'checkbox', checked: c.keywords.includes(k), onchange: (e) => { c.keywords = c.keywords.filter(z => z !== k); if (e.target.checked) c.keywords.push(k); ed.touch(); upd(); } }), CE.KEYWORDS[k][0]);
+    f.appendChild(U.row('키워드', Object.keys(CE.KEYWORDS).map(kw), h('span', { className: 'lbl', title: '이번 턴에 이미 다른 카드를 쓴 뒤라면 주 수치에 더해지는 값. 0이면 없음' }, '연계 +'), U.num(c, 'combo', { min: 0, max: 99, after: upd })));
 
     // 수치
     f.appendChild(h('h3', null, '수치'));
-    f.appendChild(h('div', { className: 'hint' }, '수치에 이름을 붙이고, 능력 문구 안에서 {이름} 을 쓰면 그 자리에 숫자가 들어갑니다. 아래 효과도 같은 수치를 씁니다.'));
+    f.appendChild(h('div', { className: 'hint' }, '수치에 이름을 붙이고, 능력 문구 안에서 {이름} 을 쓰면 그 자리에 숫자가 들어갑니다. 첫 번째 수치가 "주 수치"입니다 (강화·합성·인챈트가 기본으로 올리는 값).'));
     const vt = h('table', { className: 't', style: 'width:auto' });
+    vt.appendChild(h('tr', { className: 'hint' }, h('td', null, '이름'), h('td', null, '값'), h('td', null, '강화 1단계마다 +'), h('td'), h('td')));
     c.values.forEach((v, i) => {
       const nameIn = h('input', { type: 'text', value: v.k, style: 'width:110px', onchange: (e) => {
         const old = v.k, nw = e.target.value.trim().replace(/[{}]/g, '');
         if (!nw || c.values.some(z => z !== v && z.k === nw)) { e.target.value = old; return; }
         v.k = nw; c.text = c.text.split('{' + old + '}').join('{' + nw + '}');
         c.effects.forEach(ef => { if (ef.value === old) ef.value = nw; });
+        if (old in c.upgrade) { c.upgrade[nw] = c.upgrade[old]; delete c.upgrade[old]; }
         ed.touch(); ed.render();
       } });
       vt.appendChild(h('tr', null, h('td', null, nameIn), h('td', null, U.num(v, 'v', { after: upd })),
+        h('td', null, U.num(c.upgrade, v.k, { blank: true, ph: i === 0 ? '자동 ' + CE.upInc(Object.assign({}, c, { upgrade: {} }), v.k) : '0' })),
         h('td', null, U.btn('문구에 넣기', () => insert('{' + v.k + '}'), 'mini')),
-        h('td', null, U.btn('✕', () => { c.values.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
+        h('td', null, U.btn('✕', () => { c.values.splice(i, 1); delete c.upgrade[v.k]; ed.touch(); ed.render(); }, 'mini bad'))));
     });
     f.appendChild(vt);
     f.appendChild(U.btn('+ 수치 추가', async () => {
@@ -135,6 +184,7 @@
       if (!k || c.values.some(v => v.k === k)) return;
       c.values.push({ k: k.replace(/[{}]/g, ''), v: 1 }); ed.touch(); ed.render();
     }, 'mini'));
+    f.appendChild(U.row('강화·진화', '최대 강화 ', U.num(c, 'maxLv', { min: 0, max: 20 }), h('span', { className: 'lbl', title: '끝까지 강화한 뒤 금을 내고 이 카드로 바꿀 수 있습니다' }, '끝까지 강화하면 진화 →'), U.pick(c, 'evolve', P.cards.filter(k => k !== c))));
 
     // 능력 문구
     f.appendChild(h('h3', null, '능력 문구'));
@@ -150,22 +200,8 @@
 
     // 효과
     f.appendChild(h('h3', null, '효과 (위에서부터 차례로 실행)'));
-    const valOpts = c.values.map(v => [v.k, v.k + ' (' + v.v + ')']);
-    const et = h('table', { className: 't', style: 'width:auto' });
-    c.effects.forEach((e, i) => {
-      const cells = [h('td', null, U.sel(e, 'type', EFFECTS, rer))];
-      if (e.type !== 'move') cells.push(h('td', null, valOpts.length ? U.sel(e, 'value', valOpts, o) : h('span', { className: 'hint' }, '수치를 먼저 추가')));
-      else cells.push(h('td', { className: 'hint' }, '빈 칸만 고를 수 있음'));
-      if (e.type === 'status') cells.push(h('td', null, U.sel(e, 'status', P.statuses.map(s => [s.id, s.name]), o)), h('td', null, U.sel(e, 'target', [['area', '범위 안의 적'], ['self', '자신']], o)));
-      else if (e.type === 'heal') cells.push(h('td', null, U.sel(e, 'target', [['self', '자신'], ['area', '범위 안의 아군']], o)), h('td'));
-      else cells.push(h('td', { className: 'hint' }, e.type === 'damage' || e.type === 'push' ? '범위 안의 적' : e.type === 'move' ? '' : '자신'), h('td'));
-      cells.push(h('td', null, U.btn('▲', () => { if (i) { c.effects.splice(i - 1, 0, c.effects.splice(i, 1)[0]); ed.touch(); ed.render(); } }, 'mini'), U.btn('✕', () => { c.effects.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')));
-      et.appendChild(h('tr', null, cells));
-    });
-    f.appendChild(et);
-    f.appendChild(U.btn('+ 효과 추가', () => {
-      c.effects.push({ type: 'damage', value: c.values[0] ? c.values[0].k : 0, target: 'area', status: P.statuses[0] ? P.statuses[0].id : '' }); ed.touch(); ed.render();
-    }, 'mini'));
+    f.appendChild(CE.effectTable(P, c.effects, { values: c.values, after: upd }));
+    f.appendChild(h('div', { className: 'hint' }, '"기믹·상태 부여"로 턴마다 피해·이동할 때 피해·공격할 때 추가 피해 같은 특수 효과를 겁니다. 기믹과 덫은 "이펙트" 탭에서, 소환수는 "캐릭터" 탭에서 만듭니다.'));
 
     // 범위
     f.appendChild(h('h3', null, '범위'));
@@ -178,27 +214,81 @@
         h('div', { className: 'bar', style: 'margin-top:4px' }, U.btn('자신', preset([[0, 0]]), 'mini'), U.btn('인접', preset(dia(1)), 'mini'), U.btn('직선 3', preset(line(3)), 'mini'), U.btn('거리 3', preset(dia(3)), 'mini'))),
       h('div', null, h('div', { style: 'color:#ff8d8d' }, '맞는 범위 (흰 테두리 = 고른 칸, 위쪽이 앞)'), g2,
         h('div', { style: 'margin-top:4px' }, U.chk(c, 'rotate', '겨눈 방향에 맞춰 회전', { def: true, after: upd })))));
-    f.appendChild(U.row('이펙트', U.sel(c, 'effect', [['', '(없음)']].concat(P.effects.map(e => [e.id, e.name])), o)));
+    f.appendChild(U.row('이펙트', U.pick(c, 'effect', P.effects, o)));
 
     // 카드 코드
     f.appendChild(h('h3', null, '카드 코드 (선택)'));
-    f.appendChild(h('div', { className: 'hint' }, '효과 뒤에 실행되는 자바스크립트. ctx.caster, ctx.targets, ctx.value("이름"), api 를 쓸 수 있습니다. 예: ctx.targets.forEach(t => api.addStatus(t, "st_burn", 1))'));
+    f.appendChild(h('div', { className: 'hint' }, '효과 뒤에 실행되는 자바스크립트. ctx.caster, ctx.targets, ctx.cells, ctx.value("이름"), api 를 쓸 수 있습니다. 예: ctx.targets.forEach(t => api.addStatus(t, "st_burn", 1))'));
     f.appendChild(U.txt(c, 'script', { area: true, rows: 3, cls: 'codebox', attrs: { style: 'height:70px;min-height:60px', spellcheck: false } }));
 
     upd();
+    const inRecipes = P.recipes.filter(r => r.a === c.id || r.b === c.id || r.result === c.id).map(r => [r.a, r.b].map(id => (CE.byId(P.cards, id) || {}).name || '?').join(' + ') + ' → ' + ((CE.byId(P.cards, r.result) || {}).name || '?'));
     const side = h('div', { className: 'col side' }, h('h3', null, '게임에서 보이는 모습'), prev,
       h('h3', null, '범위 미리보기'), mini, h('div', { className: 'hint' }, '파랑: 쓸 수 있는 칸 · 빨강: 위쪽을 겨눴을 때 맞는 범위'),
+      h('h3', null, '조합법'), h('div', { className: 'hint' }, inRecipes.length ? inRecipes.join('\n') : '이 카드가 들어간 조합법이 없습니다.'),
       h('h3', null, '저장 위치'), h('div', { className: 'hint', style: 'word-break:break-all' }, '카드/' + CE.Store.clean((CE.byId(P.rarities, c.rarity) || { name: '등급없음' }).name) + '/' + CE.Store.clean(c.name) + '.json'));
     return [f, side];
+  }
+
+  function enchantForm(P, e) {
+    const f = h('div', { className: 'col form' });
+    f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '인챈트 편집'), h('span', { className: 'grow' }), U.btn('삭제', async () => {
+      if (!await U.sure('"' + e.name + '" 인챈트를 지울까요?')) return;
+      P.enchants.splice(P.enchants.indexOf(e), 1); P.items.forEach(it => { if (it.enchant === e.id) it.enchant = ''; }); ed.sel.ench = null; ed.touch(); ed.render();
+    }, 'bad')));
+    const nd = { onchange: () => ed.render() };
+    f.appendChild(U.row('이름', U.txt(e, 'name', { attrs: nd }), U.col(e, 'color')));
+    f.appendChild(U.row('설명', U.txt(e, 'desc', { attrs: nd })));
+    f.appendChild(h('h3', null, '수치 올리기'));
+    f.appendChild(U.row('올릴 수치', U.txt(e, 'key', { ph: '비워 두면 그 카드의 주 수치 (첫 번째 수치)' })));
+    f.appendChild(U.row('더하는 값', U.num(e, 'add', { min: -99, max: 99 }), h('span', { className: 'lbl' }, '코스트 변화'), U.num(e, 'cost', { min: -9, max: 9 }),
+      h('span', { className: 'lbl', title: '같은 인챈트를 한 카드에 몇 번까지 겹칠 수 있나. 0이면 제한 없음' }, '겹치기 한도'), U.num(e, 'max', { min: 0, max: 99 })));
+    const kw = (k) => h('label', { className: 'chk', title: CE.KEYWORDS[k][1] }, h('input', { type: 'checkbox', checked: e.keywords.includes(k), onchange: (ev) => { e.keywords = e.keywords.filter(z => z !== k); if (ev.target.checked) e.keywords.push(k); ed.touch(); } }), CE.KEYWORDS[k][0]);
+    f.appendChild(U.row('키워드 부여', Object.keys(CE.KEYWORDS).map(kw)));
+    f.appendChild(h('h3', null, '추가 효과 (카드를 쓸 때 카드 효과 뒤에 함께 실행)'));
+    f.appendChild(CE.effectTable(P, e.effects, { types: ['damage', 'block', 'heal', 'status', 'draw', 'energy', 'push'] }));
+    f.appendChild(h('div', { className: 'hint' }, '추가 효과는 그 카드의 범위를 그대로 씁니다. 숫자는 고정값입니다.'));
+    const items = P.items.filter(it => it.kind === 'enchant' && it.enchant === e.id);
+    const side = h('div', { className: 'col side' }, h('h3', null, '얻는 방법'),
+      h('div', { className: 'hint' }, items.length ? '이 인챈트를 주는 아이템: ' + items.map(it => it.name).join(', ') : '아직 이 인챈트를 주는 아이템이 없습니다.'),
+      U.btn('주문서 아이템 만들기', () => { P.items.push({ id: CE.uid('it'), name: e.name + '의 주문서', icon: (P.sprites.find(s => s.id === 'sp_scroll') || {}).id || '', kind: 'enchant', enchant: e.id, price: 30, desc: e.desc || '' }); ed.touch(); ed.render(); U.status('아이템을 만들었습니다. "아이템·퀘스트" 탭에서 가격을 정하고 상점에 넣으세요.', 'ok'); }, 'mini'),
+      h('h3', null, '코드에서'), h('div', { className: 'hint' }, "api.enchant(카드, '" + e.id + "')"));
+    return [f, side];
+  }
+
+  function recipeForm(P) {
+    const f = h('div', { className: 'col form' });
+    f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '조합법'), h('span', { className: 'grow' }), U.btn('+ 조합법', () => {
+      if (P.cards.length < 2) return U.status('카드를 먼저 만드세요', 'bad');
+      P.recipes.push({ a: P.cards[0].id, b: P.cards[1].id, result: P.cards[0].id }); ed.touch(); ed.render();
+    }, 'pri')));
+    const opts = P.cards.map(c => [c.id, c.name + ' (' + ((CE.byId(P.rarities, c.rarity) || {}).name || '?') + ')']);
+    const t = h('table', { className: 't', style: 'width:auto' });
+    P.recipes.forEach((r, i) => t.appendChild(h('tr', null,
+      h('td', null, U.sel(r, 'a', opts)), h('td', null, '+'), h('td', null, U.sel(r, 'b', opts)), h('td', null, '→'), h('td', null, U.sel(r, 'result', opts)),
+      h('td', null, U.btn('✕', () => { P.recipes.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad')))));
+    f.appendChild(t);
+    if (!P.recipes.length) f.appendChild(h('div', { className: 'empty' }, '조합법이 없습니다. 지금은 어떤 카드를 합쳐도 바탕 카드의 주 수치만 오릅니다.'));
+    f.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '순서는 상관없습니다 (A+B = B+A). 결과 카드는 바탕 카드에 붙어 있던 인챈트를 물려받습니다. 한 번 성공한 조합법은 그 뒤로 결과가 미리 보입니다.'));
+    return [f, h('div', { className: 'col side' }, h('h3', null, '틀린 조합일 때'), h('div', { className: 'hint' }, '바탕 카드의 주 수치가 "강화 1단계마다 +" 값만큼 영구히 오릅니다. 강화 단계와는 따로 쌓입니다.'))];
   }
 
   ed.tabs.cards = {
     label: '카드',
     render(main, P) {
       main.appendChild(list(P));
-      const c = CE.byId(P.cards, ed.sel.card) || P.cards[0];
-      if (c) { ed.sel.card = c.id; form(P, c).forEach(e => main.appendChild(e)); }
-      else main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '카드가 없습니다. 왼쪽의 "+ 카드"로 만들어 보세요.')));
+      let parts;
+      if (view.sub === 'ench') {
+        const e = CE.byId(P.enchants, ed.sel.ench) || P.enchants[0];
+        if (e) { ed.sel.ench = e.id; parts = enchantForm(P, e); }
+      } else if (view.sub === 'recipe') parts = recipeForm(P);
+      else {
+        const c = CE.byId(P.cards, ed.sel.card) || P.cards[0];
+        if (c) { ed.sel.card = c.id; parts = form(P, c); }
+      }
+      if (parts) parts.forEach(e => main.appendChild(e));
+      else main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '아직 없습니다. 왼쪽 위의 + 버튼으로 만들어 보세요.')));
     }
   };
+  CE.cardsView = view;
 })();

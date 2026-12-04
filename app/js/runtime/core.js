@@ -1,0 +1,400 @@
+/* 게임 런타임 1/4 — 공용 규칙(맵·카드 계산), 게임 뼈대(입력·화면·대화창·저장·스크립트) */
+(function (g) {
+  'use strict';
+  const CE = g.CE, T = CE.Text;
+  const VW = 640, VH = 360, TS = 32, HS = 10, CW = 84, CH = 116;
+  CE.VIEW = { W: VW, H: VH, TS, HS, CW, CH };
+  CE.DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  CE.VERSION = '0.2.0';
+  CE.parts = [];
+  CE.TYPE_NAMES = { attack: '공격', guard: '방어', move: '이동', skill: '보조', summon: '소환', trap: '덫' };
+  CE.KEYWORDS = {
+    exhaust: ['소멸', '쓰면 이번 전투에서 사라진다'],
+    retain: ['보존', '턴이 끝나도 손에 남는다'],
+    innate: ['선천', '전투를 시작할 때 반드시 손에 들어온다']
+  };
+  CE.AI_NAMES = { rush: '돌격 (가까이 붙어 싸운다)', ranged: '원거리 (멀리서 쏘고 물러난다)', flee: '겁쟁이 (체력이 절반 아래면 도망친다)', guard: '자리 지킴 (닿을 때만 공격)' };
+
+  /* ---------- 빠진 값 채우기 (에디터·게임 공용) ---------- */
+  CE.normalize = function (P) {
+    ['cards', 'chars', 'maps', 'effects', 'sprites', 'glyphs', 'scripts', 'tiles', 'statuses', 'rarities', 'palette',
+      'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
+    P.settings = Object.assign({ handSize: 5, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, startGold: 0, showIntent: true }, P.settings || {});
+    P.settings.sfx = P.settings.sfx || {};
+    P.screens = P.screens || {};
+    P.cards.forEach(c => {
+      c.values = c.values || []; c.effects = c.effects || []; c.text = c.text || '';
+      c.reach = c.reach || [[0, 0]]; c.area = c.area || [[0, 0]];
+      c.keywords = c.keywords || []; c.upgrade = c.upgrade || {};
+      if (c.maxLv == null) c.maxLv = 3;
+      c.effects.forEach(e => {
+        if (e.target === 'area') e.target = e.type === 'heal' ? 'allies' : 'foes';
+        if (!e.target) { if (e.type === 'damage' || e.type === 'status') e.target = 'foes'; else if (e.type === 'heal' || e.type === 'block') e.target = 'self'; }
+      });
+    });
+    P.chars.forEach(c => { c.deck = c.deck || []; c.ai = c.ai || 'rush'; });
+    P.maps.forEach(m => {
+      m.objects = m.objects || [];
+      ['heights', 'deco', 'roof'].forEach(k => { if (!Array.isArray(m[k]) || m[k].length !== m.w * m.h) m[k] = new Array(m.w * m.h).fill(k === 'heights' ? 0 : ''); });
+    });
+    P.statuses.forEach(s => { s.kind = s.kind || 'mark'; });
+    P.traps.forEach(t => { t.effects = t.effects || []; });
+    P.enchants.forEach(e => { e.effects = e.effects || []; e.keywords = e.keywords || []; });
+    P.sprites.forEach(s => { if (s.frames && !s.frames.length) delete s.frames; });
+    return P;
+  };
+
+  /* ---------- 맵 ---------- */
+  const tileOf = (P, map, x, y) => CE.byId(P.tiles, map.cells[y * map.w + x]) || P.tiles[0];
+  const layerOf = (P, map, k, x, y) => { const id = map[k] && map[k][y * map.w + x]; return id ? CE.byId(P.tiles, id) : null; };
+  const cellH = (map, x, y) => (map.heights && map.heights[y * map.w + x]) || 0;
+  const visH = (P, map, x, y) => cellH(map, x, y) + (tileOf(P, map, x, y).tall || 0);
+  const blocked = (P, map, x, y) => { const d = layerOf(P, map, 'deco', x, y); return tileOf(P, map, x, y).walk === false || !!(d && d.walk === false); };
+  CE.mapUtil = { tileOf, layerOf, cellH, visH, blocked };
+  function tileDraw(ctx, P, t, sx, sy, now) {
+    const sp = CE.byId(P.sprites, t.sprite);
+    if (sp) ctx.drawImage(CE.spriteCanvas(sp, CE.animFrame(sp, now)), sx, sy, TS, TS);
+    else { ctx.fillStyle = t.color || '#555555'; ctx.fillRect(sx, sy, TS, TS); }
+  }
+  // o: { onTile(x,y,sx,sy,h), onRow(y), grid, now, roofAlpha, hide:{deco,roof} }
+  CE.drawMap = function (ctx, P, map, camX, camY, vw, vh, o) {
+    o = o || {};
+    const hide = o.hide || {}, now = o.now || 0;
+    const x0 = Math.max(0, Math.floor(camX / TS)), x1 = Math.min(map.w - 1, Math.floor((camX + vw) / TS));
+    for (let y = 0; y < map.h; y++) {
+      const baseY = y * TS - camY;
+      if (baseY < -TS * 2 || baseY > vh + TS * 4) continue;
+      for (let x = x0; x <= x1; x++) {
+        const t = tileOf(P, map, x, y), h = visH(P, map, x, y);
+        const sx = x * TS - camX, sy = baseY - h * HS, col = t.color || '#555555';
+        if (h > 0) { // 높이가 있는 칸은 아래쪽에 어두운 옆면을 그려 입체처럼 보이게 한다
+          ctx.fillStyle = CE.shade(col, 0.5); ctx.fillRect(sx, sy + TS, TS, h * HS);
+          ctx.fillStyle = CE.shade(col, 0.36); ctx.fillRect(sx, sy + TS + h * HS - 2, TS, 2);
+        }
+        tileDraw(ctx, P, t, sx, sy, now);
+        if (h > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.2, 0.06 * h) + ')'; ctx.fillRect(sx, sy, TS, TS); }
+        const d = !hide.deco && layerOf(P, map, 'deco', x, y);
+        if (d) tileDraw(ctx, P, d, sx, sy, now);
+        if (o.grid) { ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
+        if (o.onTile) o.onTile(x, y, sx, sy, h);
+      }
+      if (o.onRow) o.onRow(y);
+    }
+    if (hide.roof || !map.roof) return;
+    ctx.globalAlpha = o.roofAlpha == null ? 1 : o.roofAlpha;
+    for (let y = 0; y < map.h; y++) for (let x = x0; x <= x1; x++) {
+      const r = layerOf(P, map, 'roof', x, y);
+      if (r) tileDraw(ctx, P, r, x * TS - camX, y * TS - camY - visH(P, map, x, y) * HS, now);
+    }
+    ctx.globalAlpha = 1;
+  };
+  // 화면(월드 픽셀) 좌표 → 칸. 높은 칸이 위로 솟아 있으므로 아래 줄부터 찾는다.
+  CE.tileAt = function (P, map, wx, wy) {
+    const x = Math.floor(wx / TS);
+    if (x < 0 || x >= map.w) return null;
+    for (let y = map.h - 1; y >= 0; y--) {
+      const h = visH(P, map, x, y), top = y * TS - h * HS;
+      if (wy >= top && wy < top + TS + h * HS) return { x, y };
+    }
+    return null;
+  };
+
+  /* ---------- 카드 계산 ---------- */
+  // 카드 한 장(inst) = { def, lv(강화), ench[인챈트 id], plus{수치: 영구 보정}, bonus{수치: 전투 중 보정} }
+  CE.primaryKey = (def) => (def.values && def.values[0] ? def.values[0].k : null);
+  CE.upInc = function (def, k) { // 강화 1단계마다 그 수치가 얼마나 오르나
+    const u = def.upgrade && def.upgrade[k];
+    if (u != null && u !== '') return Number(u) || 0;
+    if (k !== CE.primaryKey(def)) return 0;
+    return Math.max(1, Math.round((Number(def.values[0].v) || 0) * 0.2));
+  };
+  CE.instBonus = function (P, inst) {
+    const def = inst.def, b = {};
+    const add = (k, n) => { if (k && n) b[k] = (b[k] || 0) + n; };
+    (def.values || []).forEach(v => add(v.k, (inst.lv || 0) * CE.upInc(def, v.k)));
+    for (const k in inst.plus || {}) add(k, inst.plus[k]);
+    (inst.ench || []).forEach(id => {
+      const e = CE.byId(P.enchants, id);
+      if (e) add(e.key && def.values.some(v => v.k === e.key) ? e.key : CE.primaryKey(def), Number(e.add) || 0);
+    });
+    for (const k in inst.bonus || {}) add(k, inst.bonus[k]);
+    return b;
+  };
+  CE.instCost = (P, inst) => Math.max(0, (inst.def.cost || 0) + (inst.ench || []).reduce((s, id) => s + (Number((CE.byId(P.enchants, id) || {}).cost) || 0), 0));
+  CE.instKeywords = function (P, inst) {
+    const s = new Set(inst.def.keywords || []);
+    (inst.ench || []).forEach(id => ((CE.byId(P.enchants, id) || {}).keywords || []).forEach(k => s.add(k)));
+    return s;
+  };
+  CE.cardValue = function (def, key, bonus) {
+    if (typeof key === 'number') return key;
+    const v = (def.values || []).find(o => o.k === key);
+    let n = v ? Number(v.v) || 0 : (Number(key) || 0);
+    if (bonus && bonus[key]) n += bonus[key];
+    return n;
+  };
+  // 능력 문구의 {수치이름} 자리에 실제 숫자를 끼워 넣는다
+  CE.cardText = function (def, bonus) {
+    const out = [], re = /\{([^}]+)\}/g, s = def.text || '';
+    let m, last = 0;
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push({ t: s.slice(last, m.index), color: '#d8dbe8' });
+      const known = (def.values || []).some(o => o.k === m[1]);
+      out.push(known ? { t: String(CE.cardValue(def, m[1], bonus)), color: bonus && bonus[m[1]] ? '#7dff8a' : '#ffd75e', bold: true } : { t: m[0], color: '#ff7a7a' });
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) out.push({ t: s.slice(last), color: '#d8dbe8' });
+    return out;
+  };
+  // 키워드 + 문구 + 연계 + 인챈트까지 합친 전체 문구
+  CE.cardSegs = function (P, def, inst) {
+    const out = [], kws = inst ? [...CE.instKeywords(P, inst)] : (def.keywords || []);
+    kws.forEach(k => { if (CE.KEYWORDS[k]) out.push({ t: CE.KEYWORDS[k][0] + ' ', color: '#8fd3ff' }); });
+    out.push(...CE.cardText(def, inst ? CE.instBonus(P, inst) : null));
+    if (def.combo) out.push({ t: '\n연계 +' + def.combo, color: '#ffb86b' });
+    if (inst) (inst.ench || []).forEach(id => { const e = CE.byId(P.enchants, id); if (e) out.push({ t: '\n◆' + e.name, color: e.color || '#c77dff' }); });
+    return out;
+  };
+  CE.drawCard = function (ctx, P, def, x, y, o) {
+    o = o || {};
+    const inst = o.inst || null;
+    const rar = CE.byId(P.rarities, def.rarity) || { color: '#888888', name: '?' };
+    x |= 0; y |= 0;
+    ctx.fillStyle = '#000000'; ctx.fillRect(x + 2, y + 3, CW, CH);
+    ctx.fillStyle = rar.color; ctx.fillRect(x, y, CW, CH);
+    ctx.fillStyle = '#1c1e2b'; ctx.fillRect(x + 2, y + 2, CW - 4, CH - 4);
+    ctx.fillStyle = CE.shade(rar.color, 0.45); ctx.fillRect(x + 2, y + 2, CW - 4, 16);
+    ctx.fillStyle = '#10121a'; ctx.fillRect(x + 3, y + 3, 14, 14);
+    ctx.fillStyle = '#58c7ff'; ctx.fillRect(x + 4, y + 4, 12, 12);
+    T.draw(ctx, String(inst ? CE.instCost(P, inst) : (def.cost || 0)), x + 10, y + 4, { color: '#06202e', align: 'center' });
+    ctx.save(); ctx.beginPath(); ctx.rect(x + 19, y + 2, CW - 22, 16); ctx.clip();
+    T.draw(ctx, [{ t: def.name || '' }, inst && inst.lv ? { t: '+' + inst.lv, color: '#7dff8a' } : { t: '' }], x + 20, y + 4, { color: '#ffffff' });
+    ctx.restore();
+    ctx.fillStyle = '#0d0e15'; ctx.fillRect(x + 4, y + 20, CW - 8, 36);
+    const sp = CE.byId(P.sprites, def.art);
+    if (sp) { const sc = Math.max(1, Math.floor(34 / Math.max(sp.w, sp.h))); CE.drawSprite(ctx, sp, x + ((CW - sp.w * sc) >> 1), y + 20 + ((36 - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, o.now)); }
+    if (inst) (inst.ench || []).forEach((id, i) => { const e = CE.byId(P.enchants, id); ctx.fillStyle = '#000000'; ctx.fillRect(x + 5 + i * 7, y + 49, 6, 6); ctx.fillStyle = (e && e.color) || '#c77dff'; ctx.fillRect(x + 6 + i * 7, y + 50, 4, 4); });
+    ctx.save(); ctx.beginPath(); ctx.rect(x + 3, y + 57, CW - 6, CH - 60); ctx.clip();
+    T.draw(ctx, CE.cardSegs(P, def, inst), x + 5, y + 59, { maxW: CW - 10, gap: 1 });
+    ctx.restore();
+    if (o.disabled) { ctx.fillStyle = 'rgba(8,8,14,.55)'; ctx.fillRect(x, y, CW, CH); }
+    if (o.selected) { ctx.strokeStyle = o.selected === true ? '#ffffff' : o.selected; ctx.lineWidth = 2; ctx.strokeRect(x - 1, y - 1, CW + 2, CH + 2); ctx.lineWidth = 1; }
+  };
+  const rot = (c, d) => d === 0 ? [c[0], c[1]] : d === 1 ? [-c[1], c[0]] : d === 2 ? [-c[0], -c[1]] : [c[1], -c[0]];
+  CE.cardArea = function (def, ux, uy, tx, ty, face) {
+    let d = 0;
+    if (def.rotate !== false) {
+      const dx = tx - ux, dy = ty - uy;
+      if (dx === 0 && dy === 0) d = face == null ? 0 : face;
+      else if (Math.abs(dx) > Math.abs(dy)) d = dx > 0 ? 1 : 3;
+      else d = dy > 0 ? 2 : 0;
+    }
+    return (def.area && def.area.length ? def.area : [[0, 0]]).map(c => { const r = rot(c, d); return [tx + r[0], ty + r[1]]; });
+  };
+  // 범위 미니맵: 파랑 = 쓸 수 있는 곳, 빨강 = 위쪽을 겨눴을 때 맞는 범위
+  CE.drawRangeMini = function (ctx, def, gx, gy, cs) {
+    const mid = 4;
+    const put = (c, col) => { const i = c[0] + mid, j = c[1] + mid; if (i >= 0 && j >= 0 && i < 9 && j < 9) { ctx.fillStyle = col; ctx.fillRect(gx + i * cs, gy + j * cs, cs - 1, cs - 1); } };
+    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) put([i, j], '#242736');
+    const reach = def.reach && def.reach.length ? def.reach : [[0, 0]];
+    reach.forEach(c => put(c, '#3f8fc0'));
+    const pick = reach.find(c => c[0] === 0 && c[1] < 0) || reach[0];
+    CE.cardArea(def, 0, 0, pick[0], pick[1], 0).forEach(c => put(c, '#ff5a5a'));
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(gx + mid * cs + 1, gy + mid * cs + 1, cs - 3, cs - 3);
+  };
+
+  /* ================= 게임 ================= */
+  CE.Game = function (canvas, P, opts) {
+    opts = opts || {};
+    CE.normalize(P);
+    canvas.width = VW; canvas.height = VH;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    T.useProject(P);
+    const S = P.settings;
+    const G = {
+      P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
+      gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [],
+      dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
+    };
+    const X = {
+      P, S, G, ctx, canvas, opts, now: 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
+      UI: { panel: S.panelColor || '#161824', accent: S.accentColor || '#ffd75e' }
+    };
+    const UI = X.UI, mouse = X.mouse;
+    let raf = 0;
+    X.log = (m) => { if (opts.onLog) opts.onLog(String(m)); };
+    X.fail = (where, e) => { if (opts.onError) opts.onError(where, e); else console.error(where, e); };
+    X.wait = (ms) => new Promise(r => setTimeout(() => { if (!X.dead) r(); }, ms));
+    X.toast = (text, color) => { G.toasts.push({ text: String(text), color: color || '#ffffff', t: X.now }); };
+    X.sprite = (id) => CE.byId(P.sprites, id);
+    X.rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    X.sfx = (name) => { if (!opts.mute) CE.Audio.sfx(P, S.sfx[name]); };
+    X.sfxId = (id) => { if (!opts.mute && id) CE.Audio.sfx(P, id); };
+
+    /* ---------- 스크립트 ---------- */
+    const handlers = {};
+    X.on = (ev, fn) => { (handlers[ev] = handlers[ev] || []).push(fn); };
+    X.emit = function (ev, e) {
+      e = e || {};
+      for (const fn of handlers[ev] || []) { try { fn(e); } catch (err) { X.fail('스크립트 이벤트 ' + ev, err); } }
+      return e;
+    };
+    X.runCode = function (label, code, args) {
+      try { return new Function(...Object.keys(args), code)(...Object.values(args)); }
+      catch (e) { X.fail(label, e); }
+    };
+
+    /* ---------- 대화창 (선택지 포함) ---------- */
+    const nextDialog = () => { G.dialog = G.dialogQ.shift() || null; };
+    // 대사를 띄우고, 닫히면(또는 선택지를 고르면) 끝나는 약속을 돌려준다. 값 = 고른 선택지 번호
+    X.say = (name, text, choices) => new Promise(res => {
+      G.dialogQ.push({ name: name || '', text: String(text == null ? '' : text), choices: choices && choices.length ? choices : null, res });
+      if (!G.dialog) nextDialog();
+    });
+    function closeDialog(i) {
+      const d = G.dialog;
+      if (!d || (d.choices && i == null)) return;
+      nextDialog(); X.sfx('click'); d.res(i == null ? 0 : i);
+    }
+
+    /* ---------- 저장 ---------- */
+    const store = opts.storage || (function () { try { return g.localStorage; } catch (e) { return null; } })();
+    const saveKey = 'cardengine.save.' + (P.name || 'game');
+    X.readSave = () => { try { const s = store && store.getItem(saveKey); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+    X.writeSave = (d) => { try { store.setItem(saveKey, JSON.stringify(d)); return true; } catch (e) { return false; } };
+
+    /* ---------- 그리기 도우미 ---------- */
+    X.panel = function (x, y, w, h, col) { ctx.fillStyle = '#05060a'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2); ctx.fillStyle = col || UI.panel; ctx.fillRect(x, y, w, h); };
+    X.hot = (x, y, w, h) => mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h;
+    X.button = function (x, y, w, h, label, fn, o) {
+      o = o || {};
+      const hot = !o.off && X.hot(x, y, w, h);
+      const base = o.color || UI.accent;
+      X.panel(x, y, w, h, o.off ? '#2a2c38' : hot ? CE.shade(base, 0.95) : CE.shade(base, o.on ? 0.9 : 0.72));
+      T.draw(ctx, label, x + (w >> 1), y + ((h - 12) >> 1), { color: o.off ? '#777a88' : '#1a1405', align: 'center' });
+      if (!o.off) X.btns.push({ x, y, w, h, fn: () => { X.sfx('click'); fn(); } });
+    };
+    X.zone = (x, y, w, h, fn) => X.btns.push({ x, y, w, h, fn });
+    X.bigText = function (str, cx, y, scale, color) {
+      const m = T.measure(str, {}), c = document.createElement('canvas');
+      c.width = Math.max(1, m.w); c.height = Math.max(1, m.h);
+      T.draw(c.getContext('2d'), str, 0, 0, { color });
+      ctx.drawImage(c, (cx - m.w * scale / 2) | 0, y | 0, m.w * scale, m.h * scale);
+    };
+    X.backdrop = function (sc) {
+      ctx.fillStyle = (sc && sc.bg) || '#12131c'; ctx.fillRect(0, 0, VW, VH);
+      const sp = sc && X.sprite(sc.bgSprite);
+      if (sp) { const c = CE.spriteCanvas(sp, CE.animFrame(sp, X.now)); for (let y = 0; y < VH; y += sp.h * 2) for (let x = 0; x < VW; x += sp.w * 2) ctx.drawImage(c, x, y, sp.w * 2, sp.h * 2); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, VW, VH); }
+    };
+    X.dim = (a) => { ctx.fillStyle = 'rgba(5,6,10,' + (a == null ? 0.78 : a) + ')'; ctx.fillRect(0, 0, VW, VH); };
+    // 카드 설명 풍선 (범위 미니맵 포함)
+    X.cardTip = function (def, inst, x, bottom) {
+      const W = 220, segs = CE.cardSegs(P, def, inst);
+      const kws = inst ? [...CE.instKeywords(P, inst)] : (def.keywords || []);
+      const notes = kws.filter(k => CE.KEYWORDS[k]).map(k => CE.KEYWORDS[k][0] + ': ' + CE.KEYWORDS[k][1]);
+      if (inst) (inst.ench || []).forEach(id => { const e = CE.byId(P.enchants, id); if (e && e.desc) notes.push('◆' + e.name + ': ' + e.desc); });
+      const th = T.measure(segs, { maxW: W - 70 }).h, nh = notes.length ? T.measure(notes.join('\n'), { maxW: W - 12 }).h + 4 : 0;
+      const h = Math.max(74, 34 + th + 4) + nh;
+      const px = Math.max(4, Math.min(VW - W - 4, x)), py = Math.max(4, bottom - h);
+      const rar = CE.byId(P.rarities, def.rarity) || { name: '?', color: '#888888' };
+      X.panel(px, py, W, h);
+      T.draw(ctx, def.name + (inst && inst.lv ? ' +' + inst.lv : ''), px + 6, py + 5, { color: rar.color, bold: true });
+      T.draw(ctx, rar.name + ' · ' + (CE.TYPE_NAMES[def.type] || '') + ' · 코스트 ' + (inst ? CE.instCost(P, inst) : def.cost || 0), px + 6, py + 19, { color: '#8e94ab' });
+      T.draw(ctx, segs, px + 6, py + 34, { maxW: W - 70 });
+      CE.drawRangeMini(ctx, def, px + W - 58, py + 8, 6);
+      if (nh) T.draw(ctx, notes.join('\n'), px + 6, py + h - nh, { maxW: W - 12, color: '#8e94ab' });
+    };
+    function drawOverlay() {
+      G.toasts = G.toasts.filter(t => X.now - t.t < 1900);
+      G.toasts.slice(-3).forEach((t, i) => {
+        const w = T.measure(t.text, {}).w + 16;
+        X.panel((VW - w) >> 1, 64 + i * 20, w, 17, 'rgba(10,11,18,.9)');
+        T.draw(ctx, t.text, VW / 2, 66 + i * 20, { color: t.color, align: 'center' });
+      });
+      const d = G.dialog;
+      if (!d) return;
+      const h = 74, y = VH - h - 6;
+      X.panel(20, y, VW - 40, h);
+      ctx.fillStyle = UI.accent; ctx.fillRect(20, y, VW - 40, 2);
+      if (d.name) T.draw(ctx, d.name, 30, y + 8, { color: UI.accent, bold: true });
+      T.draw(ctx, d.text, 30, y + (d.name ? 25 : 10), { color: '#ffffff', maxW: VW - 60 });
+      if (d.choices) {
+        const w = Math.min(360, Math.max(140, ...d.choices.map(c => T.measure(c, {}).w + 44)));
+        d.choices.forEach((c, i) => {
+          const by = y - 8 - (d.choices.length - i) * 24, hot = X.hot(VW - 30 - w, by, w, 20);
+          X.panel(VW - 30 - w, by, w, 20, hot ? '#2b3a5c' : UI.panel);
+          T.draw(ctx, [{ t: (i + 1) + '. ', color: UI.accent }, { t: c }], VW - 22 - w, by + 4, {});
+          X.zone(VW - 30 - w, by, w, 20, () => closeDialog(i));
+        });
+      } else if (Math.floor(X.now / 400) % 2) T.draw(ctx, '▼', VW - 36, y + h - 16, { color: UI.accent });
+    }
+
+    /* ---------- 입력 ---------- */
+    function toView(e) {
+      const r = canvas.getBoundingClientRect();
+      mouse.x = (e.clientX - r.left) * VW / r.width; mouse.y = (e.clientY - r.top) * VH / r.height;
+      mouse.tile = G.map ? CE.tileAt(P, G.map, mouse.x + G.cam.x, mouse.y + G.cam.y) : null;
+    }
+    const scene = () => X.scenes[G.scene] || {};
+    function onDown(e) {
+      toView(e); canvas.focus(); CE.Audio.unlock();
+      if (e.button === 2) { if (scene().cancel) scene().cancel(); return; }
+      if (G.dialog && !G.dialog.choices) return closeDialog();
+      for (let i = X.btns.length - 1; i >= 0; i--) {
+        const b = X.btns[i];
+        if (X.hot(b.x, b.y, b.w, b.h)) { b.fn(); return; }
+      }
+      if (!G.dialog && scene().click) scene().click(mouse.tile);
+    }
+    function onKey(e) {
+      if (X.dead || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.CodeMirror'))) return;
+      const k = e.key;
+      if (/^Arrow|^[ wasd]$|^Enter$|^Tab$/.test(k)) e.preventDefault();
+      CE.Audio.unlock();
+      if (G.dialog) {
+        if (G.dialog.choices) { if (/^[1-9]$/.test(k) && G.dialog.choices[k - 1] != null) closeDialog(k - 1); }
+        else if (k === ' ' || k === 'Enter') closeDialog();
+        return;
+      }
+      if (scene().key) scene().key(k);
+    }
+    function onWheel(e) { if (scene().wheel) { e.preventDefault(); scene().wheel(e.deltaY > 0 ? 1 : -1); } }
+    const noMenu = (e) => e.preventDefault();
+
+    /* ---------- 한 장면 그리기 ---------- */
+    function frame(t) {
+      if (X.dead) return;
+      X.now = t; X.btns = [];
+      try {
+        const sc = scene();
+        if (sc.draw) sc.draw();
+        drawOverlay();
+        if (!opts.mute) CE.Audio.music(P, typeof sc.music === 'function' ? sc.music() : sc.music);
+      } catch (e) { X.fail('그리기', e); X.dead = true; return; }
+      raf = requestAnimationFrame(frame);
+    }
+
+    /* ---------- 조립 ---------- */
+    for (const part of CE.parts) part(X);
+    for (const s of P.scripts || []) {
+      if (s.enabled !== false) X.runCode('스크립트 ' + s.name, s.code, { on: X.on, api: X.api, game: G, log: X.log });
+    }
+    canvas.tabIndex = 0;
+    canvas.addEventListener('mousemove', toView);
+    canvas.addEventListener('mousedown', onDown);
+    canvas.addEventListener('contextmenu', noMenu);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    g.addEventListener('keydown', onKey);
+    if (opts.skipTitle) X.newGame();
+    raf = requestAnimationFrame(frame);
+    return {
+      state: G, api: X.api, X,
+      stop() {
+        X.dead = true; cancelAnimationFrame(raf); CE.Audio.stopMusic();
+        canvas.removeEventListener('mousemove', toView); canvas.removeEventListener('mousedown', onDown);
+        canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('wheel', onWheel); g.removeEventListener('keydown', onKey);
+      }
+    };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

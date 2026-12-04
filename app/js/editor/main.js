@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
-  const ORDER = ['cards', 'chars', 'maps', 'art', 'font', 'effects', 'screens', 'code'];
+  const ORDER = ['cards', 'chars', 'maps', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
@@ -14,6 +14,7 @@
   ed.render = function () {
     const scroll = [...main.children].map(c => c.scrollTop);
     if (ed.cleanup) { try { ed.cleanup(); } catch (e) { /* 무시 */ } ed.cleanup = null; }
+    ed.onFont = null; ed.cm = null;
     main.textContent = '';
     try { ed.tabs[ed.tab].render(main, ed.P); }
     catch (e) { console.error(e); main.appendChild(h('div', { className: 'empty' }, '화면을 그리다 오류가 났습니다: ' + e.message)); }
@@ -21,6 +22,8 @@
     tabsEl.textContent = '';
     ORDER.forEach(k => tabsEl.appendChild(U.btn(ed.tabs[k].label, () => { ed.tab = k; ed.render(); }, ed.tab === k ? 'on' : '')));
   };
+  // 글꼴이 준비되면 글자가 들어간 미리보기를 다시 그린다
+  CE.Text.onFont = () => { if (ed.onFont) { try { ed.onFont(); } catch (e) { /* 무시 */ } } };
   function mark() {
     const dot = document.getElementById('dirty');
     if (dot) dot.textContent = ed.dirty ? '● 저장 안 됨' : '저장됨';
@@ -31,7 +34,7 @@
   function drawTop() {
     top.textContent = '';
     const P = ed.P;
-    top.appendChild(h('span', { className: 'logo' }, '카드픽셀 엔진'));
+    top.appendChild(h('span', { className: 'logo', title: '버전 ' + CE.VERSION }, '카드픽셀 엔진'));
     top.appendChild(h('input', { type: 'text', className: 'name', value: P.name, title: '게임 이름', oninput: (e) => { P.name = e.target.value; ed.touch(); } }));
     top.appendChild(U.btn('새로 만들기', (e) => U.menu(e.target, [['샘플 게임으로 시작', () => fresh(true)], ['빈 프로젝트', () => fresh(false)]])));
     top.appendChild(U.btn('열기', open));
@@ -46,13 +49,9 @@
     mark();
   }
   function setProject(P, dir) {
+    CE.normalize(P);
     ed.P = P; ed.dir = dir || null; ed.sel = {}; ed.dirty = false;
-    ['cards', 'chars', 'maps', 'effects', 'sprites', 'glyphs', 'scripts', 'tiles', 'statuses', 'rarities', 'palette'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
-    P.settings = P.settings || {}; P.screens = P.screens || {};
-    P.cards.forEach(c => { c.values = c.values || []; c.effects = c.effects || []; c.reach = c.reach || [[0, 0]]; c.area = c.area || [[0, 0]]; c.text = c.text || ''; });
-    P.chars.forEach(c => { c.deck = c.deck || []; });
-    P.maps.forEach(m => { m.objects = m.objects || []; m.heights = m.heights || new Array(m.w * m.h).fill(0); });
-    CE.Text.setGlyphs(P.glyphs);
+    CE.Text.useProject(P);
     if (PF.isDesktop) { try { dir ? localStorage.setItem('cardengine.lastDir', dir) : localStorage.removeItem('cardengine.lastDir'); } catch (e) { /* 무시 */ } }
     drawTop(); ed.render();
     if (P._loadErrors && P._loadErrors.length) U.status('읽지 못한 파일 ' + P._loadErrors.length + '개: ' + P._loadErrors[0], 'bad');
@@ -88,47 +87,55 @@
         try { localStorage.setItem('cardengine.lastDir', ed.dir); } catch (e) { /* 무시 */ }
       }
       await PF.save(ed.P, ed.dir);
-      ed.dirty = false; drawTop();
-      if (!auto) U.status('저장했습니다' + (ed.dir ? ': ' + ed.dir : ''), 'ok');
+      ed.dirty = false;
+      if (auto) mark(); else { drawTop(); U.status('저장했습니다' + (ed.dir ? ': ' + ed.dir : ''), 'ok'); }
     } catch (e) { U.status('저장 실패: ' + e.message, 'bad'); }
   }
 
   /* ---------- 문제 미리 찾기 ---------- */
   function problems(P) {
-    const out = [];
-    if (!CE.byId(P.maps, P.settings.startMap)) out.push('시작 맵이 정해지지 않았습니다 (화면 탭)');
+    const out = [], has = (l, id) => !id || !!CE.byId(l, id);
+    if (!CE.byId(P.maps, P.settings.startMap)) out.push('시작 맵이 정해지지 않았습니다 (화면·설정 탭)');
     const hero = CE.byId(P.chars, P.settings.playerChar) || P.chars.find(c => c.side === 'player');
     if (!hero) out.push('주인공 캐릭터가 없습니다 (캐릭터 탭)');
     else if (!hero.deck.length) out.push('주인공의 시작 덱이 비어 있습니다');
+    else if (hero.deck.reduce((a, d) => a + (d.n || 1), 0) < (P.settings.deckMin || 1)) out.push('주인공의 시작 덱이 덱 최소 장수보다 적습니다');
     P.cards.forEach(c => {
       (c.text.match(/\{([^}]+)\}/g) || []).forEach(m => { if (!c.values.some(v => '{' + v.k + '}' === m)) out.push('카드 "' + c.name + '": 문구의 ' + m + ' 에 해당하는 수치가 없습니다'); });
-      c.effects.forEach(e => { if (e.type !== 'move' && !c.values.some(v => v.k === e.value)) out.push('카드 "' + c.name + '": 효과가 쓰는 수치가 없습니다'); });
+      c.effects.forEach(e => {
+        if (e.type !== 'move' && !c.values.some(v => v.k === e.value)) out.push('카드 "' + c.name + '": 효과가 쓰는 수치가 없습니다');
+        if (e.type === 'status' && !CE.byId(P.statuses, e.status)) out.push('카드 "' + c.name + '": 걸 기믹을 고르지 않았습니다');
+        if (e.type === 'trap' && !CE.byId(P.traps, e.trap)) out.push('카드 "' + c.name + '": 설치할 덫을 고르지 않았습니다');
+        if (e.type === 'summon' && !CE.byId(P.chars, e.char)) out.push('카드 "' + c.name + '": 소환할 캐릭터를 고르지 않았습니다');
+      });
+      if (!has(P.cards, c.evolve)) out.push('카드 "' + c.name + '": 진화할 카드가 없습니다');
     });
+    P.recipes.forEach(r => { if (![r.a, r.b, r.result].every(id => CE.byId(P.cards, id))) out.push('조합법에 없는 카드가 들어 있습니다'); });
     P.maps.forEach(m => { if (!m.objects.some(o => o.type === 'start')) out.push('맵 "' + m.name + '": 시작 지점이 없습니다'); });
     return out;
   }
 
   /* ---------- 엔진 안에서 바로 플레이 ---------- */
   let playing = null;
+  const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } }; // 시험 플레이의 저장은 엔진을 끄면 사라진다
   ed.play = function () {
     if (playing) return;
     const P = JSON.parse(JSON.stringify(ed.P)); // 플레이 중에 고쳐도 서로 영향이 없도록 복사본으로 돌린다
     const cv = h('canvas'), logEl = h('div', { className: 'playlog' });
     const say = (m, bad) => { logEl.appendChild(h('div', { className: bad ? 'e' : '' }, m)); logEl.scrollTop = 1e9; };
-    const opt = { skip: false };
+    const opt = { skip: false, mute: false };
     let game = null;
     const start = () => {
       if (game) game.stop();
       logEl.textContent = '';
       problems(P).forEach(m => say('⚠ ' + m, true));
-      game = CE.Game(cv, P, { skipTitle: opt.skip, onLog: (m) => say(m), onError: (w, e) => say('오류 [' + w + '] ' + (e && e.message || e), true) });
+      game = CE.Game(cv, P, { skipTitle: opt.skip, mute: opt.mute, storage: mem, onLog: (m) => say(m), onError: (w, e) => say('오류 [' + w + '] ' + (e && e.message || e), true) });
       playing = game; window.cePlaying = game; cv.focus();
     };
-    const close = U.modal('플레이 — ' + P.name, h('div', null, h('div', { className: 'playwrap' }, cv, h('div', null, h('div', { className: 'hint' }, '기록 (log · 오류)'), logEl)),
-      h('div', { className: 'hint' }, '이동: 방향키·WASD·클릭 · 카드: 클릭 또는 숫자키 · 턴 종료: E · 취소: Esc·우클릭')),
-      [['처음부터 다시', () => { start(); return false; }], ['제목 건너뛰고 다시', () => { opt.skip = true; start(); opt.skip = false; return false; }], ['닫기', null, 'pri']],
-      { sticky: true, onClose: () => { if (game) game.stop(); playing = null; window.cePlaying = null; CE.Text.setGlyphs(ed.P.glyphs); } });
-    ed.closePlay = close;
+    U.modal('플레이 — ' + P.name, h('div', null, h('div', { className: 'playwrap' }, cv, h('div', null, h('div', { className: 'hint' }, '기록 (log · 오류)'), logEl)),
+      h('div', { className: 'hint' }, '이동: 방향키·WASD·클릭 · 메뉴(덱·가방·저장): Esc · 카드: 클릭 또는 숫자키 · 턴 종료: E · 위험 칸: Q · 취소: Esc·우클릭')),
+      [['소리 끄기/켜기', () => { opt.mute = !opt.mute; CE.Audio.stopMusic(); start(); return false; }], ['처음부터 다시', () => { mem.d = {}; start(); return false; }], ['제목 건너뛰고 다시', () => { mem.d = {}; opt.skip = true; start(); opt.skip = false; return false; }], ['닫기', null, 'pri']],
+      { sticky: true, onClose: () => { if (game) game.stop(); playing = null; window.cePlaying = null; CE.Text.useProject(ed.P); } });
     start();
   };
 
@@ -165,4 +172,5 @@
     setProject(P, dir);
     U.status(dir ? '불러왔습니다: ' + dir : '샘플 게임이 열려 있습니다. ▶ 플레이를 눌러 보세요. 왼쪽 탭에서 카드·맵·그림을 고칠 수 있습니다.');
   })();
+  CE.edTools = { problems, setProject };
 })();

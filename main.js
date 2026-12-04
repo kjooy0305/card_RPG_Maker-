@@ -3,7 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const fs = require('fs');
 const path = require('path');
 
-const MANAGED = ['카드', '캐릭터', '맵', '이펙트', '픽셀아트', '글자', '코드']; // 엔진이 관리하는 하위 폴더
+const MANAGED = ['카드', '캐릭터', '맵', '이펙트', '픽셀아트', '글자', '글꼴', '코드']; // 엔진이 관리하는 하위 폴더
 let win = null, dirty = false;
 
 function createWindow() {
@@ -115,10 +115,71 @@ const pick = async (title, props) => {
 ipcMain.handle('pickFolder', (e, title) => pick(title));
 ipcMain.handle('readProject', (e, dir) => readProject(dir));
 ipcMain.handle('writeProject', (e, dir, files) => writeProject(dir, files));
-ipcMain.handle('readRuntime', () => ({
-  pixel: fs.readFileSync(path.join(__dirname, 'app', 'js', 'runtime', 'pixel.js'), 'utf8'),
-  game: fs.readFileSync(path.join(__dirname, 'app', 'js', 'runtime', 'game.js'), 'utf8')
+ipcMain.handle('readRuntime', (e, names) => (names || []).map(n => {
+  if (!/^[a-z]+\.js$/.test(n)) throw new Error('잘못된 런타임 파일 이름: ' + n);
+  return fs.readFileSync(path.join(__dirname, 'app', 'js', 'runtime', n), 'utf8');
 }));
+
+/* ---------- AI: API 키가 있으면 Claude API, 없으면 이 컴퓨터의 Claude Code ---------- */
+const AI_MODEL = 'claude-opus-5-5';
+const cfgFile = () => path.join(app.getPath('userData'), 'ai.json');
+const readCfg = () => { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch (e) { return {}; } };
+let cliOk = null;
+function hasCli() {
+  if (cliOk != null) return Promise.resolve(cliOk);
+  return new Promise(res => {
+    const { execFile } = require('child_process');
+    execFile('claude', ['--version'], { timeout: 15000, shell: process.platform === 'win32', windowsHide: true }, (err) => { cliOk = !err; res(cliOk); });
+  });
+}
+async function askApi(key, req) {
+  const Anthropic = require('@anthropic-ai/sdk');
+  const client = new Anthropic({ apiKey: key });
+  try {
+    // 길어질 수 있어 스트리밍으로 받고, 거절되면 다른 모델로 이어 가도록 서버 쪽 대체(fallback)를 켠다
+    const msg = await client.beta.messages.stream({
+      model: AI_MODEL, max_tokens: 64000,
+      thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      system: req.system, messages: req.messages
+    }).finalMessage();
+    if (msg.stop_reason === 'refusal') throw new Error('AI 가 이 요청에는 답하지 않았습니다. 요청을 바꿔 보세요.');
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    if (msg.stop_reason === 'max_tokens') throw new Error('답이 너무 길어 중간에 끊겼습니다. 요청을 나눠 보세요.');
+    return { text, via: 'api' };
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new Error('API 키가 올바르지 않습니다.');
+    if (e instanceof Anthropic.RateLimitError) throw new Error('요청이 너무 많습니다. 잠시 뒤에 다시 해 보세요.');
+    if (e instanceof Anthropic.APIConnectionError) throw new Error('인터넷 연결을 확인해 주세요.');
+    if (e instanceof Anthropic.APIError) throw new Error('AI 서버 오류 (' + e.status + '): ' + e.message);
+    throw e;
+  }
+}
+function askCli(req) {
+  return new Promise((resolve, reject) => {
+    const { spawn } = require('child_process');
+    const prompt = req.system + '\n\n## 대화\n' + req.messages.map(m => (m.role === 'user' ? '[사용자] ' : '[도우미] ') + m.content).join('\n\n') + '\n\n위 대화의 마지막 [사용자] 요청에 대해, 도구를 쓰지 말고 정해진 JSON 객체 하나만 출력하라.';
+    const ch = spawn('claude', ['-p', '--output-format', 'json', '--no-session-persistence'], { cwd: app.getPath('temp'), shell: process.platform === 'win32', windowsHide: true });
+    let out = '', err = '';
+    const timer = setTimeout(() => { ch.kill(); reject(new Error('응답이 너무 오래 걸려 멈췄습니다.')); }, 300000);
+    ch.stdout.on('data', d => { out += d; }); ch.stderr.on('data', d => { err += d; });
+    ch.on('error', e => { clearTimeout(timer); reject(new Error('Claude Code 를 실행하지 못했습니다: ' + e.message)); });
+    ch.on('close', code => {
+      clearTimeout(timer);
+      try { const o = JSON.parse(out); if (o.is_error) return reject(new Error(String(o.result || 'Claude Code 오류'))); resolve({ text: String(o.result || ''), via: 'cli' }); }
+      catch (e) { reject(new Error('Claude Code 응답을 읽지 못했습니다' + (code ? ' (코드 ' + code + ')' : '') + ': ' + (err || out).slice(0, 300))); }
+    });
+    ch.stdin.end(prompt);
+  });
+}
+ipcMain.handle('aiStatus', async () => ({ key: !!readCfg().key, cli: await hasCli(), model: AI_MODEL }));
+ipcMain.handle('aiSetKey', (e, key) => { const c = readCfg(); if (key) c.key = String(key); else delete c.key; fs.writeFileSync(cfgFile(), JSON.stringify(c), { mode: 0o600 }); return true; });
+ipcMain.handle('aiAsk', async (e, req) => {
+  const key = readCfg().key;
+  if (key) return askApi(key, req);
+  if (await hasCli()) return askCli(req);
+  throw new Error('AI 에 연결할 방법이 없습니다. Claude Code 를 설치·로그인하거나 API 키를 넣어 주세요.');
+});
 ipcMain.handle('saveText', async (e, name, text) => {
   const r = await dialog.showSaveDialog(win, { defaultPath: name });
   if (r.canceled || !r.filePath) return null;
