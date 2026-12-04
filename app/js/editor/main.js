@@ -105,7 +105,7 @@
     const hero = CE.byId(P.chars, P.settings.playerChar) || P.chars.find(c => c.side === 'player');
     if (!hero) out.push('주인공 캐릭터가 없습니다 (캐릭터 탭)');
     else if (!hero.deck.length) out.push('주인공의 시작 덱이 비어 있습니다');
-    else if (hero.deck.reduce((a, d) => a + (d.n || 1), 0) < (P.settings.deckMin || 1)) out.push('주인공의 시작 덱이 덱 최소 장수보다 적습니다');
+    else if (hero.deck.reduce((a, d) => a + (d.n || 1), 0) < (Number(hero.deckMin) || P.settings.deckMin || 1)) out.push('주인공의 시작 덱이 덱 최소 장수보다 적습니다');
     P.cards.forEach(c => {
       (c.text.match(/\{([^}]+)\}/g) || []).forEach(m => { if (!c.values.some(v => '{' + v.k + '}' === m)) out.push('카드 "' + c.name + '": 문구의 ' + m + ' 에 해당하는 수치가 없습니다'); });
       c.effects.forEach(e => {
@@ -185,6 +185,7 @@
     } catch (e) { dir = null; P = null; }
     if (!P) { P = CE.sampleProject(); dir = null; }
     setProject(P, dir);
+    try { if (!localStorage.getItem('cardengine.seenHelp')) { localStorage.setItem('cardengine.seenHelp', '1'); if (!/HeadlessChrome/.test(navigator.userAgent)) setTimeout(() => CE.showHelp(), 300); } } catch (e) { /* 무시 */ }
     U.status(dir ? '불러왔습니다: ' + dir : '샘플 게임이 열려 있습니다. ▶ 플레이를 눌러 보세요. 왼쪽 탭에서 카드·맵·그림을 고칠 수 있습니다.');
   })();
   CE.edTools = { problems, setProject };

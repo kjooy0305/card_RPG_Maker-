@@ -46,11 +46,12 @@
     // o: { noTrigger, element(공격 속성), flat(보정 없이 그대로) }
     X.dealDamage = function (src, tgt, amt, o) {
       if (!tgt || !tgt.alive) return 0;
+      if (tgt.invul) { X.float(tgt, '무적', '#aab0c8'); return 0; }
       o = o || {};
       amt = Number(amt) || 0;
       const real0 = src && src.alive !== undefined && src.st;
       if (real0 && !o.flat) {
-        amt += X.stacks(src, 'power');
+        amt += X.stacks(src, 'power') + (src.atk || 0);
         if (src === G.player) amt += X.bonus().dmg;
         if (Number(S.heightBonus) > 0 && cellH(G.map, src.x, src.y) > cellH(G.map, tgt.x, tgt.y)) amt += Number(S.heightBonus);
       }
@@ -70,18 +71,23 @@
         tgt.hp = 0; tgt.alive = false; X.sfx('die');
         if (tgt.obj != null) G.cleared[G.map.id][tgt.obj] = true;
         if (tgt.side === 'enemy') {
-          const gd = Number(tgt.def.gold) || 0, xp = Number(tgt.def.exp) || 0;
+          const gd = Number(tgt.gold != null ? tgt.gold : tgt.def.gold) || 0, xp = Number(tgt.exp != null ? tgt.exp : tgt.def.exp) || 0;
           if (G.battle) { G.battle.gold += gd; G.battle.exp += xp; } else { if (gd) X.addGold(gd); if (xp) X.addExp(xp); }
           if (tgt.def.id) X.questEvent('kill', tgt.def.id, 1);
+          if (tgt.def.relicDrop && G.battle) G.battle.relicDrop = true;
+          if (tgt.spawner) X.spawnerDied(tgt);
         }
         if (G.battle && G.battle.focus === tgt) G.battle.focus = null;
         X.fire(tgt, 'death', { other: src });
         X.emit('unitDied', { unit: tgt, source: src });
         if (real0 && src.alive) X.fire(src, 'kill', { other: tgt });
         X.log(tgt.name + ' 쓰러짐'); X.blog(tgt.name + ' 쓰러짐');
+        if (tgt.side === 'enemy') X.relicFire('kill');
+        X.checkGates();
       } else {
         if (!o.noTrigger) X.fire(tgt, 'hurt', { other: real0 ? src : null });
         X.checkPhase(tgt);
+        if (tgt === G.player && real > 0) X.relicFire('hurt');
       }
       return real;
     };
@@ -128,7 +134,7 @@
     };
     // 턴 시작 처리. 기절이면 true
     function tickStart(u) {
-      u.block = u === G.player ? X.bonus().block : 0;
+      u.block = u === G.player ? X.bonus().block : (u.guard || 0);
       const dot = X.stacks(u, 'dot');
       if (dot) X.dealDamage(null, u, dot, { noTrigger: true, flat: true });
       X.fire(u, 'turnStart');
@@ -266,6 +272,7 @@
     }
     // 밀기·당기기: 낭떠러지(2층 이상 낮은 칸)로 떨어지면 낙하 피해
     function shove(u, t, n, sign) {
+      if (t.fixed) return; // 스포너처럼 제자리에 박힌 것은 밀리지 않는다
       const dx = Math.sign(t.x - u.x), dy = Math.sign(t.y - u.y);
       const d = Math.abs(t.x - u.x) >= Math.abs(t.y - u.y) ? [dx * sign, 0] : [0, dy * sign];
       for (let i = 0; i < n && t.alive; i++) {
@@ -314,17 +321,34 @@
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };
       G.deck.forEach(c => { c.bonus = {}; });
       parts.forEach(u => { u.st = {}; u.block = 0; X.givePassives(u); });
-      const pile = shuffle(G.deck.slice());
-      B.draw = pile.filter(c => !CE.instKeywords(P, c).has('innate')).concat(pile.filter(c => CE.instKeywords(P, c).has('innate')));
+      // 카드가 나오는 순서(캐릭터마다): shuffle 섞기 · order 덱에 넣어 둔 순서대로 · cost 싼 카드부터. 더미는 끝에서부터 뽑는다.
+      const rule = B.drawRule = p.def.drawRule || 'shuffle';
+      let pile = G.deck.slice();
+      if (rule === 'order') pile.reverse();
+      else if (rule === 'cost') pile = shuffle(pile).sort((a, b) => CE.instCost(P, b) - CE.instCost(P, a));
+      else shuffle(pile);
+      const innate = (c) => CE.instKeywords(P, c).has('innate');
+      pile = pile.filter(c => !innate(c)).concat(pile.filter(innate));
+      // 첫 손패로 정해 둔 카드는 맨 먼저 나온다 (적어 둔 순서대로)
+      (p.def.opening || []).slice().reverse().forEach(id => { const i = pile.findIndex(c => c.def.id === id && !c._open); if (i >= 0) { const c = pile.splice(i, 1)[0]; c._open = true; pile.push(c); } });
+      pile.forEach(c => { delete c._open; });
+      B.draw = pile;
       G.scene = 'battle';
       X.toast('전투 시작!', UI.accent); X.sfx('battle');
       X.emit('battleStart', { battle: B });
+      X.relicFire('battleStart');
       playerTurn();
     };
     X.drawCards = function (n) {
       const B = G.battle; if (!B) return;
+      const max = X.rule('handMax', 10);
       for (let i = 0; i < n; i++) {
-        if (!B.draw.length) { if (!B.discard.length) return; B.draw = shuffle(B.discard); B.discard = []; }
+        if (B.hand.length >= max) { if (B.fullT !== B.round) { B.fullT = B.round; X.toast('손이 가득 찼다 (최대 ' + max + '장)'); } return; }
+        if (!B.draw.length) { // 더미가 비면 버린 카드가 돌아온다. 순서대로 나오는 캐릭터는 버린 순서 그대로, 아니면 섞어서
+          if (!B.discard.length) return;
+          B.draw = B.drawRule === 'order' ? B.discard.reverse() : B.drawRule === 'cost' ? shuffle(B.discard).sort((a, b) => CE.instCost(P, b) - CE.instCost(P, a)) : shuffle(B.discard);
+          B.discard = [];
+        }
         B.hand.push(B.draw.pop());
       }
     };
@@ -336,8 +360,10 @@
       if (X.checkEnd()) return;
       B.energy = (p.def.energy || 3) + bo.energy;
       B.movePts = X.stacks(p, 'root') > 0 ? 0 : (p.def.move || 3) + bo.move;
-      X.drawCards(Math.max(0, (S.handSize || 5) + bo.hand - B.hand.length));
+      X.drawCards(Math.max(0, X.rule('handSize', 5) + bo.hand - B.hand.length));
       X.emit('turnStart', { unit: p, battle: B });
+      X.relicFire('turnStart');
+      if (X.checkEnd()) return;
       refreshMove(); X.refreshIntents();
       if (stunned) { X.toast('기절! 턴을 넘긴다'); X.endTurn(); }
       else if (B.auto) X.autoTurn();
@@ -349,6 +375,7 @@
       try {
         B.turn = 'ai'; B.sel = null; B.bag = false;
         X.emit('turnEnd', { unit: G.player, battle: B });
+        X.relicFire('turnEnd');
         const keep = B.hand.filter(c => CE.instKeywords(P, c).has('retain'));
         B.discard.push(...B.hand.filter(c => !keep.includes(c))); B.hand = keep;
         tickEnd(G.player);
@@ -369,7 +396,7 @@
     X.checkEnd = function () {
       const B = G.battle; if (!B) return true;
       if (!G.player.alive) { G.battle = null; G.last = { rounds: B.round, hp: 0, stats: B.stats || {}, lost: true }; X.emit('battleEnd', { battle: B, win: false }); X.endGame(false); return true; }
-      if (G.units.some(u => u.alive && u.side === 'enemy' && B.units.includes(u))) return false;
+      if (G.units.some(u => u.alive && u.side === 'enemy' && !u.invul && B.units.includes(u))) return false;
       X.emit('battleEnd', { battle: B, win: true });
       G.battle = null;
       G.units = G.units.filter(u => !u.summoned);
@@ -380,7 +407,10 @@
       G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {} };
       if (B.gold) X.addGold(B.gold);
       if (B.exp) X.addExp(B.exp);
-      if (G.map.clearGoal && !G.units.some(u => u.alive && u.side === 'enemy')) { X.endGame(true); return true; }
+      X.relicFire('win');
+      if (B.relicDrop && !X.opts.fast) G.pendingRelic = 3; // 아티팩트를 떨어뜨리는 적을 잡았다: 보상 뒤에 셋 중 하나를 고른다
+      X.checkGates();
+      if (G.map.clearGoal && !G.units.some(u => u.alive && u.side === 'enemy' && !u.invul)) { X.endGame(true); return true; }
       X.offerReward(B.gold);
       return true;
     };
@@ -433,6 +463,7 @@
         }
         if (u.alive) X.fire(u, 'play');
         X.emit('cardPlayed', { unit: u, card: inst, def, x: tx, y: ty, cells });
+        if (isP) X.relicFire('play');
         if (isP) B.played++;
         await X.wait(160);
       } finally { X.lock--; }
@@ -474,27 +505,34 @@
     }
     // 지금 상황에서 이 캐릭터가 할 가장 좋은 행동 하나. 행동 예고와 실제 행동이 같은 판단을 쓴다.
     X.plan = function (u, energy, movePts) {
-      const ai = aiOf(u);
+      let ai = aiOf(u);
       let foes = G.units.filter(t => t.alive && X.hostile(u, t));
       if (!foes.length) return null;
+      // 행동 규칙: 처음 맞는 규칙 하나가 이번 행동을 정한다 (없으면 "행동 방식"대로)
+      const rule = X.pickRule(u, energy, foes);
+      if (rule && rule.do === 'wait') return { wait: true, rule };
+      if (rule && rule.do === 'ai' && CE.AI_NAMES[rule.ai]) ai = rule.ai;
+      const forced = rule && rule.do === 'card' ? CE.byId(P.cards, rule.card) : null;
       const focus = G.battle && group(u) === 'P' && G.battle.focus;
       if (focus && focus.alive) foes = [focus];
       if (X.stacks(u, 'root') > 0) movePts = 0;
-      const cards = deckOf(u).map(e => CE.byId(P.cards, e.card)).filter(Boolean);
+      const cards = forced ? [forced] : deckOf(u).map(e => CE.byId(P.cards, e.card)).filter(Boolean);
       const reach = movePts > 0 && ai !== 'guard' ? X.paths(u.x, u.y, movePts) : new Map([[u.x + ',' + u.y, { d: 0, p: null, x: u.x, y: u.y }]]);
       const dist = (n) => Math.min(...foes.map(f => Math.abs(n.x - f.x) + Math.abs(n.y - f.y)));
-      const scared = ai === 'flee' && u.hp * 2 <= u.maxHp;
+      const scared = (ai === 'flee' && u.hp * 2 <= u.maxHp) || !!(rule && rule.do === 'flee');
+      const noCard = scared || !!(rule && rule.do === 'approach');
+      const minScore = forced ? (forced.effects.some(e => e.type === 'damage') ? 0 : -1) : 0.5; // 규칙으로 고른 보조 카드는 점수가 낮아도 쓴다
       const danger = (n) => { const t = X.trapAt(n.x, n.y); return t && t.side !== group(u) && (!t.def.hidden || t.side === 'none') ? 3 : 0; };
       let best = null;
-      if (!scared) for (const node of reach.values()) for (const def of cards) {
+      if (!noCard) for (const node of reach.values()) for (const def of cards) {
         if ((def.cost || 0) > energy || def.effects.some(e => e.type === 'move')) continue;
         for (const c of reachOf(def)) {
           const tx = node.x + c[0], ty = node.y + c[1];
           if (!X.inMap(tx, ty) || (needsFree(def) && (!X.walkable(tx, ty) || X.unitAt(tx, ty) || (tx === node.x && ty === node.y)))) continue;
           let s = score(u, def, node.x, node.y, tx, ty);
-          if (s <= 0.5) continue;
+          if (s <= minScore) continue;
           s += (ai === 'ranged' ? dist(node) * 0.05 - node.d * 0.001 : -node.d * 0.01) - danger(node);
-          if (!best || s > best.s) best = { s, def, node, tx, ty };
+          if (!best || s > best.s) best = { s, def, node, tx, ty, rule };
         }
       }
       if (best) return best;
@@ -505,7 +543,7 @@
         const d = dist(node), v = (scared ? d : -Math.abs(d - want)) - node.d * 0.01 - danger(node);
         if (v > bv) { bv = v; go = node; }
       }
-      return go && go.d ? { go } : null;
+      return go && go.d ? { go, rule } : null;
     };
     async function aiTurn(u) {
       const B = G.battle;
@@ -513,10 +551,13 @@
       if (!u.alive) return;
       if (stunned) { X.float(u, '기절', '#d7a8ff'); tickEnd(u); await X.wait(300); return; }
       X.emit('turnStart', { unit: u, battle: B });
+      if (u.spawner) { if (X.spawnerTurn(u)) await X.wait(320); if (u.alive) { X.emit('turnEnd', { unit: u, battle: B }); tickEnd(u); } return; }
       let energy = u.def.energy || 2, movePts = u.def.move == null ? 2 : u.def.move;
       for (let act2 = 0; act2 < 3 && u.alive && G.player.alive && G.battle === B; act2++) {
         const pl = X.plan(u, energy, movePts);
         if (!pl) break;
+        if (pl.rule && pl.rule.text && u.saidR !== B.round) { u.saidR = B.round; X.float(u, pl.rule.text, '#ffd75e'); X.blog(u.name + ': "' + pl.rule.text + '"'); if (!X.opts.fast) await X.wait(350); }
+        if (pl.wait) break;
         const node = pl.node || pl.go;
         if (node.d) { await X.walk(u, X.pathTo(node)); movePts -= node.d; if (!u.alive) break; }
         if (!pl.def) { movePts = 0; continue; }
@@ -539,13 +580,14 @@
       const B = G.battle; if (!B) return;
       for (const u of B.units) {
         if (!u.alive || u.side !== 'enemy') continue;
+        if (u.spawner) { u.intent = null; continue; }
         if (X.stacks(u, 'stun') > 0) { u.intent = { stun: true }; continue; }
         const pl = X.plan(u, u.def.energy || 2, u.def.move == null ? 2 : u.def.move);
-        if (!pl) u.intent = {};
+        if (!pl || pl.wait) u.intent = {};
         else if (!pl.def) u.intent = { go: true };
         else {
           const de = pl.def.effects.find(e => e.type === 'damage');
-          u.intent = { def: pl.def, dmg: de ? CE.cardValue(pl.def, de.value) + X.stacks(u, 'power') : 0, cells: CE.cardArea(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
+          u.intent = { def: pl.def, dmg: de ? CE.cardValue(pl.def, de.value) + X.stacks(u, 'power') + (u.atk || 0) : 0, cells: CE.cardArea(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
         }
       }
     };
@@ -554,7 +596,7 @@
       const B = G.battle, p = G.player;
       if (!B || B.turn !== 'player' || X.lock) return;
       for (let step = 0; step < 12 && G.battle === B && B.turn === 'player' && p.alive && (B.auto || X.opts.auto); step++) {
-        const foes = G.units.filter(t => t.alive && t.side === 'enemy' && B.units.includes(t));
+        const foes = G.units.filter(t => t.alive && t.side === 'enemy' && !t.invul && B.units.includes(t));
         if (!foes.length) break;
         const reach = B.movePts > 0 ? X.paths(p.x, p.y, B.movePts) : new Map([[p.x + ',' + p.y, { d: 0, p: null, x: p.x, y: p.y }]]);
         let best = null;
@@ -622,6 +664,8 @@
       const dis = X.disarmable();
       if (dis.length) small('덫 해제 (1)', () => X.disarm(dis[0]), { off: !mine || B.energy < 1, color: '#ffb86b' });
       T.draw(ctx, '뽑을 ' + B.draw.length + ' · 버린 ' + B.discard.length + (B.exhaust.length ? ' · 소멸 ' + B.exhaust.length : ''), VW - 8, 7, { color: '#aab0c8', align: 'right' });
+      // 순서대로(또는 싼 카드부터) 나오는 캐릭터는 다음에 나올 카드가 정해져 있으므로 미리 보여 준다
+      if (B.drawRule && B.drawRule !== 'shuffle' && B.draw.length) T.draw(ctx, '다음: ' + B.draw.slice(-3).reverse().map(c => c.def.name).join(' → '), VW - 8, 21, { color: '#8fd3ff', align: 'right' });
       if (B.focus && B.focus.alive) T.draw(ctx, '집중 공격: ' + B.focus.name, VW - 8, 21, { color: '#ff8d8d', align: 'right' });
       // 손패
       const n = B.hand.length, gap = Math.min(CW + 6, (VW - 110 - CW) / Math.max(1, n - 1));
@@ -642,7 +686,7 @@
         const it = hu.intent, line = hu.side === 'enemy' && it ? (it.stun ? '기절해 있다' : it.def ? '다음 행동: ' + it.def.name + (it.dmg ? ' (' + it.dmg + ' 피해)' : '') : it.go ? '다음 행동: 다가온다' : '다음 행동: 지켜본다') : '';
         const sts = Object.keys(hu.st).map(id => { const d = CE.byId(P.statuses, id); return d ? d.name + ' ' + hu.st[id] : ''; }).filter(Boolean).join(', ');
         const el = CE.byId(P.elements, hu.def.element);
-        const txt = hu.name + (el ? ' [' + el.name + ']' : '') + '  HP ' + hu.hp + '/' + hu.maxHp + (hu.block ? '  방어 ' + hu.block : '') + (line ? '\n' + line : '') + (sts ? '\n' + sts : '') + (hu.side === 'enemy' ? '\n(눌러서 집중 공격 지정)' : '');
+        const txt = hu.name + (el ? ' [' + el.name + ']' : '') + '  HP ' + hu.hp + '/' + hu.maxHp + (hu.block ? '  방어 ' + hu.block : '') + (line ? '\n' + line : '') + (sts ? '\n' + sts : '') + (hu.side === 'enemy' && !hu.invul ? '\n(눌러서 집중 공격 지정)' : '') + (hu.spawner ? '\n' + X.spawnerInfo(hu) : '');
         const m = T.measure(txt, { maxW: 240 });
         X.panel(180, 4, m.w + 12, m.h + 6); T.draw(ctx, txt, 186, 8, { maxW: 240 });
       }
@@ -672,7 +716,7 @@
           return;
         }
         const u = X.unitAt(t.x, t.y);
-        if (u && u.side === 'enemy') { B.focus = B.focus === u ? null : u; X.sfx('click'); return; } // 아군·소환수가 먼저 노릴 적
+        if (u && u.side === 'enemy' && !u.invul) { B.focus = B.focus === u ? null : u; X.sfx('click'); return; } // 아군·소환수가 먼저 노릴 적
         const node = B.moveSet && B.moveSet.get(t.x + ',' + t.y);
         if (node && node.d) {
           X.lock++; B.movePts -= node.d;

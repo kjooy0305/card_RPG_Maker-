@@ -9,6 +9,7 @@
     const o = it.bonus || {}, L = { maxHp: '최대 체력', energy: '에너지', move: '이동', hand: '손패', dmg: '주는 피해', block: '턴 시작 방어' }, out = [];
     for (const k in L) if (Number(o[k])) out.push(L[k] + (o[k] > 0 ? ' +' : ' ') + o[k]);
     const st = CE.byId(P.statuses, it.status); if (st) out.push('전투 시작 시 ' + st.name + ' ' + (it.n || 1));
+    (it.trigs || []).forEach(t => out.push(CE.trigText(P, t))); // 아티팩트 발동 효과
     return out.join(', ');
   };
 
@@ -25,6 +26,35 @@
     };
 
     /* ---------- 제목 · 결과 ---------- */
+    // 주인공 진영 캐릭터가 여럿이면 새 게임을 시작할 때 고른다. 캐릭터마다 시작 덱·손패·카드가 나오는 순서·나올 카드 목록이 다르다
+    const heroes = () => P.chars.filter(c => c.side === 'player');
+    X.startNew = () => { if (heroes().length > 1 && !X.opts.fast) { G.scene = 'pick'; X.sfx('click'); } else X.newGame(); };
+    X.scenes.pick = {
+      music: () => S.titleBgm,
+      key(k) { if (k === 'Escape') G.scene = 'title'; else if (/^[1-9]$/.test(k) && heroes()[k - 1]) X.newGame(heroes()[k - 1].id); },
+      draw() {
+        X.backdrop(SC.title || {});
+        X.bigText('캐릭터 선택', VW / 2, 22, 2, UI.accent);
+        const l = heroes().slice(0, 4), w = 144, gap = 10, x0 = (VW - (l.length * (w + gap) - gap)) >> 1;
+        const val = (c, k, d) => c[k] != null && c[k] !== '' ? c[k] : (S[k] != null ? S[k] : d);
+        l.forEach((c, i) => {
+          const x = x0 + i * (w + gap), y = 64, hot = X.hot(x, y, w, 236);
+          X.panel(x, y, w, 236, hot ? '#20243a' : UI.panel);
+          if (hot) { ctx.strokeStyle = UI.accent; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 235); }
+          const sp = X.sprite(c.portrait || c.sprite);
+          if (sp) { const sc = Math.max(1, Math.floor(72 / Math.max(sp.w, sp.h))); CE.drawSprite(ctx, sp, x + ((w - sp.w * sc) >> 1), y + 8 + ((72 - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, X.now)); }
+          T.draw(ctx, (i + 1) + '. ' + c.name, x + w / 2, y + 86, { color: UI.accent, align: 'center', bold: true });
+          const n = (c.deck || []).reduce((a, d) => a + (d.n || 1), 0), rule = { order: '덱 순서대로', cost: '싼 카드부터' }[c.drawRule] || '섞어서';
+          [['체력 ' + c.hp + ' · 에너지 ' + (c.energy || 3), '#ffb3a7'], ['이동 ' + (c.move || 3) + ' · 덱 ' + n + '/' + val(c, 'deckMax', 30) + '장', '#ffffff'],
+            ['손패 ' + val(c, 'handSize', 5) + '장 (최대 ' + val(c, 'handMax', 10) + ')', '#ffffff'], ['순서: ' + rule, '#8fd3ff'], ['나올 카드: ' + ((c.pool || []).length ? c.pool.length + '종' : '전체'), '#aab0c8']]
+            .forEach((ln, j) => T.draw(ctx, ln[0], x + 8, y + 106 + j * 15, { color: ln[1], maxW: w - 12, maxLines: 1 }));
+          const names = (c.deck || []).map(d => (CE.byId(P.cards, d.card) || {}).name).filter(Boolean).slice(0, 4).join(', ');
+          T.draw(ctx, names, x + 8, y + 188, { maxW: w - 16, color: '#8e94ab', maxLines: 3 });
+          X.zone(x, y, w, 236, () => { X.sfx('click'); X.newGame(c.id); });
+        });
+        X.button(VW / 2 - 50, 318, 100, 22, '돌아가기', () => { G.scene = 'title'; }, { color: '#aab0c8' });
+      }
+    };
     X.scenes.title = {
       music: () => S.titleBgm,
       draw() {
@@ -35,12 +65,12 @@
         if (has) X.button(VW / 2 - 60, 196, 120, 24, '이어하기', () => X.loadGame());
         const ds = S.difficulties || [];
         if (ds.length > 1) ds.slice(0, 4).forEach((d, i) => X.button(VW / 2 - ds.length * 37 + i * 74 + 2, 270, 70, 18, d.name, () => { G.diff = i; }, { on: (G.diff | 0) === i, color: '#8fd3ff' }));
-        X.button(VW / 2 - 60, has ? 226 : 206, 120, 24, sc.startLabel || '시작하기', X.newGame, has ? { color: '#aab0c8' } : null);
+        X.button(VW / 2 - 60, has ? 226 : 206, 120, 24, sc.startLabel || '시작하기', X.startNew, has ? { color: '#aab0c8' } : null);
         T.draw(ctx, 'Enter 또는 클릭', VW / 2, has ? 258 : 240, { color: 'rgba(255,255,255,.4)', align: 'center' });
         const langs = CE.Text.langs ? CE.Text.langs() : [];
         langs.forEach((l, i) => X.button(VW - 8 - (langs.length - i) * 54, VH - 26, 50, 18, l.name, () => CE.Text.setLang(l.id), { on: CE.Text.lang === l.id, color: '#aab0c8' }));
       },
-      key(k) { if (k === ' ' || k === 'Enter') { if (!X.loadGame()) X.newGame(); } }
+      key(k) { if (k === ' ' || k === 'Enter') { if (!X.loadGame()) X.startNew(); } }
     };
     X.scenes.end = {
       draw() {
@@ -56,14 +86,14 @@
 
     /* ---------- 전투 보상 ---------- */
     X.offerReward = function (gold) {
-      const pool = P.cards.filter(c => c.reward !== false), picks = [];
+      const pool = X.cardPool(), picks = [];
       for (let i = 0; i < 3 && pool.length; i++) {
         const tot = pool.reduce((s, c) => s + (rarOf(c).weight || 1), 0);
         let r = Math.random() * tot, k = 0;
         for (; k < pool.length - 1; k++) { r -= rarOf(pool[k]).weight || 1; if (r <= 0) break; }
         picks.push(pool.splice(k, 1)[0]);
       }
-      if (!picks.length || X.opts.fast) { G.scene = 'field'; if (!X.opts.fast) X.save(true); return; }
+      if (!picks.length || X.opts.fast) { if (X.opts.fast) G.scene = 'field'; else { X.afterBattle(); X.save(true); } return; }
       G.reward = { cards: picks, gold: gold || 0 }; G.scene = 'reward';
     };
     X.scenes.reward = {
@@ -71,7 +101,7 @@
         X.drawWorld(VH); X.dim();
         X.bigText('전투 승리', VW / 2, 30, 2, UI.accent);
         T.draw(ctx, (G.reward.gold ? '금 ' + G.reward.gold + ' 획득 · ' : '') + '덱에 넣을 카드를 한 장 고르세요', VW / 2, 64, { color: '#c8cce0', align: 'center' });
-        const done = () => { G.reward = null; G.scene = 'field'; X.save(true); };
+        const done = () => { G.reward = null; X.afterBattle(); X.save(true); };
         const n = G.reward.cards.length, x0 = (VW - (n * (CW + 24) - 24)) >> 1;
         let tip = null;
         G.reward.cards.forEach((d, i) => {
@@ -108,12 +138,12 @@
       if (!G.dialog) T.draw(ctx, '이동: 방향키·WASD·클릭   말 걸기: 부딪히기   메뉴: Esc', VW / 2, VH - 16, { color: 'rgba(255,255,255,.5)', align: 'center' });
     };
     X.openMenu = () => { if (G.scene === 'field' && !X.busy && !G.dialog) { G.scene = 'menu'; X.sfx('click'); } };
-    const waypoints = () => P.maps.filter(m => m.waypoint && G.visited[m.id] && m !== G.map);
+    const waypoints = () => P.maps.filter(m => m.waypoint && G.visited[m.id] && m.id !== G.map.id);
     X.scenes.menu = {
       music: () => G.map.bgm || S.fieldBgm,
       draw() {
         X.drawWorld(VH); X.dim(0.7);
-        const items = [['덱 편집', () => X.openDeck()], ['가방', () => { G.scene = 'bag'; }], ['장비·유물', () => { G.scene = 'gear'; }], ['퀘스트', () => { G.scene = 'quests'; }]];
+        const items = [['덱 편집', () => X.openDeck()], ['가방', () => { G.scene = 'bag'; }], ['장비·아티팩트', () => { G.scene = 'gear'; }], ['퀘스트', () => { G.scene = 'quests'; }]];
         if (waypoints().length) items.push(['빠른 이동', () => { G.scene = 'travel'; }]);
         items.push(['도감', () => { G.scene = 'codex'; }]);
         items.push(['저장하기', () => X.save()], ['제목으로', () => { G.scene = 'title'; }], ['닫기', back]);
@@ -189,7 +219,7 @@
         const forge = !S.forgeOnly || D.service === 'forge';
         head(D.service === 'forge' ? '대장간' : D.service === 'remove' ? '카드 없애기' : '덱 편집');
         const list = D.tab === 'deck' ? G.deck : G.box;
-        X.button(84, 6, 96, 18, '덱 ' + G.deck.length + '/' + (S.deckMax || 30), () => { D.tab = 'deck'; D.page = 0; }, { on: D.tab === 'deck' });
+        X.button(84, 6, 96, 18, '덱 ' + G.deck.length + '/' + X.rule('deckMax', 30), () => { D.tab = 'deck'; D.page = 0; }, { on: D.tab === 'deck' });
         X.button(186, 6, 96, 18, '보관함 ' + G.box.length, () => { D.tab = 'box'; D.page = 0; }, { on: D.tab === 'box', color: '#8fd3ff' });
         const per = 8, pages = Math.max(1, Math.ceil(list.length / per));
         D.page = Math.min(D.page, pages - 1);
@@ -245,14 +275,14 @@
           T.draw(ctx, '덱에서 영영 없앨 카드를 고르세요.', bx, by, { maxW: pw - 16, color: '#ffb86b' });
           X.button(bx, by + 26, pw - 16, 22, '이 카드 없애기 (금 ' + D.cost + ')', () => {
             if (G.gold < D.cost) { D.msg = '금이 부족하다'; return; }
-            if (G.deck.includes(c) && G.deck.length <= (S.deckMin || 1)) { D.msg = '덱은 ' + (S.deckMin || 1) + '장 이상이어야 한다'; return; }
+            if (G.deck.includes(c) && G.deck.length <= X.rule('deckMin', 1)) { D.msg = '덱은 ' + X.rule('deckMin', 1) + '장 이상이어야 한다'; return; }
             G.gold -= D.cost; drop(c); D.sel = null; D.msg = def.name + ' 카드를 없앴다'; X.sfx('die');
           }, { color: '#ff8d8d' });
         } else {
           const inDeck = G.deck.includes(c);
           X.button(bx, by, bw, 20, inDeck ? '보관함으로' : '덱에 넣기', () => {
-            if (inDeck && G.deck.length <= (S.deckMin || 1)) { D.msg = '덱은 ' + (S.deckMin || 1) + '장 이상이어야 한다'; return; }
-            if (!inDeck && G.deck.length >= (S.deckMax || 30)) { D.msg = '덱이 가득 찼다'; return; }
+            if (inDeck && G.deck.length <= X.rule('deckMin', 1)) { D.msg = '덱은 ' + X.rule('deckMin', 1) + '장 이상이어야 한다'; return; }
+            if (!inDeck && G.deck.length >= X.rule('deckMax', 30)) { D.msg = '덱이 가득 찼다'; return; }
             drop(c); (inDeck ? G.box : G.deck).push(c);
           });
           if (forge) {
@@ -268,6 +298,13 @@
             X.button(bx, by + 26, bw, 20, '합성…', () => { D.mode = 'fuse'; D.mats = []; D.msg = ''; }, { color: '#ffb86b' });
             X.button(bx + bw + 8, by + 26, bw, 20, '인챈트…', () => { D.mode = 'ench'; D.msg = ''; }, { color: '#c77dff' });
           }
+        }
+        // 카드가 덱 순서대로 나오는 캐릭터는 여기서 나오는 순서(동선)를 직접 짠다
+        if (!D.mode && G.player.def.drawRule === 'order' && G.deck.includes(c)) {
+          const i = G.deck.indexOf(c), mv = (d) => { G.deck.splice(i, 1); G.deck.splice(i + d, 0, c); D.page = Math.floor((i + d) / 8); D.tab = 'deck'; };
+          T.draw(ctx, '나오는 순서 ' + (i + 1) + ' / ' + G.deck.length, bx, by + 54, { color: '#8fd3ff' });
+          X.button(bx + bw + 8, by + 50, 56, 20, '◀ 먼저', () => mv(-1), { off: i <= 0, color: '#8fd3ff' });
+          X.button(bx + bw + 68, by + 50, 56, 20, '나중 ▶', () => mv(1), { off: i >= G.deck.length - 1, color: '#8fd3ff' });
         }
         if (D.msg) T.draw(ctx, D.msg, px + 8, 330, { maxW: pw - 16, color: '#7dff8a' });
       }
@@ -313,7 +350,7 @@
     X.scenes.gear = {
       key(k) { if (k === 'Escape') G.scene = 'menu'; },
       draw() {
-        head('장비·유물');
+        head('장비·아티팩트');
         SLOTS.forEach(([slot, label], i) => {
           const y = 34 + i * 30, it = CE.byId(P.items, G.equip[slot]), sp = it && X.sprite(it.icon);
           X.panel(12, y, 300, 26);
@@ -333,14 +370,14 @@
           X.button(254, y + 3, 52, 18, '끼기', () => X.equipItem(it.id), { color: '#8fd3ff' });
         });
         X.panel(322, 34, VW - 334, 316);
-        T.draw(ctx, '유물 ' + G.relics.length + '개', 330, 40, { color: '#ffb347', bold: true });
-        if (!G.relics.length) T.draw(ctx, '아직 얻은 유물이 없다', 330, 58, { color: '#5d6278' });
+        T.draw(ctx, '아티팩트 ' + G.relics.length + '개', 330, 40, { color: '#ffb347', bold: true });
+        if (!G.relics.length) T.draw(ctx, '아직 얻은 아티팩트가 없다', 330, 58, { color: '#5d6278' });
         G.relics.slice(0, 9).forEach((id, i) => {
           const it = CE.byId(P.items, id), y = 58 + i * 28, sp = it && X.sprite(it.icon);
           if (!it) return;
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 330, y, 24, 24);
           T.draw(ctx, it.name, 360, y, { color: '#ffffff' });
-          T.draw(ctx, it.desc || CE.bonusText(P, it), 360, y + 12, { color: '#8e94ab', maxW: VW - 372, maxLines: 1 });
+          T.draw(ctx, CE.bonusText(P, it) || it.desc || '', 360, y + 12, { color: '#8e94ab', maxW: VW - 372, maxLines: 1 });
         });
         const b = X.bonus(), sum = [b.maxHp && '최대 체력 +' + b.maxHp, b.energy && '에너지 +' + b.energy, b.move && '이동 +' + b.move, b.hand && '손패 +' + b.hand, b.dmg && '피해 +' + b.dmg, b.block && '방어 +' + b.block].filter(Boolean).join(' · ');
         T.draw(ctx, '합계: ' + (sum || '없음'), 330, 328, { color: '#7dff8a', maxW: VW - 342 });
@@ -351,7 +388,7 @@
     // 팩 아이템을 쓰면 등급 확률에 따라 카드 여러 장이 나온다
     let pack = null;
     X.openPack = function (it) {
-      const pool = P.cards.filter(c => c.reward !== false && (!it.rarity || c.rarity === it.rarity));
+      const pool = X.cardPool().filter(c => !it.rarity || c.rarity === it.rarity);
       if (!pool.length) { X.toast('나올 카드가 없다'); return false; }
       const picks = [];
       for (let i = 0; i < (Number(it.count) || 3); i++) {
@@ -422,31 +459,73 @@
     };
 
     /* ---------- 상점 ---------- */
-    let shop = null, shopPage = 0;
-    X.openShop = function (o) { shop = o; shopPage = 0; G.scene = 'shop'; X.sfx('click'); };
+    // 상점 오브젝트 { goods:[{kind: card|item, id, price, stock(0=무제한)}], pick(무작위로 이만큼만 진열, 0=전부), buys(물건을 사 줌), rate(사 주는 값 %), healPrice, removePrice }
+    let shop = null, shopPage = 0, shopTab = 'buy', shopKey = '';
+    X.openShop = function (o) { shop = o; shopPage = 0; shopTab = 'buy'; shopKey = G.map.id + ':' + G.map.objects.indexOf(o); G.scene = 'shop'; X.sfx('click'); };
+    // 진열: "무작위 진열"이면 이 맵에 들어와 있는 동안은 같은 물건이 놓여 있다 (맵을 나갔다 오면 바뀐다)
+    function shopGoods() {
+      const all = ((shop && shop.goods) || []).map((gd, i) => ({ gd, i, def: CE.byId(gd.kind === 'card' ? P.cards : P.items, gd.id) })).filter(o => o.def);
+      const n = Number(shop && shop.pick) || 0;
+      if (!(n > 0) || n >= all.length) return all;
+      let pick = G.shopPick[shopKey];
+      if (!pick) { const idx = all.map(o => o.i); pick = []; while (pick.length < n && idx.length) pick.push(idx.splice(X.rand(0, idx.length - 1), 1)[0]); G.shopPick[shopKey] = pick; }
+      return all.filter(o => pick.includes(o.i));
+    }
+    const sellPrice = (it) => Math.floor((Number(it.price) || 0) * (Number(shop && shop.rate) || Number(S.sellRate) || 50) / 100);
     X.scenes.shop = {
       key(k) { if (k === 'Escape') back(); },
       wheel(d) { shopPage = Math.max(0, shopPage + d); },
       draw() {
         head((shop && shop.name) || '상점');
+        const buys = !!(shop && shop.buys), p = G.player;
+        let bx = 84;
+        if (buys) {
+          X.button(bx, 6, 60, 18, '사기', () => { shopTab = 'buy'; shopPage = 0; }, { on: shopTab === 'buy' }); bx += 64;
+          X.button(bx, 6, 60, 18, '팔기', () => { shopTab = 'sell'; shopPage = 0; }, { on: shopTab === 'sell', color: '#8fd3ff' }); bx += 70;
+        } else shopTab = 'buy';
+        const heal = Number(shop && shop.healPrice) || 0, rem = Number(shop && shop.removePrice) || 0;
+        if (heal > 0) { X.button(bx, 6, 112, 18, '체력 회복 (금 ' + heal + ')', () => { G.gold -= heal; p.hp = p.maxHp; X.sfx('heal'); X.toast('체력이 모두 회복됐다', '#7dff8a'); }, { off: G.gold < heal || p.hp >= p.maxHp, color: '#7dff8a' }); bx += 116; }
+        if (rem > 0) X.button(bx, 6, 116, 18, '카드 없애기 (금 ' + rem + ')', () => X.openDeck('remove', rem), { color: '#ff8d8d' });
+        const pager = (n) => {
+          shopPage = Math.min(shopPage, Math.max(0, Math.ceil(n / 10) - 1));
+          if (n > 10) { X.button(VW / 2 - 60, VH - 22, 40, 16, '◀', () => { shopPage = Math.max(0, shopPage - 1); }, { off: shopPage <= 0 }); T.draw(ctx, (shopPage + 1) + ' / ' + Math.ceil(n / 10), VW / 2, VH - 20, { color: '#aab0c8', align: 'center' }); X.button(VW / 2 + 20, VH - 22, 40, 16, '▶', () => { shopPage++; }, { off: shopPage >= Math.ceil(n / 10) - 1 }); }
+        };
+        if (shopTab === 'sell') { // 가진 아이템을 판다 (열쇠·값이 0인 것은 팔 수 없다)
+          const mine = Object.keys(G.items).map(id => CE.byId(P.items, id)).filter(it => it && it.kind !== 'key' && sellPrice(it) > 0);
+          if (!mine.length) T.draw(ctx, '팔 수 있는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
+          pager(mine.length);
+          mine.slice(shopPage * 10, shopPage * 10 + 10).forEach((it, i) => {
+            const y = 36 + i * 30, sp = X.sprite(it.icon), price = sellPrice(it);
+            X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
+            if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
+            T.draw(ctx, [{ t: it.name, bold: true }, { t: '  ×' + G.items[it.id], color: UI.accent }], 46, y + 2, {});
+            T.draw(ctx, it.desc || CE.bonusText(P, it), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
+            T.draw(ctx, '금 +' + price, VW - 90, y + 8, { color: '#7dff8a', align: 'right' });
+            X.button(VW - 80, y + 4, 62, 18, '팔기', () => { X.addItem(it.id, -1); G.gold += price; X.sfx('coin'); }, { color: '#8fd3ff' });
+          });
+          return;
+        }
         let tip = null;
-        const goods = ((shop && shop.goods) || []).map(gd => ({ gd, def: CE.byId(gd.kind === 'card' ? P.cards : P.items, gd.id) })).filter(o => o.def);
+        const goods = shopGoods();
         if (!goods.length) T.draw(ctx, '파는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
-        shopPage = Math.min(shopPage, Math.max(0, Math.ceil(goods.length / 10) - 1));
-        if (goods.length > 10) { X.button(VW / 2 - 60, VH - 22, 40, 16, '◀', () => { shopPage = Math.max(0, shopPage - 1); }, { off: shopPage <= 0 }); T.draw(ctx, (shopPage + 1) + ' / ' + Math.ceil(goods.length / 10), VW / 2, VH - 20, { color: '#aab0c8', align: 'center' }); X.button(VW / 2 + 20, VH - 22, 40, 16, '▶', () => { shopPage++; }, { off: shopPage >= Math.ceil(goods.length / 10) - 1 }); }
+        pager(goods.length);
         goods.slice(shopPage * 10, shopPage * 10 + 10).forEach((o, i) => {
           const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), price = Number(o.gd.price) || 0;
+          const stock = Number(o.gd.stock) || 0, skey = shopKey + ':' + o.i, left = stock > 0 ? Math.max(0, stock - (G.stock[skey] || 0)) : -1;
           X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
           const own = isCard ? 0 : (G.items[o.def.id] || 0);
-          T.draw(ctx, [{ t: o.def.name, bold: true, color: isCard ? rarOf(o.def).color : '#ffffff' }, { t: isCard ? '  카드' : '  ' + ({ relic: '유물', equip: '장비' }[o.def.kind] || '아이템') + (own ? ' (가진 수 ' + own + ')' : ''), color: '#8e94ab' }], 46, y + 2, {});
+          T.draw(ctx, [{ t: o.def.name, bold: true, color: isCard ? rarOf(o.def).color : '#ffffff' }, { t: isCard ? '  카드' : '  ' + ({ relic: '아티팩트', equip: '장비' }[o.def.kind] || '아이템') + (own ? ' (가진 수 ' + own + ')' : ''), color: '#8e94ab' },
+            left >= 0 ? { t: '  남은 수 ' + left, color: left ? '#ffb86b' : '#ff7a7a' } : { t: '' }], 46, y + 2, {});
           T.draw(ctx, isCard ? CE.cardText(o.def).map(s => s.t).join('') : (o.def.desc || CE.bonusText(P, o.def)), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
           T.draw(ctx, '금 ' + price, VW - 90, y + 8, { color: G.gold >= price ? '#ffd75e' : '#ff7a7a', align: 'right' });
           const sold = !isCard && o.def.kind === 'relic' && G.relics.includes(o.def.id);
-          X.button(VW - 80, y + 4, 62, 18, sold ? '보유' : '사기', () => {
+          X.button(VW - 80, y + 4, 62, 18, sold ? '보유' : left === 0 ? '품절' : '사기', () => {
             G.gold -= price; X.sfx('coin');
+            if (stock > 0) G.stock[skey] = (G.stock[skey] || 0) + 1;
             if (isCard) X.giveCard(o.def.id); else X.addItem(o.def.id, 1);
-          }, { off: G.gold < price || sold });
+            X.emit('buy', { shop, good: o.gd, def: o.def });
+          }, { off: G.gold < price || sold || left === 0 });
           if (isCard && X.hot(12, y, VW - 110, 26)) tip = [o.def, y];
         });
         if (tip) X.cardTip(tip[0], null, 300, Math.max(120, tip[1] > 180 ? tip[1] - 4 : tip[1] + 150));

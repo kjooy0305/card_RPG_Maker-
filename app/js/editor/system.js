@@ -7,7 +7,7 @@
 
   /* ---------- 아이템 · 퀘스트 ---------- */
   const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행'],
-    ['relic', '유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)'], ['pack', '카드 팩 (열면 무작위 카드 여러 장)']];
+    ['relic', '아티팩트·유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)'], ['pack', '카드 팩 (열면 무작위 카드 여러 장)']];
   const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어']];
   const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['none', '직접 완료 (이벤트 명령으로)']];
   ed.tabs.items = {
@@ -43,7 +43,19 @@
           f.appendChild(h('h3', null, '보너스'));
           f.appendChild(h('div', { className: 'bar' }, BONUS.map(b => [h('span', { className: 'lbl' }, b[1] + ' +'), U.num(it.bonus, b[0], { min: -99, max: 99, attrs: { style: 'width:52px' } })])));
           f.appendChild(U.row('패시브 기믹', U.pick(it, 'status', P.statuses), ' 수치 ', U.num(it, 'n', { min: 1 }), h('span', { className: 'hint' }, '전투가 시작될 때 주인공에게 걸림')));
-          f.appendChild(h('div', { className: 'hint' }, it.kind === 'relic' ? '유물은 얻는 순간부터 계속 적용되고 가방에 들어가지 않습니다. 상점·이벤트·퀘스트 보상으로 줍니다.' : '장비는 게임 메뉴의 "장비·유물"에서 칸에 낍니다. 칸은 무기·방어구·장신구 세 가지입니다.'));
+          // 발동 효과: "언제 → 무엇". 가진 아티팩트와 끼고 있는 장비의 것이 모두 발동한다
+          it.trigs = it.trigs || [];
+          f.appendChild(h('h3', null, '발동 효과 (언제 → 무엇)'));
+          it.trigs.forEach((t, i) => {
+            const r = h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.sel(t, 'when', CE.TRIG_WHENS, rer), ' ', U.num(t, 'every', { min: 1, max: 99, attrs: { style: 'width:46px', title: '몇 번째마다 발동하나. 1이면 매번' } }), '번째마다 → ', U.sel(t, 'do', CE.TRIG_DOS, rer));
+            if (t.do === 'status' || t.do === 'statusFoes') r.append(U.pick(t, 'status', P.statuses));
+            r.append(' ', U.num(t, 'n', { min: 1, max: 999, attrs: { style: 'width:52px' } }), U.btn('✕', () => { it.trigs.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'));
+            f.appendChild(r);
+          });
+          f.appendChild(U.btn('+ 발동 효과', () => { it.trigs.push({ when: 'battleStart', every: 1, do: 'block', n: 3, status: '' }); ed.touch(); ed.render(); }, 'mini'));
+          f.appendChild(h('div', { className: 'hint' }, '예: 적이 쓰러질 때 → 체력 회복 2 · 카드를 쓸 때 3번째마다 → 에너지 1 · 내 턴이 끝날 때 → 방어 2 · 전투에서 이겼을 때 → 금 5. 지금 설명: ' + (CE.bonusText(P, it) || '(효과 없음)')));
+          if (it.kind === 'relic') f.appendChild(h('div', { className: 'row' }, U.chk(it, 'pool', '"아티팩트 고르기"(이벤트 명령·정예 적 보상)에 나온다', { def: true })));
+          f.appendChild(h('div', { className: 'hint' }, it.kind === 'relic' ? '아티팩트(유물)는 얻는 순간부터 계속 적용되고 가방에 들어가지 않습니다. 상점·이벤트·퀘스트 보상·"아티팩트 고르기"로 줍니다.' : '장비는 게임 메뉴의 "장비·유물"에서 칸에 낍니다. 칸은 무기·방어구·장신구 세 가지입니다.'));
         }
         f.appendChild(U.row('기본 가격', U.num(it, 'price', { min: 0, attrs: nameDone }), h('span', { className: 'hint' }, '상점에 넣을 때 처음 들어가는 값')));
         f.appendChild(U.row('설명', U.txt(it, 'desc')));
@@ -268,10 +280,10 @@
       'status(기믹): {id, name, icon, kind(trigger|dot|stun|power|vuln|root|mark), when(turnStart|turnEnd|move|attack|hurt|play|kill|death|expire|summon), do(hurtSelf|hurtFoe|heal|block|draw|energy|burst|spread|give|giveFoe), give(다른 기믹 id), fixed(0이면 걸린 수치만큼), decay(turn|use|none), cond(none|hpLow|hpHigh|noBlock|high|tile), hide, desc}',
       'trap: {id, name, sprite, when(enter|turnStart), who(foe|any), effects:[{type: damage|status|heal, n, status?}], uses(0=계속), hp(내구도, 0=파괴 불가), turns(0=계속), hidden, radius(0=밟은 대상만)}',
       'enchant: {id, name, color:"#rrggbb", desc, key:""(빈칸=주 수치), add, cost(코스트 변화), max(겹치기 한도, 0=무제한), effects:[{type, n, status?, target?}], keywords:[]}',
-      'char: {id, name, side(player|ally|enemy|summon), sprite, hp, move, energy, aggro, ai(rush|ranged|flee|guard), gold, exp, element, follow, life, deck:[{card, n}], passives:[{status, n}], phases:[{at(체력 %), text, status, n, heal, ai, summon, deck:[{card}]}]}',
-      'item: {id, name, icon, kind(heal|enchant|card|key|code|relic|equip), value, enchant, card, code, price, desc, slot(weapon|armor|acc, 장비만), bonus:{maxHp, energy, move, hand, dmg, block}(유물·장비), status, n}',
+      'char: {id, name, side(player|ally|enemy|summon), sprite, hp, move, energy, aggro, ai(rush|ranged|flee|guard), gold, exp, element, follow, life, hpMax·goldMax·expMax·atk·atkMax·guard·guardMax(적 스탯 범위: hp~hpMax 사이에서 마리마다 정해짐. atk=추가 피해, guard=턴 시작 방어), roam(""|wander|paceH|paceV|chase 탐험 중 움직임), relicDrop(쓰러뜨리면 아티팩트 고르기), rules:[{if(always|hpLE|hpGE|distLE|distGE|every|roundEQ|roundGE|alliesLE|foeHpLE|status|foeStatus|chance), n, k(기믹 id), do(card|ai|flee|approach|wait), card, ai, text(대사)}](행동 규칙: 위에서부터 처음 맞는 것), deck:[{card, n}], (주인공만) handSize, handMax, deckMin, deckMax, drawRule(""=섞기|order=덱 순서대로|cost=싼 카드부터), opening:[첫 손패 카드 id], pool:[이 캐릭터에게 나올 카드 id — 비우면 전체], passives:[{status, n}], phases:[{at(체력 %), text, status, n, heal, ai, summon, deck:[{card}]}]}',
+      'item: {id, name, icon, kind(heal|enchant|card|key|code|relic|equip), value, enchant, card, code, price, desc, slot(weapon|armor|acc, 장비만), bonus:{maxHp, energy, move, hand, dmg, block}(유물·장비), status, n, trigs:[{when(battleStart|turnStart|turnEnd|play|kill|hurt|win|step), every(N번째마다), do(heal|block|energy|draw|dmgAll|dmgRand|status|statusFoes|gold|exp), n, status}](아티팩트·장비의 발동 효과)}',
       'element(속성): {id, name, color, strong:[이 속성이 강한 속성 id]}',
-      'map: {id, name, w, h, rows:["####", "#..#", ...], legend:{"#": 타일 id, ".": 타일 id}, objects:[{type:"start",x,y} | {type:"unit",x,y,char} | {type:"npc",x,y,name,sprite,text} | {type:"portal",x,y,toMap,tx,ty} | {type:"trap",x,y,trap}], bgm, clearGoal} — rows 의 글자 하나가 한 칸. 가장자리는 걸을 수 없는 타일로 두른다. 보통 16×10 ~ 24×14',
+      'map: {id, name, w, h, rows:["####", "#..#", ...], legend:{"#": 타일 id, ".": 타일 id}, objects:[{type:"start",x,y} | {type:"unit",x,y,char} | {type:"npc",x,y,name,sprite,text} | {type:"portal",x,y,toMap,tx,ty,cond?,hide?} | {type:"trap",x,y,trap} | {type:"shop",x,y,name,sprite,text,goods:[{kind:"item"|"card",id,price,stock}],buys,rate,healPrice,removePrice,pick} | {type:"spawner",x,y,name,style(portal|nest|grave|crystal|pit),color,chars:[적 id],every(전투 N턴마다),steps(탐험 N걸음마다),range,max,total(0=끝없이),radius,breakable,hp,sw} | {type:"gate",x,y,w,h,tile(바뀔 타일 id),cond:{t: clear|spawners|sw|questDone|item|gold, k, n},text}], bgm, clearGoal} — rows 의 글자 하나가 한 칸. 가장자리는 걸을 수 없는 타일로 두른다. 보통 16×10 ~ 24×14',
       'quest: {id, name, desc, goal:{t: kill|item|sw|none, k, n}, reward:{gold, item, card}, auto}',
       'recipe: {a: 카드 id, b: 카드 id, result: 카드 id}',
       'sound: {id, name, wave(square|triangle|sawtooth|sine|noise), f0, f1, dur, vol}',

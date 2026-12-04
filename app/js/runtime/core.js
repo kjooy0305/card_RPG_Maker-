@@ -14,13 +14,50 @@
     innate: ['선천', '전투를 시작할 때 반드시 손에 들어온다']
   };
   CE.AI_NAMES = { rush: '돌격 (가까이 붙어 싸운다)', ranged: '원거리 (멀리서 쏘고 물러난다)', flee: '겁쟁이 (체력이 절반 아래면 도망친다)', guard: '자리 지킴 (닿을 때만 공격)' };
+  // 적 행동 규칙: "이럴 때(if) → 이렇게(do)". 위에서부터 처음 맞는 규칙 하나가 그 행동을 정한다 (runtime/systems.js 의 X.pickRule)
+  CE.RULE_IFS = [['always', '항상'], ['hpLE', '내 체력이 %  이하'], ['hpGE', '내 체력이 % 이상'], ['distLE', '상대가 칸 이내'], ['distGE', '상대가 칸 이상 멀리'],
+    ['every', '턴마다 (N번째 턴마다)'], ['roundEQ', '정확히 N번째 턴'], ['roundGE', 'N번째 턴부터'], ['alliesLE', '같은 편이 마리 이하'], ['foeHpLE', '상대 체력이 % 이하'],
+    ['status', '내게 기믹이 걸려 있으면'], ['foeStatus', '상대에게 기믹이 걸려 있으면'], ['chance', '확률 %']];
+  CE.RULE_DOS = [['card', '이 카드를 쓴다'], ['ai', '이 방식으로 행동'], ['flee', '멀리 달아난다'], ['approach', '다가가기만 한다'], ['wait', '아무것도 안 한다 (힘 모으기)']];
+  CE.ROAM_NAMES = { '': '가만히 서 있음', wander: '어슬렁거림', paceH: '좌우로 왔다 갔다', paceV: '위아래로 왔다 갔다', chase: '주인공을 쫓아옴' };
+  // 아티팩트(유물·장비)의 발동 효과: "언제(when) → 무엇(do)"
+  CE.TRIG_WHENS = [['battleStart', '전투가 시작될 때'], ['turnStart', '내 턴이 시작될 때'], ['turnEnd', '내 턴이 끝날 때'], ['play', '카드를 쓸 때'], ['kill', '적이 쓰러질 때'], ['hurt', '피해를 받을 때'], ['win', '전투에서 이겼을 때'], ['step', '탐험 중 걸을 때']];
+  CE.TRIG_DOS = [['heal', '체력 회복'], ['block', '방어 얻기'], ['energy', '에너지 얻기'], ['draw', '카드 뽑기'], ['dmgAll', '모든 적에게 피해'], ['dmgRand', '무작위 적 하나에게 피해'], ['status', '내게 기믹'], ['statusFoes', '모든 적에게 기믹'], ['gold', '금 얻기'], ['exp', '경험치 얻기']];
+  CE.trigText = function (P, t) {
+    const w = (CE.TRIG_WHENS.find(x => x[0] === t.when) || ['', '?'])[1], st = CE.byId(P.statuses, t.status), n = Number(t.n) || 1, ev = Number(t.every) || 1;
+    const d = { heal: '체력 ' + n + ' 회복', block: '방어 ' + n, energy: '에너지 +' + n, draw: '카드 ' + n + '장 뽑기', dmgAll: '모든 적에게 ' + n + ' 피해', dmgRand: '무작위 적에게 ' + n + ' 피해',
+      status: (st ? st.name : '기믹') + ' ' + n, statusFoes: '모든 적에게 ' + (st ? st.name : '기믹') + ' ' + n, gold: '금 +' + n, exp: '경험치 +' + n }[t.do] || '?';
+    return w + (ev > 1 ? ' (' + ev + '번째마다)' : '') + ' ' + d;
+  };
+  // 범위 스탯: b 가 있고 a 보다 크면 a~b 사이에서 고른다
+  CE.rollStat = function (a, b) { a = Number(a) || 0; b = Number(b); return b > a ? a + Math.floor(Math.random() * (b - a + 1)) : a; };
+  // 스포너 기본 모양 (그림을 고르지 않았을 때). 32×32 한 칸에 그린다
+  CE.SPAWNER_STYLES = { portal: '소용돌이 문', nest: '둥지', grave: '비석', crystal: '수정', pit: '구덩이' };
+  CE.drawSpawner = function (ctx, style, color, sx, sy, now) {
+    const c = color || '#b455ff', dk = CE.shade(c, 0.45), lt = CE.shade(c, 1.5), r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(sx + x, sy + y, w, h); };
+    const t = Math.floor((now || 0) / 180) % 4;
+    if (style === 'nest') {
+      r(4, 20, 24, 8, '#5a3a2a'); r(2, 18, 28, 4, '#8f563b'); r(6, 16, 20, 2, '#b8875a');
+      [[8, 8], [16, 6], [20, 11]].forEach((e, i) => { const b = (t === i ? -1 : 0); r(e[0], e[1] + b, 6, 9, c); r(e[0] + 1, e[1] + b + 1, 2, 3, lt); r(e[0], e[1] + b + 7, 6, 2, dk); });
+    } else if (style === 'grave') {
+      r(6, 26, 20, 3, '#3a3a44'); r(9, 8, 14, 18, '#7b8296'); r(11, 5, 10, 3, '#7b8296'); r(9, 8, 2, 18, '#9aa3b8'); r(14, 11, 4, 2, '#3a3a44'); r(15, 9, 2, 8, '#3a3a44');
+      r(4 + t * 2, 22 - t, 3, 3, c); r(24 - t * 2, 20 - t, 2, 2, lt);
+    } else if (style === 'crystal') {
+      r(8, 26, 16, 3, '#1a1c2c'); r(13, 4 - (t & 1), 6, 22, c); r(13, 4 - (t & 1), 2, 22, lt); r(17, 6 - (t & 1), 2, 20, dk); r(7, 14, 5, 12, c); r(7, 14, 2, 12, lt); r(20, 12, 5, 14, c); r(23, 12, 2, 14, dk);
+    } else if (style === 'pit') {
+      r(4, 12, 24, 16, '#3a3a44'); r(6, 14, 20, 12, '#0b0c12'); r(8, 16, 16, 8, dk); r(10 + t * 2, 18, 3, 3, c); r(18 - t, 20, 2, 2, lt);
+    } else { // portal
+      r(6, 4, 20, 24, dk); r(4, 8, 24, 16, dk); r(8, 6, 16, 20, c); r(6, 10, 20, 12, c);
+      const o = [[10, 8], [18, 10], [16, 18], [8, 16]][t]; r(o[0], o[1], 6, 6, lt); r(13, 13, 6, 6, '#0b0c12'); r(15, 15, 2, 2, lt);
+    }
+  };
 
   /* ---------- 빠진 값 채우기 (에디터·게임 공용) ---------- */
   CE.normalize = function (P) {
     ['cards', 'chars', 'maps', 'effects', 'sprites', 'glyphs', 'scripts', 'tiles', 'statuses', 'rarities', 'palette',
       'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
     P.settings = Object.assign({ handSize: 5, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, startGold: 0, showIntent: true,
-      detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5 }, P.settings || {});
+      detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5, sellRate: 50 }, P.settings || {});
     P.settings.sfx = P.settings.sfx || {};
     P.screens = P.screens || {};
     // 대화 연출 기본값. bg: keep(대화 직전 화면 그대로) | color | sprite · time: stop(대화 중 게임 시간 멈춤) | flow(흐름)
@@ -37,14 +74,16 @@
         if (!e.target) { if (e.type === 'damage' || e.type === 'status') e.target = 'foes'; else if (e.type === 'heal' || e.type === 'block') e.target = 'self'; }
       });
     });
-    P.chars.forEach(c => { c.deck = c.deck || []; c.ai = c.ai || 'rush'; c.passives = c.passives || []; c.phases = c.phases || []; });
+    P.chars.forEach(c => { c.deck = c.deck || []; c.ai = c.ai || 'rush'; c.passives = c.passives || []; c.phases = c.phases || []; c.rules = c.rules || []; });
     P.maps.forEach(m => {
       m.objects = m.objects || [];
+      m.objects.forEach(o => { if (o.type === 'spawner') o.chars = o.chars || []; if (o.type === 'shop') o.goods = o.goods || []; });
       ['heights', 'deco', 'roof'].forEach(k => { if (!Array.isArray(m[k]) || m[k].length !== m.w * m.h) m[k] = new Array(m.w * m.h).fill(k === 'heights' ? 0 : ''); });
     });
     P.statuses.forEach(s => { s.kind = s.kind || 'mark'; });
     P.traps.forEach(t => { t.effects = t.effects || []; });
     P.enchants.forEach(e => { e.effects = e.effects || []; e.keywords = e.keywords || []; });
+    P.items.forEach(it => { if (it.kind === 'relic' || it.kind === 'equip') { it.bonus = it.bonus || {}; it.trigs = it.trigs || []; } });
     P.sprites.forEach(s => { if (s.frames && !s.frames.length) delete s.frames; });
     return P;
   };
@@ -267,6 +306,7 @@
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
       gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, codex: {}, diff: S.defaultDiff | 0, retry: null, fade: null, camLock: null,
+      stock: {}, spawn: {}, opened: {}, shopPick: {},
       time: 0, seen: {}, stage: null,
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };

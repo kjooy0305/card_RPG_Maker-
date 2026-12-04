@@ -260,7 +260,8 @@
           { cond: { t: 'questDone', k: 'q_slime' }, text: '유적의 주인은 부하를 불러낸다네. 덫을 깔아 두고 싸우게.' }] },
         { type: 'shop', x: 6, y: 2, name: '숲속 가게', sprite: 'sp_merchant', text: '어서 오세요! 천천히 보세요.', goods: [
           { kind: 'item', id: 'it_potion', price: 15 }, { kind: 'item', id: 'it_sharp', price: 30 }, { kind: 'item', id: 'it_fire', price: 40 }, { kind: 'item', id: 'it_light', price: 60 },
-          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }, { kind: 'item', id: 'it_thorn', price: 70 }, { kind: 'item', id: 'it_hourglass', price: 120 }, { kind: 'card', id: 'c_hook', price: 40 }, { kind: 'item', id: 'it_pack', price: 45 }] },
+          { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }, { kind: 'item', id: 'it_thorn', price: 70 }, { kind: 'item', id: 'it_hourglass', price: 120 }, { kind: 'card', id: 'c_hook', price: 40 }, { kind: 'item', id: 'it_pack', price: 45, stock: 2 }, { kind: 'item', id: 'it_drum', price: 90 }],
+          buys: true, rate: 50, healPrice: 10, removePrice: 0, pick: 0 }, // 팔기 탭(반값에 사 줌), 금 10에 체력 회복. goods 의 stock 은 살 수 있는 개수(0이면 무제한)
         { type: 'npc', x: 8, y: 2, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
           { label: '강화·합성·인챈트', acts: [{ a: 'forge' }] }, { label: '카드 없애기 (금 30)', acts: [{ a: 'removeCard', n: 30 }] }, { label: '그만두기', acts: [] }] }] },
         { type: 'portal', x: 10, y: 1, toMap: 'm_cave', tx: 1, ty: 1 },
@@ -268,6 +269,8 @@
         { type: 'unit', x: 6, y: 8, char: 'ch_ally' },
         { type: 'unit', x: 11, y: 8, char: 'ch_slime' }, { type: 'unit', x: 12, y: 6, char: 'ch_slime' },
         { type: 'unit', x: 16, y: 3, char: 'ch_goblin' }, { type: 'unit', x: 17, y: 9, char: 'ch_pslime' },
+        { type: 'portal', x: 1, y: 12, toMap: 'm_nest', tx: 1, ty: 4 },
+        { type: 'npc', x: 2, y: 12, name: '낡은 팻말', sprite: '', dlg: { cast: 'off' }, text: '← 슬라임 굴. 둥지를 부수지 않으면 슬라임이 끝없이 나온다.' },
         { type: 'portal', x: 20, y: 7, toMap: 'm_ruin', tx: 1, ty: 5, cond: { t: 'sw', k: '유적 문' }, lockText: '문이 잠겨 있다. 마을 어르신과 이야기해 보자.' });
     });
     const ruin = mkMap('m_ruin', '무너진 유적', 16, 11, 'tl_stone', (m, set, rect) => {
@@ -285,6 +288,25 @@
       m.bgm = 'bgm_battle';
       m.gen = { live: true, rooms: 6, floor: 'tl_stone', wall: 'tl_wall', enemies: ['ch_slime', 'ch_pslime', 'ch_goblin'], enemyCount: 5, traps: ['tr_floor'], trapCount: 3, chestGold: 30, chestSprite: 'sp_chest', exitMap: '', exitX: 1, exitY: 1, backMap: 'm_forest', backX: 10, backY: 2 };
       m.objects.push({ type: 'start', x: 1, y: 1 });
+    });
+    // 스포너·통로·아티팩트·적 행동 규칙을 보여 주는 맵
+    const nest = mkMap('m_nest', '슬라임 굴', 22, 9, 'tl_stone', (m, set, rect) => {
+      rect(0, 0, 21, 0, 'tl_wall'); rect(0, 8, 21, 8, 'tl_wall'); rect(0, 0, 0, 8, 'tl_wall'); rect(21, 0, 21, 8, 'tl_wall');
+      rect(5, 1, 5, 7, 'tl_wall'); set(5, 4, 'tl_stone');
+      rect(10, 1, 15, 7, 'tl_wall'); // 가운데 방과 보물 방 사이는 통째로 벽. 둥지를 부수면 4번째 줄이 뚫린다
+      m.bgm = 'bgm_battle';
+      m.objects.push({ type: 'start', x: 1, y: 4 }, { type: 'portal', x: 1, y: 1, toMap: 'm_forest', tx: 1, ty: 11 },
+        // 부술 수 있는 스포너: 전투 중 2턴마다, 탐험 중 5걸음마다 슬라임이 나온다 (동시에 2마리, 모두 5마리)
+        { type: 'spawner', x: 8, y: 2, name: '슬라임 둥지', sprite: '', style: 'nest', color: '#38b764', chars: ['ch_slime'], every: 2, steps: 5, range: 7, max: 2, total: 5, radius: 2,
+          breakable: true, hp: 12, gold: 15, exp: 10, aggro: 3, sw: '둥지 파괴', killKids: false, vanish: false, loot: true },
+        // 부술 수 없는 스포너: 독 슬라임 2마리를 내보내면 스스로 사라진다
+        { type: 'spawner', x: 8, y: 6, name: '차원의 틈', sprite: '', style: 'portal', color: '#b455ff', chars: ['ch_pslime'], every: 4, steps: 0, range: 0, max: 1, total: 2, radius: 2,
+          breakable: false, hp: 1, gold: 0, exp: 0, sw: '', killKids: false, vanish: true, loot: false },
+        // 통로: 부술 수 있는 스포너가 다 없어지면 벽 6칸이 돌바닥으로 바뀐다
+        { type: 'gate', x: 10, y: 4, w: 6, h: 1, tile: 'tl_stone', height: '', keepDeco: false, cam: true, cond: { t: 'spawners', k: '' }, text: '둥지가 무너지자 벽이 갈라져 길이 생겼다!' },
+        { type: 'unit', x: 19, y: 4, char: 'ch_shaman' },
+        { type: 'npc', x: 19, y: 1, name: '보물상자', sprite: 'sp_chest', dlg: { cast: 'off' }, text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다! 아티팩트가 들어 있다.', acts: [{ a: 'gold', n: 40 }, { a: 'remove' }, { a: 'relicPick', n: 3 }] }] },
+        { type: 'npc', x: 3, y: 2, name: '낡은 표지판', sprite: '', dlg: { cast: 'off' }, text: '초록 둥지는 때려서 부술 수 있다. 보라색 틈은 부술 수 없지만 두 마리를 내보내면 닫힌다.\n머리 위 숫자는 다음 적이 나올 때까지 남은 턴이다.' });
     });
     const snd = (id, name, wave, f0, f1, dur, vol) => ({ id, name, wave, f0, f1, dur, vol });
 
@@ -336,8 +358,13 @@
         { id: 'it_fire', name: '화염의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_fire', price: 40, desc: '카드에 붙이면 범위 안의 적에게 화상 1' },
         { id: 'it_light', name: '가벼움의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_light', price: 60, desc: '카드에 붙이면 코스트 -1 (카드마다 한 번)' },
         { id: 'it_sharp2', name: '예리함 II의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_sharp2', price: 90, desc: '카드에 붙이면 주 수치 +5. 예리함 주문서 2장을 가방에서 합쳐도 만들어진다' },
-        { id: 'it_ring', name: '힘의 반지', icon: 'sp_ring', kind: 'relic', price: 80, bonus: { dmg: 1 }, status: '', n: 1, desc: '유물. 주는 피해 +1' },
-        { id: 'it_hourglass', name: '모래시계', icon: 'sp_ring', kind: 'relic', price: 120, bonus: { hand: 1 }, status: '', n: 1, desc: '유물. 손패 +1' },
+        { id: 'it_ring', name: '힘의 반지', icon: 'sp_ring', kind: 'relic', price: 80, bonus: { dmg: 1 }, status: '', n: 1, trigs: [], desc: '아티팩트. 주는 피해 +1' },
+        { id: 'it_hourglass', name: '모래시계', icon: 'sp_ring', kind: 'relic', price: 120, bonus: { hand: 1 }, status: '', n: 1, trigs: [], desc: '아티팩트. 손패 +1' },
+        // 발동 효과(trigs)가 있는 아티팩트: "언제 → 무엇". every 는 "N번째마다"
+        { id: 'it_drum', name: '전투 북', icon: 'sp_shield', kind: 'relic', price: 90, bonus: {}, status: '', n: 1, trigs: [{ when: 'battleStart', every: 1, do: 'status', status: 'st_power', n: 2 }], desc: '전투가 시작되면 힘이 솟는다' },
+        { id: 'it_fang', name: '흡혈 송곳니', icon: 'sp_bite', kind: 'relic', price: 90, bonus: {}, status: '', n: 1, trigs: [{ when: 'kill', every: 1, do: 'heal', n: 2 }], desc: '쓰러진 적의 기운을 빨아들인다' },
+        { id: 'it_gear', name: '태엽 심장', icon: 'sp_ring', kind: 'relic', price: 110, bonus: {}, status: '', n: 1, trigs: [{ when: 'play', every: 3, do: 'energy', n: 1 }], desc: '카드를 쓸수록 태엽이 감긴다' },
+        { id: 'it_coin', name: '행운의 동전', icon: 'sp_key', kind: 'relic', price: 70, bonus: {}, status: '', n: 1, trigs: [{ when: 'win', every: 1, do: 'gold', n: 5 }, { when: 'step', every: 20, do: 'gold', n: 1 }], desc: '걸을 때도 이길 때도 금이 굴러 들어온다' },
         { id: 'it_sword', name: '강철 검', icon: 'sp_sword', kind: 'equip', slot: 'weapon', price: 60, bonus: { dmg: 1 }, status: '', n: 1, desc: '무기. 주는 피해 +1' },
         { id: 'it_armor', name: '가죽 갑옷', icon: 'sp_armor', kind: 'equip', slot: 'armor', price: 50, bonus: { maxHp: 6, block: 1 }, status: '', n: 1, desc: '방어구. 최대 체력 +6, 턴 시작 방어 +1' },
         { id: 'it_thorn', name: '가시 부적', icon: 'sp_ring', kind: 'equip', slot: 'acc', price: 70, bonus: {}, status: 'st_counter', n: 2, desc: '장신구. 전투 시작 시 반격 2' },
@@ -379,14 +406,18 @@
         { id: 'ch_hero', name: '주인공', side: 'player', sprite: 'sp_hero', walkSprite: 'sp_hero_walk', attackSprite: 'sp_hero_atk', spriteBack: 'sp_hero_back', walkBack: 'sp_hero_backwalk', hp: 30, move: 3, energy: 3, aggro: 4, deck: [{ card: 'c_slash', n: 3 }, { card: 'c_stab', n: 2 }, { card: 'c_guard', n: 3 }, { card: 'c_roll', n: 1 }, { card: 'c_combo', n: 1 }, { card: 'c_trap', n: 1 }, { card: 'c_bleed', n: 1 }] },
         { id: 'ch_ally', name: '동료 기사', side: 'ally', sprite: 'sp_ally', walkSprite: 'sp_ally_walk', attackSprite: 'sp_ally_atk', hp: 18, move: 3, energy: 1, aggro: 4, ai: 'rush', follow: true, deck: [{ card: 'c_slash', n: 1 }] },
         { id: 'ch_spirit', name: '불 정령', side: 'summon', sprite: 'sp_spirit', hp: 8, move: 3, energy: 1, ai: 'rush', life: 4, element: 'el_fire', passives: [{ status: 'st_deathburst', n: 1 }], deck: [{ card: 'e_bite', n: 1 }] },
-        { id: 'ch_slime', name: '슬라임', side: 'enemy', sprite: 'sp_slime', hp: 10, move: 2, energy: 1, aggro: 3, ai: 'rush', gold: 8, exp: 6, element: 'el_grass', deck: [{ card: 'e_bite', n: 1 }] },
+        { id: 'ch_slime', name: '슬라임', side: 'enemy', sprite: 'sp_slime', hp: 8, hpMax: 12, move: 2, energy: 1, aggro: 3, ai: 'rush', gold: 6, goldMax: 10, exp: 6, element: 'el_grass', deck: [{ card: 'e_bite', n: 1 }] }, // 체력 8~12, 금 6~10 사이에서 마리마다 다르게
         { id: 'ch_pslime', name: '독 슬라임', side: 'enemy', sprite: 'sp_pslime', hp: 9, move: 2, energy: 1, aggro: 3, ai: 'flee', gold: 10, exp: 8, element: 'el_water', deck: [{ card: 'e_sting', n: 1 }] },
         { id: 'ch_goblin', name: '고블린', side: 'enemy', sprite: 'sp_goblin', walkSprite: 'sp_goblin_walk', hp: 8, move: 2, energy: 1, aggro: 5, ai: 'ranged', gold: 12, exp: 8, deck: [{ card: 'e_rock', n: 1 }] },
+        // 행동 규칙(rules): 위에서부터 처음 맞는 것 하나. 맞는 것이 없으면 "행동 방식"(ai)대로. roam 은 탐험 중 움직임
+        { id: 'ch_shaman', name: '고블린 주술사', side: 'enemy', sprite: 'sp_goblin', walkSprite: 'sp_goblin_walk', hp: 12, hpMax: 16, atk: 0, atkMax: 1, guard: 0, guardMax: 2, move: 2, energy: 2, aggro: 4, ai: 'ranged', gold: 15, goldMax: 25, exp: 12, roam: 'paceV', relicDrop: true,
+          rules: [{ if: 'hpLE', n: 35, do: 'flee', text: '히익!' }, { if: 'every', n: 3, do: 'card', card: 'e_call', text: '나와라, 슬라임!' }, { if: 'distLE', n: 1, do: 'card', card: 'e_sting' }],
+          deck: [{ card: 'e_rock', n: 1 }, { card: 'e_sting', n: 1 }] },
         { id: 'ch_boss', name: '왕슬라임', side: 'enemy', sprite: 'sp_boss', hp: 34, move: 2, energy: 2, aggro: 5, ai: 'guard', gold: 60, exp: 40, element: 'el_fire', passives: [{ status: 'st_rage', n: 2 }],
           phases: [{ at: 50, text: '왕슬라임이 날뛰기 시작했다!', status: 'st_power', n: 2, heal: 0, ai: 'rush', summon: 'ch_slime', deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }] }],
           deck: [{ card: 'e_slam', n: 1 }, { card: 'e_bite', n: 1 }, { card: 'e_call', n: 1 }] }],
       cards,
-      maps: [forest, ruin, cave],
+      maps: [forest, ruin, cave, nest],
       // 대화 장면: 배경·시간·인물·대사를 묶은 한 편의 대화. NPC 이벤트 명령 "대화 장면 재생", 맵의 "입장대화", 코드 api.playDialog 로 튼다.
       //  bg: sprite(배경 그림) · color(단색) · keep(배경 없이 대화 직전 화면 그대로) / time: stop(대화 중 게임 시간 멈춤) · flow(흐름)
       dialogs: [
