@@ -18,7 +18,15 @@
   CE.RULE_IFS = [['always', '항상'], ['hpLE', '내 체력이 %  이하'], ['hpGE', '내 체력이 % 이상'], ['distLE', '상대가 칸 이내'], ['distGE', '상대가 칸 이상 멀리'],
     ['every', '턴마다 (N번째 턴마다)'], ['roundEQ', '정확히 N번째 턴'], ['roundGE', 'N번째 턴부터'], ['alliesLE', '같은 편이 마리 이하'], ['foeHpLE', '상대 체력이 % 이하'],
     ['status', '내게 기믹이 걸려 있으면'], ['foeStatus', '상대에게 기믹이 걸려 있으면'], ['chance', '확률 %']];
-  CE.RULE_DOS = [['card', '이 카드를 쓴다'], ['ai', '이 방식으로 행동'], ['flee', '멀리 달아난다'], ['approach', '다가가기만 한다'], ['wait', '아무것도 안 한다 (힘 모으기)']];
+  CE.RULE_DOS = [['card', '이 카드를 쓴다'], ['ai', '이 방식으로 행동'], ['weak', '체력이 가장 적은 상대를 노린다'], ['flee', '멀리 달아난다'], ['approach', '다가가기만 한다'], ['wait', '아무것도 안 한다 (힘 모으기)']];
+  // 규칙 한 줄을 글로 (에디터 요약, 도움말용)
+  CE.ruleText = function (P, r) {
+    const n = Number(r.n) || 0, st = (CE.byId(P.statuses, r.k) || {}).name || '기믹';
+    const c = { always: '항상', hpLE: '내 체력 ' + n + '% 이하', hpGE: '내 체력 ' + n + '% 이상', distLE: '상대가 ' + n + '칸 이내', distGE: '상대가 ' + n + '칸 이상', every: n + '턴마다', roundEQ: n + '번째 턴', roundGE: n + '번째 턴부터',
+      alliesLE: '같은 편 ' + n + '마리 이하', foeHpLE: '상대 체력 ' + n + '% 이하', status: '내게 ' + st, foeStatus: '상대에게 ' + st, chance: n + '% 확률' }[r.if] || '?';
+    const d = r.do === 'card' ? '"' + ((CE.byId(P.cards, r.card) || {}).name || '?') + '" 사용' : r.do === 'ai' ? (CE.AI_NAMES[r.ai] || '?').split(' (')[0] : { weak: '가장 약한 상대 노림', flee: '달아남', approach: '다가감', wait: '힘 모으기' }[r.do] || '?';
+    return c + ' → ' + d + (r.text ? ' "' + r.text + '"' : '');
+  };
   CE.ROAM_NAMES = { '': '가만히 서 있음', wander: '어슬렁거림', paceH: '좌우로 왔다 갔다', paceV: '위아래로 왔다 갔다', chase: '주인공을 쫓아옴' };
   // 아티팩트(유물·장비)의 발동 효과: "언제(when) → 무엇(do)"
   CE.TRIG_WHENS = [['battleStart', '전투가 시작될 때'], ['turnStart', '내 턴이 시작될 때'], ['turnEnd', '내 턴이 끝날 때'], ['play', '카드를 쓸 때'], ['kill', '적이 쓰러질 때'], ['hurt', '피해를 받을 때'], ['win', '전투에서 이겼을 때'], ['step', '탐험 중 걸을 때']];
@@ -32,7 +40,7 @@
   // 범위 스탯: b 가 있고 a 보다 크면 a~b 사이에서 고른다
   CE.rollStat = function (a, b) { a = Number(a) || 0; b = Number(b); return b > a ? a + Math.floor(Math.random() * (b - a + 1)) : a; };
   // 스포너 기본 모양 (그림을 고르지 않았을 때). 32×32 한 칸에 그린다
-  CE.SPAWNER_STYLES = { portal: '소용돌이 문', nest: '둥지', grave: '비석', crystal: '수정', pit: '구덩이' };
+  CE.SPAWNER_STYLES = { portal: '소용돌이 문', nest: '둥지', grave: '비석', crystal: '수정', pit: '구덩이', cave: '동굴 입구', tent: '천막', totem: '토템' };
   CE.drawSpawner = function (ctx, style, color, sx, sy, now) {
     const c = color || '#b455ff', dk = CE.shade(c, 0.45), lt = CE.shade(c, 1.5), r = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(sx + x, sy + y, w, h); };
     const t = Math.floor((now || 0) / 180) % 4;
@@ -46,6 +54,15 @@
       r(8, 26, 16, 3, '#1a1c2c'); r(13, 4 - (t & 1), 6, 22, c); r(13, 4 - (t & 1), 2, 22, lt); r(17, 6 - (t & 1), 2, 20, dk); r(7, 14, 5, 12, c); r(7, 14, 2, 12, lt); r(20, 12, 5, 14, c); r(23, 12, 2, 14, dk);
     } else if (style === 'pit') {
       r(4, 12, 24, 16, '#3a3a44'); r(6, 14, 20, 12, '#0b0c12'); r(8, 16, 16, 8, dk); r(10 + t * 2, 18, 3, 3, c); r(18 - t, 20, 2, 2, lt);
+    } else if (style === 'cave') {
+      r(2, 10, 28, 20, '#4a4f63'); r(5, 6, 22, 6, '#4a4f63'); r(8, 3, 16, 4, '#5d6278'); r(2, 10, 3, 20, '#5d6278'); r(8, 12, 16, 18, '#0b0c12'); r(10, 10, 12, 3, '#0b0c12');
+      r(11 + (t & 1), 18, 3, 3, c); r(18 - (t & 1), 18, 3, 3, c); r(12 + (t & 1), 19, 1, 1, lt); r(19 - (t & 1), 19, 1, 1, lt);
+    } else if (style === 'tent') {
+      r(14, 2, 4, 3, dk); r(12, 5, 8, 4, c); r(9, 9, 14, 5, c); r(6, 14, 20, 6, c); r(3, 20, 26, 8, c); r(3, 26, 26, 2, dk);
+      r(12, 5, 2, 23, lt); r(13, 14, 6, 14, '#0b0c12'); r(15, 12, 2, 2, '#0b0c12'); r(15, 0 - (t & 1), 2, 3, lt);
+    } else if (style === 'totem') {
+      r(8, 27, 16, 3, '#1a1c2c'); r(11, 4, 10, 24, '#8f563b'); r(11, 4, 2, 24, '#b8875a'); r(7, 8, 18, 3, '#733e39'); r(7, 18, 18, 3, '#733e39');
+      r(13, 12, 2, 3, t < 2 ? c : lt); r(17, 12, 2, 3, t < 2 ? c : lt); r(13, 22, 6, 2, c); r(14, 1, 4, 3, c); r(15, 0, 2, 1, lt);
     } else { // portal
       r(6, 4, 20, 24, dk); r(4, 8, 24, 16, dk); r(8, 6, 16, 20, c); r(6, 10, 20, 12, c);
       const o = [[10, 8], [18, 10], [16, 18], [8, 16]][t]; r(o[0], o[1], 6, 6, lt); r(13, 13, 6, 6, '#0b0c12'); r(15, 15, 2, 2, lt);
@@ -95,9 +112,12 @@
   const visH = (P, map, x, y) => cellH(map, x, y) + (tileOf(P, map, x, y).tall || 0);
   const blocked = (P, map, x, y) => { const d = layerOf(P, map, 'deco', x, y); return tileOf(P, map, x, y).walk === false || !!(d && d.walk === false); };
   CE.mapUtil = { tileOf, layerOf, cellH, visH, blocked };
-  function tileDraw(ctx, P, t, sx, sy, now) {
+  // 이음 타일(t.auto): 그림이 16장면이면 이웃(위1·오른쪽2·아래4·왼쪽8)에 같은 타일이 있는지에 따라 장면을 고른다
+  const autoMask = (map, k, x, y) => { const g = map[k], id = g[y * map.w + x], same = (ax, ay) => ax < 0 || ay < 0 || ax >= map.w || ay >= map.h || g[ay * map.w + ax] === id; return (same(x, y - 1) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x - 1, y) ? 8 : 0); };
+  CE.mapUtil.autoMask = autoMask;
+  function tileDraw(ctx, P, t, sx, sy, now, mask) {
     const sp = CE.byId(P.sprites, t.sprite);
-    if (sp) ctx.drawImage(CE.spriteCanvas(sp, CE.animFrame(sp, now)), sx, sy, TS, TS);
+    if (sp) ctx.drawImage(CE.spriteCanvas(sp, mask != null && CE.frameCount(sp) >= 16 ? mask : CE.animFrame(sp, now)), sx, sy, TS, TS);
     else { ctx.fillStyle = t.color || '#555555'; ctx.fillRect(sx, sy, TS, TS); }
   }
   // o: { onTile(x,y,sx,sy,h), onRow(y), grid, now, roofAlpha, hide:{deco,roof} }
@@ -115,7 +135,7 @@
           ctx.fillStyle = CE.shade(col, 0.5); ctx.fillRect(sx, sy + TS, TS, h * HS);
           ctx.fillStyle = CE.shade(col, 0.36); ctx.fillRect(sx, sy + TS + h * HS - 2, TS, 2);
         }
-        tileDraw(ctx, P, t, sx, sy, now);
+        tileDraw(ctx, P, t, sx, sy, now, t.auto ? autoMask(map, 'cells', x, y) : null);
         if (t.edge) { // 가장자리: 옆 칸이 다른 타일이면 테두리를 그려 자연스럽게 이어 붙인다
           const id = map.cells[y * map.w + x], ec = t.edgeColor || CE.shade(col, 0.6);
           ctx.fillStyle = ec;
@@ -126,7 +146,7 @@
         }
         if (h > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.2, 0.06 * h) + ')'; ctx.fillRect(sx, sy, TS, TS); }
         const d = !hide.deco && layerOf(P, map, 'deco', x, y);
-        if (d) tileDraw(ctx, P, d, sx, sy, now);
+        if (d) tileDraw(ctx, P, d, sx, sy, now, d.auto ? autoMask(map, 'deco', x, y) : null);
         if (o.grid) { ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
         if (o.onTile) o.onTile(x, y, sx, sy, h);
       }
@@ -136,7 +156,7 @@
     ctx.globalAlpha = o.roofAlpha == null ? 1 : o.roofAlpha;
     for (let y = 0; y < map.h; y++) for (let x = x0; x <= x1; x++) {
       const r = layerOf(P, map, 'roof', x, y);
-      if (r) tileDraw(ctx, P, r, x * TS - camX, y * TS - camY - visH(P, map, x, y) * HS, now);
+      if (r) tileDraw(ctx, P, r, x * TS - camX, y * TS - camY - visH(P, map, x, y) * HS, now, r.auto ? autoMask(map, 'roof', x, y) : null);
     }
     ctx.globalAlpha = 1;
   };

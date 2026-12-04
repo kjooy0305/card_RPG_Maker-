@@ -54,7 +54,7 @@
           });
           f.appendChild(U.btn('+ 발동 효과', () => { it.trigs.push({ when: 'battleStart', every: 1, do: 'block', n: 3, status: '' }); ed.touch(); ed.render(); }, 'mini'));
           f.appendChild(h('div', { className: 'hint' }, '예: 적이 쓰러질 때 → 체력 회복 2 · 카드를 쓸 때 3번째마다 → 에너지 1 · 내 턴이 끝날 때 → 방어 2 · 전투에서 이겼을 때 → 금 5. 지금 설명: ' + (CE.bonusText(P, it) || '(효과 없음)')));
-          if (it.kind === 'relic') f.appendChild(h('div', { className: 'row' }, U.chk(it, 'pool', '"아티팩트 고르기"(이벤트 명령·정예 적 보상)에 나온다', { def: true })));
+          if (it.kind === 'relic') f.appendChild(h('div', { className: 'row' }, U.chk(it, 'pool', '"아티팩트 고르기"(이벤트 명령·정예 적 보상)에 나온다', { def: true }), ' 나올 비중 ', U.num(it, 'weight', { min: 0, max: 100, blank: true, ph: '10', attrs: { style: 'width:52px', title: '클수록 자주 나옵니다. 귀한 아티팩트는 1~3 정도로' } })));
           f.appendChild(h('div', { className: 'hint' }, it.kind === 'relic' ? '아티팩트(유물)는 얻는 순간부터 계속 적용되고 가방에 들어가지 않습니다. 상점·이벤트·퀘스트 보상·"아티팩트 고르기"로 줍니다.' : '장비는 게임 메뉴의 "장비·유물"에서 칸에 낍니다. 칸은 무기·방어구·장신구 세 가지입니다.'));
         }
         f.appendChild(U.row('기본 가격', U.num(it, 'price', { min: 0, attrs: nameDone }), h('span', { className: 'hint' }, '상점에 넣을 때 처음 들어가는 값')));

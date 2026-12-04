@@ -54,15 +54,25 @@
       const d = CE.byId(P.dialogs, id);
       if (!d) return false;
       const own = !X.busy, prev = X.stageBegin(d), st = G.stage;
+      let next = null;
       if (own) X.busy = true;
       X.emit('dialogStart', { dialog: d });
       try {
         for (const l of d.lines.slice(from || 0)) { const s = X.speaker(l); await X.say(s.name, l.text, null, s.sp); }
+        G.seen['d:' + d.id] = 1; // 조건 "대화 장면을 본 적이 있으면"에 쓴다
+        // 끝의 선택지: 고른 것에 따라 스위치를 켜거나 다른 대화 장면으로 이어진다 (분기)
+        const ch = (d.choices || []).filter(c => c.label);
+        if (ch.length) {
+          const i = await X.say('', d.ask || '', ch.map(c => c.label), { side: 'none' });
+          if (ch[i].sw) X.setSwitch(ch[i].sw, true);
+          next = ch[i].next && ch[i].next !== d.id ? ch[i].next : null;
+        }
       } finally {
         if (G.stage === st) X.stageEnd(prev);
         if (own) X.busy = false;
         X.emit('dialogEnd', { dialog: d });
       }
+      if (next) return X.playDialog(next);
       return true;
     };
     // 맵에 들어올 때 나오는 대화 (맵 정보의 "입장대화"). 같은 맵에 "들어올 때" 자동 이벤트(컷신)가 있으면 그것이 끝난 뒤에 튼다.
@@ -73,7 +83,7 @@
       (async () => {
         await Promise.resolve();
         while (X.busy || G.dialog) await X.wait(100);
-        if (G.map === m && G.scene === 'field') X.playDialog(m.intro);
+        if (G.map && G.map.id === m.id && G.scene === 'field') X.playDialog(m.intro);
       })();
     });
 

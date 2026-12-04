@@ -95,7 +95,12 @@
       const pool = P.items.filter(it => it.kind === 'relic' && it.pool !== false && !G.relics.includes(it.id));
       if (!pool.length) { X.toast('더 얻을 아티팩트가 없다'); if (G.scene !== 'field') G.scene = 'field'; return false; }
       const picks = [];
-      for (let i = 0; i < (n || 3) && pool.length; i++) picks.push(pool.splice(X.rand(0, pool.length - 1), 1)[0]);
+      for (let i = 0; i < (n || 3) && pool.length; i++) { // weight(나올 비중)가 클수록 자주 나온다. 비우면 10
+        const wt = (it) => (it.weight === '' || it.weight == null ? 10 : Math.max(0, Number(it.weight) || 0)), tot = pool.reduce((a, it) => a + wt(it), 0);
+        let r = Math.random() * tot, k = 0;
+        for (; k < pool.length - 1; k++) { r -= wt(pool[k]); if (r <= 0) break; }
+        picks.push(pool.splice(k, 1)[0]);
+      }
       rp = { items: picks }; G.scene = 'relicPick'; X.sfx('quest');
       return true;
     };
@@ -132,7 +137,8 @@
     X.mkSpawner = function (o, i) {
       const u = X.mkUnit({ name: o.name || '스포너', sprite: o.sprite || '', hp: Math.max(1, Number(o.hp) || 10), move: 0, energy: 0, deck: [], ai: 'guard',
         aggro: o.aggro == null || o.aggro === '' ? 2 : Number(o.aggro), gold: Number(o.gold) || 0, exp: Number(o.exp) || 0, passives: [], phases: [], rules: [] }, o.x, o.y, 'enemy', i);
-      u.spawner = true; u.spo = o; u.fixed = true; u.invul = o.breakable === false; u.tick = 0; u.stepN = 0; u.key = G.map.id + ':' + i; u.atk = 0; u.guard = 0;
+      u.spawner = true; u.spo = o; u.fixed = true; u.invul = o.breakable === false;
+      u.tick = o.first ? Math.max(0, (Number(o.every) || 0) - 1) : 0; u.stepN = o.first ? Math.max(0, (Number(o.steps) || 0) - 1) : 0; // first: 처음 한 마리는 곧바로 나온다 u.key = G.map.id + ':' + i; u.atk = 0; u.guard = 0;
       return u;
     };
     X.spawnEnemy = function (charId, x, y) {
@@ -155,6 +161,8 @@
       const at = spots[X.rand(0, spots.length - 1)], u = X.spawnEnemy(ids[X.rand(0, ids.length - 1)], at.x, at.y);
       if (!u) return null;
       u.from = s.uid;
+      if (CE.byId(P.effects, o.effect)) X.playEffect(o.effect, [[u.x, u.y]]); // 나올 때 이펙트
+      X.sfxId(o.sound);
       const made = G.spawn[s.key] || 0; // 갈수록 강해지는 스포너: 나온 수마다 체력 grow %, 추가 피해 growAtk 만큼 는다
       if (Number(o.grow) > 0 && made) { u.maxHp = u.hp = Math.max(1, Math.round(u.hp * (1 + made * Number(o.grow) / 100))); }
       if (Number(o.growAtk) > 0 && made) u.atk = (u.atk || 0) + Math.floor(made * Number(o.growAtk));
@@ -230,11 +238,20 @@
     /* ---------- 통로: 조건이 되면 맵의 칸이 바뀐다 ---------- */
     // 맵 오브젝트 { type:'gate', x, y, w, h, tile(바뀔 타일), height(''=그대로), keepDeco, cond, text, cam }
     // 벽을 길로 바꾸면 새 통로가 생기고, 길을 벽으로 바꾸면 길이 막힌다. 한 번 열린 통로는 저장에 남는다(G.opened).
+    const k0 = (x, y) => y * G.map.w + x;
+    // revert 통로: 조건이 풀리면(스위치가 꺼지는 등) 원래 칸으로 되돌아간다
+    function closeGate(o, i) {
+      const m = G.map, og = (m.gateOrig || {})[i]; if (!og) return;
+      for (const k in og) { m.cells[k] = og[k][0]; m.deco[k] = og[k][1]; m.heights[k] = og[k][2]; }
+      X.toast(o.closeText || '길이 다시 막혔다', '#ff9a9a'); X.sfx('door'); G.shakeT = X.now + 250;
+      X.emit('gateClose', { gate: o, index: i });
+    }
     function openGate(o, i, quiet) {
       const m = G.map, w = Math.max(1, Number(o.w) || 1), h = Math.max(1, Number(o.h) || 1), hasTile = !!CE.byId(P.tiles, o.tile), cells = [];
       for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) {
         if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue;
         cells.push([x, y]);
+        if (o.revert) { const keep = m.gateOrig || (m.gateOrig = {}), og = keep[i] || (keep[i] = {}); if (!(k0(x, y) in og)) og[k0(x, y)] = [m.cells[k0(x, y)], m.deco[k0(x, y)], m.heights[k0(x, y)]]; } // 다시 닫힐 때 되돌릴 원래 모습
         const k = y * m.w + x;
         if (hasTile) m.cells[k] = o.tile;
         if (!o.keepDeco) m.deco[k] = '';
@@ -263,7 +280,9 @@
         G.map.objects.forEach((o, i) => {
           if (o.type !== 'gate') return;
           const op = G.opened[G.map.id] || (G.opened[G.map.id] = {});
-          if (op[i] || !X.cond(o.cond)) return;
+          const ok = X.cond(o.cond);
+          if (op[i] && o.revert && !ok) { op[i] = false; closeGate(o, i); return; }
+          if (op[i] || !ok) return;
           op[i] = true; openGate(o, i, false);
         });
       } finally { gating = false; }

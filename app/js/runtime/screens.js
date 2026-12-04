@@ -491,7 +491,9 @@
         } else shopTab = 'buy';
         const heal = Number(shop && shop.healPrice) || 0, rem = Number(shop && shop.removePrice) || 0;
         if (heal > 0) { X.button(bx, 6, 112, 18, '체력 회복 (금 ' + heal + ')', () => { G.gold -= heal; p.hp = p.maxHp; X.sfx('heal'); X.toast('체력이 모두 회복됐다', '#7dff8a'); }, { off: G.gold < heal || p.hp >= p.maxHp, color: '#7dff8a' }); bx += 116; }
-        if (rem > 0) X.button(bx, 6, 116, 18, '카드 없애기 (금 ' + rem + ')', () => X.openDeck('remove', rem), { color: '#ff8d8d' });
+        if (rem > 0) { X.button(bx, 6, 116, 18, '카드 없애기 (금 ' + rem + ')', () => X.openDeck('remove', rem), { color: '#ff8d8d' }); bx += 120; }
+        const rr = Number(shop && shop.reroll) || 0; // 무작위 진열을 금을 내고 다시 뽑는다
+        if (rr > 0 && Number(shop.pick) > 0 && shopTab === 'buy') X.button(Math.min(bx, VW - 250), heal > 0 && rem > 0 ? VH - 22 : 6, 108, heal > 0 && rem > 0 ? 16 : 18, '물건 바꾸기 (금 ' + rr + ')', () => { G.gold -= rr; delete G.shopPick[shopKey]; shopPage = 0; X.sfx('coin'); }, { off: G.gold < rr, color: '#c8cce0' });
         const pager = (n) => {
           shopPage = Math.min(shopPage, Math.max(0, Math.ceil(n / 10) - 1));
           if (n > 10) { X.button(VW / 2 - 60, VH - 22, 40, 16, '◀', () => { shopPage = Math.max(0, shopPage - 1); }, { off: shopPage <= 0 }); T.draw(ctx, (shopPage + 1) + ' / ' + Math.ceil(n / 10), VW / 2, VH - 20, { color: '#aab0c8', align: 'center' }); X.button(VW / 2 + 20, VH - 22, 40, 16, '▶', () => { shopPage++; }, { off: shopPage >= Math.ceil(n / 10) - 1 }); }
@@ -526,13 +528,13 @@
         if (!goods.length) T.draw(ctx, '파는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
         pager(goods.length);
         goods.slice(shopPage * 10, shopPage * 10 + 10).forEach((o, i) => {
-          const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), price = cut(Number(o.gd.price) || 0);
+          const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), off = Math.max(0, Math.min(95, Number(o.gd.off) || 0)), price = cut(Math.ceil((Number(o.gd.price) || 0) * (100 - off) / 100));
           const stock = Number(o.gd.stock) || 0, skey = shopKey + ':' + o.i, left = stock > 0 ? Math.max(0, stock - (G.stock[skey] || 0)) : -1;
           X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
           const own = isCard ? 0 : (G.items[o.def.id] || 0);
           T.draw(ctx, [{ t: o.def.name, bold: true, color: isCard ? rarOf(o.def).color : '#ffffff' }, { t: isCard ? '  카드' : '  ' + ({ relic: '아티팩트', equip: '장비' }[o.def.kind] || '아이템') + (own ? ' (가진 수 ' + own + ')' : ''), color: '#8e94ab' },
-            left >= 0 ? { t: '  남은 수 ' + left, color: left ? '#ffb86b' : '#ff7a7a' } : { t: '' }], 46, y + 2, {});
+            left >= 0 ? { t: '  남은 수 ' + left, color: left ? '#ffb86b' : '#ff7a7a' } : { t: '' }, off ? { t: '  세일 -' + off + '%', color: '#ff8d8d', bold: true } : { t: '' }], 46, y + 2, {});
           T.draw(ctx, isCard ? CE.cardText(o.def).map(s => s.t).join('') : itemLine(o.def), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
           T.draw(ctx, '금 ' + price, VW - 90, y + 8, { color: G.gold >= price ? '#ffd75e' : '#ff7a7a', align: 'right' });
           const sold = !isCard && o.def.kind === 'relic' && G.relics.includes(o.def.id);

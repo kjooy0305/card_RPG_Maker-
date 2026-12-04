@@ -142,6 +142,8 @@
       const summoners = P.cards.filter(c => c.effects.some(e => e.type === 'summon' && e.char === cur.id)).map(c => c.name);
       main.appendChild(h('div', { className: 'col side' }, h('h3', null, '모습'), pv,
         h('h3', null, '요약'), h('div', { className: 'hint' }, cur.side === 'player' ? '덱 ' + total + '장' : '카드 ' + cur.deck.length + '종'),
+        cur.side !== 'player' ? h('div', { className: 'hint' }, '체력 ' + cur.hp + (Number(cur.hpMax) > cur.hp ? '~' + cur.hpMax : '') + (Number(cur.atk) || Number(cur.atkMax) ? ' · 추가 피해 ' + (cur.atk || 0) + (Number(cur.atkMax) > (cur.atk || 0) ? '~' + cur.atkMax : '') : '') + (Number(cur.guard) || Number(cur.guardMax) ? ' · 방어 ' + (cur.guard || 0) + (Number(cur.guardMax) > (cur.guard || 0) ? '~' + cur.guardMax : '') : '')) : '',
+        cur.side !== 'player' && (cur.rules || []).length ? [h('h3', null, '행동 순서'), (cur.rules || []).map((r, i) => h('div', { className: 'hint' }, (i + 1) + '. ' + CE.ruleText(P, r))), h('div', { className: 'hint' }, '그 밖에는: ' + (CE.AI_NAMES[cur.ai] || '').split(' (')[0])] : '',
         cur.side === 'summon' ? h('div', { className: 'hint' }, summoners.length ? '이 소환수를 부르는 카드: ' + summoners.join(', ') : '아직 이 소환수를 부르는 카드가 없습니다. 카드의 효과에서 "소환"을 고르세요.')
           : h('div', { className: 'hint' }, '맵에 놓기: "맵" 탭 → 오브젝트 → ' + (cur.side === 'player' ? '시작 지점' : '캐릭터'))));
     }
@@ -150,7 +152,7 @@
   /* ---------- 조건 · 명령 편집 부품 ---------- */
   const CONDS = [['none', '항상'], ['sw', '스위치가 켜져 있으면'], ['nosw', '스위치가 꺼져 있으면'], ['noquest', '퀘스트를 아직 안 받았으면'], ['quest', '퀘스트 진행 중이면'],
     ['questReady', '퀘스트 목표를 달성했으면'], ['questDone', '퀘스트를 끝냈으면'], ['item', '아이템·아티팩트·장비를 가졌으면'], ['level', '레벨이 이 이상이면'],
-    ['clear', '이 맵의 적을 모두 쓰러뜨렸으면'], ['spawners', '부술 수 있는 스포너를 모두 부쉈으면'], ['gold', '금이 이 이상이면']];
+    ['clear', '이 맵의 적을 모두 쓰러뜨렸으면'], ['spawners', '부술 수 있는 스포너를 모두 부쉈으면'], ['gold', '금이 이 이상이면'], ['seen', '대화 장면을 본 적이 있으면'], ['noseen', '대화 장면을 아직 안 봤으면']];
   const ACTS = [['say', '대사'], ['dialog', '대화 장면 재생'], ['sw', '스위치 바꾸기'], ['quest', '퀘스트 시작'], ['questDone', '퀘스트 완료·보상'], ['gold', '금 주기'], ['item', '아이템 주기'], ['take', '아이템 가져가기'],
     ['card', '카드 주기'], ['exp', '경험치 주기'], ['heal', '체력 모두 회복'], ['remove', '이 오브젝트 없애기'], ['join', '동료로 합류'], ['forge', '대장간 열기 (강화·합성·인챈트)'], ['removeCard', '카드 없애기 서비스'], ['relicPick', '아티팩트 고르기 (무작위 몇 개 중 하나)'],
     ['goto', '다른 맵으로'], ['win', '게임 승리'], ['code', '코드 실행'],
@@ -169,6 +171,7 @@
     const out = [U.sel(c, 't', CONDS, { after: () => { c.k = ''; redraw(); } })];
     if (c.t === 'sw' || c.t === 'nosw') out.push(swInput(P, c, 'k'));
     else if (c.t === 'item') out.push(U.pick(c, 'k', P.items), ' × ', U.num(c, 'n', { min: 1 }));
+    else if (c.t === 'seen' || c.t === 'noseen') out.push(U.pick(c, 'k', P.dialogs));
     else if (c.t === 'level' || c.t === 'gold') out.push(U.num(c, 'n', { min: 1 }));
     else if (c.t !== 'none' && c.t !== 'clear' && c.t !== 'spawners') out.push(U.pick(c, 'k', P.quests));
     return out;
@@ -256,14 +259,15 @@
         }, 'mini', '이 색으로 채운 16×16 그림을 만들어 픽셀아트 탭에서 그립니다')),
         h('td', null, U.col(tl, 'color', { after: draw }), ' ', U.txt(tl, 'color', { cls: ' ', attrs: { style: 'width:74px;font-family:monospace', spellcheck: false, onchange: draw } }),
           P.tiles.some(o => o !== tl && normHex(o.color) && normHex(o.color) === normHex(tl.color)) ? h('span', { style: 'color:var(--bad)', title: '다른 타일과 색이 같습니다' }, ' ⚠겹침') : ''),
-        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true })), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })), h('td', null, U.chk(tl, 'edge', '가장자리')),
+        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true })), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })), h('td', null, U.chk(tl, 'edge', '가장자리'), U.chk(tl, 'auto', '이음', { after: draw }),
+          tl.auto && CE.byId(P.sprites, tl.sprite) && CE.frameCount(CE.byId(P.sprites, tl.sprite)) < 16 ? U.btn('16장면 만들기', () => { makeAutoFrames(CE.byId(P.sprites, tl.sprite)); ed.touch(); draw(); U.status('이음 장면 16개를 만들었습니다. 픽셀아트 탭에서 장면마다 손볼 수 있습니다 (장면 번호 = 위1 + 오른쪽2 + 아래4 + 왼쪽8, 1부터 세면 +1)', 'ok'); }, 'mini', '지금 그림으로 이웃 모양 16가지를 자동으로 만듭니다: 같은 타일이 없는 쪽에 테두리가 생깁니다') : ''),
         h('td', null, U.btn('삭제', () => {
           if (P.tiles.length < 2) return;
           if (P.maps.some(m => m.cells.includes(tl.id) || m.deco.includes(tl.id) || m.roof.includes(tl.id))) return U.status('맵에서 쓰고 있는 타일은 지울 수 없습니다: ' + tl.name, 'bad');
           P.tiles.splice(i, 1); ed.touch(); draw();
         }, 'mini bad')))));
       box.appendChild(t);
-      box.appendChild(h('div', { className: 'hint' }, '타일은 바닥·장식·지붕 어느 겹에나 칠할 수 있습니다. 장식·지붕용 그림은 투명한 부분이 있게 그리면 아래가 비쳐 보입니다. "솟은 높이"는 바닥 겹에서 벽·나무처럼 칸이 위로 올라와 보이게 합니다. "가장자리"를 켜면 다른 타일과 맞닿는 쪽에 테두리가 자동으로 생깁니다 (물가, 길 가장자리). 여러 장면짜리 그림을 쓰면 물처럼 움직입니다.'));
+      box.appendChild(h('div', { className: 'hint' }, '타일은 바닥·장식·지붕 어느 겹에나 칠할 수 있습니다. 장식·지붕용 그림은 투명한 부분이 있게 그리면 아래가 비쳐 보입니다. "솟은 높이"는 바닥 겹에서 벽·나무처럼 칸이 위로 올라와 보이게 합니다. "가장자리"를 켜면 다른 타일과 맞닿는 쪽에 테두리가 자동으로 생깁니다 (물가, 길 가장자리). "이음"을 켜면 16장면짜리 그림에서 이웃 모양에 맞는 장면이 자동으로 골라집니다 (벽·길·물이 이어져 보이게; "16장면 만들기"로 바탕을 만든 뒤 직접 고쳐 그리세요). 여러 장면짜리 그림을 쓰면 물처럼 움직입니다.'));
       const sheet = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: () => { const fl = sheet.files[0]; sheet.value = ''; if (fl) importTileSheet(P, fl, draw); } });
       box.appendChild(h('div', { className: 'hint' }, '한 칸은 16×16 픽셀 그림 한 장입니다(게임에서는 2배로 보입니다). 타일마다 "색"을 다르게 정해 두면, 맵 탭의 "색으로 맵 만들기"에서 그 색을 넣은 칸에 이 타일의 그림이 자동으로 깔립니다.'));
       box.appendChild(h('div', { className: 'bar' }, U.btn('+ 타일 종류 추가', () => { P.tiles.push({ id: CE.uid('tl'), name: '새 타일', sprite: '', color: uniqueColor(P, '#777777'), walk: true, tall: 0 }); ed.touch(); draw(); }),
@@ -335,7 +339,30 @@
     while (P.tiles.some(t => t !== skip && normHex(t.color) === hexOf(c[0], c[1], c[2])) && n++ < 400) c = [c[0], c[1], c[2] < 255 ? c[2] + 1 : 0];
     return hexOf(c[0], c[1], c[2]);
   }
+  // 이음 타일용 16장면: 장면 번호(0~15)의 비트가 꺼진 쪽(위1·오른쪽2·아래4·왼쪽8)에 어두운 테두리를 두른다
+  function makeAutoFrames(sp) {
+    const base = sp.px.slice(), W = sp.w, H = sp.h, bw = Math.max(1, Math.round(W / 8)), out = [];
+    for (let m = 0; m < 16; m++) {
+      const px = base.slice();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const edge = (!(m & 1) && y < bw) || (!(m & 2) && x >= W - bw) || (!(m & 4) && y >= H - bw) || (!(m & 8) && x < bw);
+        if (edge && px[y * W + x]) px[y * W + x] = CE.shade(px[y * W + x], 0.55);
+      }
+      out.push(px);
+    }
+    sp.px = out[0]; sp.frames = out.slice(1); CE.invalidateSprite(sp);
+  }
   const cm = { src: 'png', layer: 'cells', sprite: '', text: '', resize: true, miss: 'near', img: null, name: '' };
+  // 색 → 놓을 것: 프로젝트 설정 colorObjs = [{ color, type: start|unit|trap|spawner|chest, char, trap, gold }]. 이 색의 점은 타일이 아니라 오브젝트가 된다 (바닥은 옆 칸의 걸을 수 있는 타일)
+  const CO_TYPES = [['start', '주인공 시작 지점'], ['unit', '캐릭터 (적·아군)'], ['trap', '바닥 덫'], ['spawner', '적 스포너'], ['chest', '보물상자 (금)']];
+  const colorObj = (P, c) => (P.settings.colorObjs || []).find(o => normHex(o.color) === c) || null;
+  function objFromColor(P, co, x, y) {
+    if (co.type === 'start') return { type: 'start', x, y };
+    if (co.type === 'unit') return CE.byId(P.chars, co.char) ? { type: 'unit', x, y, char: co.char } : null;
+    if (co.type === 'trap') return CE.byId(P.traps, co.trap) ? { type: 'trap', x, y, trap: co.trap } : null;
+    if (co.type === 'spawner') return CE.byId(P.chars, co.char) ? { type: 'spawner', x, y, name: '스포너', sprite: '', style: 'portal', color: '#b455ff', chars: [co.char], every: 3, steps: 6, range: 6, max: 2, total: 0, radius: 2, breakable: true, hp: 12, gold: 10, exp: 5, aggro: 2, sw: '', killKids: false, vanish: false, loot: true } : null;
+    return { type: 'npc', x, y, name: '보물상자', sprite: (P.sprites.find(sp => /상자/.test(sp.name)) || {}).id || '', dlg: { cast: 'off' }, text: '상자를 열었다!', pages: [{ cond: { t: 'none', k: '' }, text: '상자를 열었다!', choices: [], acts: [{ a: 'gold', n: Number(co.gold) || 20 }, { a: 'remove' }] }] };
+  }
   function colorMapDialog(P, map, snap) {
     const box = h('div', { style: 'width:700px;max-height:72vh;overflow:auto' });
     const file = h('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: async () => { const f = file.files[0]; if (!f) return; try { cm.img = await readImage(f); cm.name = f.name; } catch (e) { U.status(e.message, 'bad'); } file.value = ''; draw(); } });
@@ -346,7 +373,7 @@
     };
     const plan = (img) => { // 색마다 어느 타일이 되는지
       const colors = {}; img.px.forEach(c => { if (c) colors[c] = (colors[c] || 0) + 1; });
-      return Object.keys(colors).map(c => { const hit = tileByColor(P, c); return { c, n: colors[c], tile: hit && hit.tile, d: hit ? hit.d : 999 }; }).sort((a, b) => b.n - a.n);
+      return Object.keys(colors).map(c => { const hit = tileByColor(P, c); return { c, n: colors[c], tile: hit && hit.tile, d: hit ? hit.d : 999, obj: cm.layer === 'cells' ? colorObj(P, c) : null }; }).sort((a, b) => b.n - a.n);
     };
     function draw() {
       box.textContent = '';
@@ -356,13 +383,25 @@
       box.appendChild(h('h3', null, '색 ↔ 타일')); box.appendChild(leg);
       const dup = P.tiles.filter((t, i) => P.tiles.findIndex(o => normHex(o.color) === normHex(t.color)) !== i).map(t => t.name);
       if (dup.length) box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '색이 겹치는 타일: ' + dup.join(', ') + ' — 겹치면 앞의 타일만 쓰입니다. "타일 종류 관리"에서 색을 다르게 하세요.'));
+      // 색 → 놓을 것
+      const cos = P.settings.colorObjs || (P.settings.colorObjs = []);
+      box.appendChild(h('h3', null, '색 ↔ 놓을 것 (적·시작 지점·덫·스포너·상자)'));
+      cos.forEach((co, i) => box.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.col(co, 'color', { after: draw }), U.txt(co, 'color', { cls: ' ', attrs: { style: 'width:74px;font-family:monospace', spellcheck: false, onchange: draw } }), ' → ', U.sel(co, 'type', CO_TYPES, { after: draw }),
+        co.type === 'unit' || co.type === 'spawner' ? U.sel(co, 'char', P.chars.filter(c => co.type === 'spawner' ? c.side === 'enemy' : c.side === 'enemy' || c.side === 'ally').map(c => [c.id, c.name])) : co.type === 'trap' ? U.sel(co, 'trap', P.traps.map(t => [t.id, t.name])) : co.type === 'chest' ? ['금 ', U.num(co, 'gold', { min: 0 })] : '',
+        U.btn('✕', () => { cos.splice(i, 1); ed.touch(); draw(); }, 'mini bad'))));
+      box.appendChild(h('div', { className: 'bar' }, U.btn('+ 색으로 놓을 것', () => { const foe = P.chars.find(c => c.side === 'enemy'); cos.push({ color: uniqueColor(P, ['#ff0000', '#00ff00', '#ffff00', '#ff00ff', '#00ffff'][cos.length % 5]), type: cos.length ? 'unit' : 'start', char: foe ? foe.id : '', trap: P.traps[0] ? P.traps[0].id : '', gold: 20 }); ed.touch(); draw(); }, 'mini'),
+        h('span', { className: 'hint' }, '바닥 겹에 깔 때만 적용됩니다. 이 색의 점에는 오브젝트가 놓이고, 바닥은 옆 칸의 걸을 수 있는 타일을 따릅니다.')));
       box.appendChild(h('h3', null, '색 넣는 방법'));
       box.appendChild(h('div', { className: 'bar' }, [['png', 'PNG 그림 파일'], ['sprite', '픽셀아트 탭에서 그린 그림'], ['text', '색 코드를 글로 입력']].map(o => U.btn(o[1], () => { cm.src = o[0]; draw(); }, 'mini' + (cm.src === o[0] ? ' on' : '')))));
       if (cm.src === 'png') box.appendChild(h('div', { className: 'bar' }, U.btn('그림 고르기…', () => file.click(), 'pri'), h('span', { className: 'hint' }, cm.img ? cm.name + ' (' + cm.img.w + '×' + cm.img.h + ')' : '어느 그림판으로든 맵 크기만 한 작은 그림을 그려 저장한 PNG'), file));
       else if (cm.src === 'sprite') box.appendChild(h('div', { className: 'bar' }, U.sel(cm, 'sprite', [['', '(그림 고르기)']].concat(P.sprites.map(sp => [sp.id, sp.name + ' (' + sp.w + '×' + sp.h + ')'])), { after: draw }), h('span', { className: 'hint' }, '픽셀아트 탭에서 맵 크기(예: 20×12)로 새 그림을 만들어 타일 색으로 칠하세요')));
       else {
         box.appendChild(U.txt(cm, 'text', { area: true, rows: 7, cls: 'codebox', ph: '#3e8948 #3e8948 #b8875a\n#3e8948 #b8875a #b8875a\n(한 줄 = 맵의 한 줄. 색 코드나 타일 이름을 띄어쓰기로 나눕니다. 빈 칸은 . )', attrs: { spellcheck: false, style: 'height:130px;min-height:80px;font-family:monospace', onchange: draw } }));
-        box.appendChild(h('div', { className: 'hint' }, '다 쓴 뒤 글상자 밖을 누르면 아래 미리보기가 바뀝니다. 색 코드(#3e8948) 대신 타일 이름(풀밭)을 써도 됩니다.'));
+        box.appendChild(h('div', { className: 'bar' }, U.btn('예시 넣기', () => { // 지금 타일 색으로 만든 12×8 예시: 벽으로 두른 방과 가운데 길
+          const wall = P.tiles.find(t => t.walk === false) || P.tiles[0], fl = P.tiles.find(t => t.walk !== false) || P.tiles[0], road = P.tiles.filter(t => t.walk !== false)[1] || fl, c = (t) => normHex(t.color) || '#777777', rows = [];
+          for (let y = 0; y < 8; y++) { const r = []; for (let x = 0; x < 12; x++) r.push(c(y === 0 || y === 7 || x === 0 || x === 11 ? wall : (y === 4 || x === 6 ? road : fl))); rows.push(r.join(' ')); }
+          cm.text = rows.join('\n'); draw();
+        }, 'mini', '지금 프로젝트의 타일 색으로 작은 예시 맵을 써 넣습니다'), h('span', { className: 'hint' }, '다 쓴 뒤 글상자 밖을 누르면 아래 미리보기가 바뀝니다. 색 코드(#3e8948) 대신 타일 이름(풀밭)을 써도 됩니다.')));
       }
       box.appendChild(h('div', { className: 'bar' }, '칠할 겹 ', U.sel(cm, 'layer', LAYERS), U.chk(cm, 'resize', '맵 크기를 그림 크기에 맞춘다'), ' 없는 색은 ', U.sel(cm, 'miss', [['near', '가장 가까운 색의 타일로'], ['new', '새 타일로 만든다 (그림은 나중에)'], ['skip', '그 칸은 그대로 둔다']], { after: draw })));
       const img = source();
@@ -373,13 +412,13 @@
       if (img.w > 60 || img.h > 60) box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '맵은 60×60칸까지입니다. 넘는 부분은 잘립니다.'));
       const t = h('table', { className: 't', style: 'width:auto' });
       pl.slice(0, 24).forEach(o => t.appendChild(h('tr', null, h('td', null, h('i', { style: 'display:inline-block;width:14px;height:14px;border:1px solid #000;background:' + o.c })), h('td', null, h('code', null, o.c)), h('td', null, o.n + '칸'), h('td', null, '→'),
-        h('td', null, o.d === 0 ? [U.thumb(CE.byId(P.sprites, o.tile.sprite), 18), ' ' + o.tile.name] : cm.miss === 'new' ? '새 타일' : cm.miss === 'skip' ? '(그대로 둠)' : o.tile ? [U.thumb(CE.byId(P.sprites, o.tile.sprite), 18), ' ' + o.tile.name + ' (가까운 색)'] : '(타일 없음)'))));
+        h('td', null, o.obj ? '★ ' + (CO_TYPES.find(t => t[0] === o.obj.type) || ['', '?'])[1] + (o.obj.type === 'unit' || o.obj.type === 'spawner' ? ': ' + ((CE.byId(P.chars, o.obj.char) || {}).name || '?') : '') : o.d === 0 ? [U.thumb(CE.byId(P.sprites, o.tile.sprite), 18), ' ' + o.tile.name] : cm.miss === 'new' ? '새 타일' : cm.miss === 'skip' ? '(그대로 둠)' : o.tile ? [U.thumb(CE.byId(P.sprites, o.tile.sprite), 18), ' ' + o.tile.name + ' (가까운 색)'] : '(타일 없음)'))));
       box.appendChild(t);
       const W = Math.min(60, img.w), H = Math.min(60, img.h), k = Math.max(2, Math.min(8, Math.floor(420 / Math.max(W, H)))), pv = h('canvas', { width: W * k * 2, height: H * k * 2, className: 'thumb', style: 'width:' + W * k * 2 + 'px;height:' + H * k * 2 + 'px' });
       const x = pv.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#0b0c12'; x.fillRect(0, 0, pv.width, pv.height);
       for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
         const c = img.px[yy * img.w + xx]; if (!c) continue;
-        const o = pl.find(q => q.c === c), tl = o && (o.d === 0 || cm.miss === 'near') ? o.tile : null, sp = tl && CE.byId(P.sprites, tl.sprite);
+        const o = pl.find(q => q.c === c), tl = o && !o.obj && (o.d === 0 || cm.miss === 'near') ? o.tile : null, sp = tl && CE.byId(P.sprites, tl.sprite);
         if (sp) x.drawImage(CE.spriteCanvas(sp, 0), xx * k * 2, yy * k * 2, k * 2, k * 2); else { x.fillStyle = tl ? (tl.color || c) : c; x.fillRect(xx * k * 2, yy * k * 2, k * 2, k * 2); }
       }
       box.appendChild(pv);
@@ -389,9 +428,18 @@
       snap();
       const W = Math.min(60, img.w), H = Math.min(60, img.h), made = {};
       if (cm.resize && (W !== map.w || H !== map.h)) resizeMap(map, Math.max(4, W), Math.max(4, H));
-      let n = 0, miss = 0;
+      let n = 0, miss = 0, placed = 0;
       for (let yy = 0; yy < Math.min(H, map.h); yy++) for (let xx = 0; xx < Math.min(W, map.w); xx++) {
         const c = img.px[yy * img.w + xx]; if (!c) continue;
+        const co = cm.layer === 'cells' ? colorObj(P, c) : null;
+        if (co) { // 이 색은 오브젝트: 그 칸에 있던 것을 치우고 새로 놓는다. 바닥은 왼쪽(없으면 위) 칸을 따른다
+          const k = yy * map.w + xx, o2 = objFromColor(P, co, xx, yy);
+          const around = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(d => { const ax = xx + d[0], ay = yy + d[1], ac = ax >= 0 && ay >= 0 && ax < img.w && ay < img.h ? img.px[ay * img.w + ax] : 0, ht = ac && !colorObj(P, ac) ? tileByColor(P, ac) : null; return ht && ht.tile; }).filter(Boolean);
+          const floor = around.find(t => t.walk !== false) || P.tiles.find(t => t.walk !== false); // 옆 칸 중 걸을 수 있는 타일을 바닥으로
+          if (floor) map.cells[k] = floor.id;
+          if (o2) { if (o2.type === 'start') map.objects = map.objects.filter(q => q.type !== 'start'); map.objects = map.objects.filter(q => q.x !== xx || q.y !== yy); map.objects.push(o2); placed++; }
+          continue;
+        }
         const hit = tileByColor(P, c);
         let tl = hit && hit.d === 0 ? hit.tile : null;
         if (!tl) {
@@ -402,7 +450,7 @@
         if (tl) { map[cm.layer][yy * map.w + xx] = tl.id; n++; }
       }
       tool.picked = -1; ed.touch(); ed.render();
-      U.status(n + '칸을 깔았습니다' + (miss ? ' (맞는 색이 없던 칸 ' + miss + ')' : '') + (Object.keys(made).length ? ' · 새 타일 ' + Object.keys(made).length + '개 — "타일 종류 관리"에서 그림을 붙이세요' : '') + ' · 되돌리기: Ctrl+Z', 'ok');
+      U.status(n + '칸을 깔았습니다' + (placed ? ' · 오브젝트 ' + placed + '개를 놓았습니다' : '') + (miss ? ' (맞는 색이 없던 칸 ' + miss + ')' : '') + (Object.keys(made).length ? ' · 새 타일 ' + Object.keys(made).length + '개 — "타일 종류 관리"에서 그림을 붙이세요' : '') + ' · 되돌리기: Ctrl+Z', 'ok');
     }
     draw();
     U.modal('색으로 맵 만들기 — ' + map.name, box, [['이 색대로 맵에 깔기', apply, 'pri'], ['닫기']], { sticky: true, onClose: () => ed.render() });
@@ -462,6 +510,9 @@
       list.appendChild(U.row('배경음', U.pick(map, 'bgm', P.music, { none: '(기본)' })));
       list.appendChild(U.row('입장대화', U.pick(map, 'intro', P.dialogs, { after: () => ed.render() })));
       if (map.intro) list.appendChild(h('div', { className: 'row' }, U.chk(map, 'introOnce', '처음 들어올 때 한 번만', { def: true })));
+      list.appendChild(U.row('적 체력', U.num(map, 'foeHp', { min: 10, max: 999, step: 10, blank: true, ph: '100' }), '%'));
+      list.appendChild(U.row('적 피해', U.num(map, 'foeDmg', { min: 10, max: 999, step: 10, blank: true, ph: '100' }), '%'));
+      list.appendChild(h('div', { className: 'hint' }, '이 맵에 나오는 적 전체의 배율입니다 (비우면 100%). 뒤쪽 맵일수록 올려 두면 같은 적도 더 강해집니다.'));
       list.appendChild(h('div', { className: 'row' }, U.chk(map, 'clearGoal', '이 맵의 적을 다 잡으면 승리')));
       list.appendChild(h('div', { className: 'row' }, U.chk(map, 'waypoint', '이동 지점 (가 본 뒤 메뉴에서 빠른 이동)')));
       list.appendChild(h('div', { className: 'bar' }, U.btn('색으로 맵 만들기…', () => colorMapDialog(P, map, snap), 'mini', '색을 넣으면 그 색의 타일 그림(16×16)이 자동으로 깔립니다'),
@@ -649,11 +700,13 @@
           o.goods.forEach((gd, i) => side.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' },
             U.sel(gd, 'kind', [['item', '아이템'], ['card', '카드']], { after: () => { gd.id = ''; rer(); } }), U.pick(gd, 'id', gd.kind === 'card' ? P.cards : P.items, { after: () => { const d = CE.byId(P.items, gd.id); if (d && gd.kind === 'item' && d.price) { gd.price = d.price; rer(); } } }), '금', U.num(gd, 'price', { min: 0, attrs: { style: 'width:52px' } }),
             '수', U.num(gd, 'stock', { min: 0, max: 99, attrs: { style: 'width:44px', title: '살 수 있는 개수. 0이면 얼마든지' } }),
+            '세일', U.num(gd, 'off', { min: 0, max: 95, attrs: { style: 'width:44px', title: '깎아 주는 %. 0이면 제값' } }),
             U.btn('✕', () => { o.goods.splice(i, 1); ed.touch(); rer(); }, 'mini bad'))));
           side.appendChild(U.btn('+ 물건', () => { o.goods.push({ kind: 'item', id: P.items[0] ? P.items[0].id : '', price: P.items[0] ? P.items[0].price || 10 : 10, stock: 0 }); ed.touch(); rer(); }, 'mini'));
-          side.appendChild(h('div', { className: 'hint' }, '"수"는 살 수 있는 개수입니다 (0 = 얼마든지).'));
+          side.appendChild(h('div', { className: 'hint' }, '"수"는 살 수 있는 개수(0 = 얼마든지), "세일"은 깎아 주는 % 입니다.'));
           side.appendChild(h('h3', null, '상점 설정'));
-          side.appendChild(U.row('무작위 진열', U.num(o, 'pick', { min: 0, max: 30 }), h('span', { className: 'hint' }, '개만 (0 = 전부). 맵에 들어올 때마다 바뀜')));
+          side.appendChild(U.row('무작위 진열', U.num(o, 'pick', { min: 0, max: 30, after: rer }), h('span', { className: 'hint' }, '개만 (0 = 전부). 맵에 들어올 때마다 바뀜')));
+          if (Number(o.pick) > 0) side.appendChild(U.row('물건 바꾸기', '금 ', U.num(o, 'reroll', { min: 0 }), h('span', { className: 'hint' }, '손님이 금을 내고 진열을 다시 뽑음 (0 = 없음)')));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'buys', '손님의 아이템을 사 준다 (팔기 탭)', { after: rer })));
           if (o.buys) side.appendChild(h('div', { className: 'row' }, U.chk(o, 'buyCards', '보관함의 카드도 사 준다', { def: true })));
           if (o.buys) side.appendChild(U.row('사 주는 값', U.num(o, 'rate', { min: 1, max: 200, ph: String(P.settings.sellRate || 50) }), h('span', { className: 'hint' }, '% (아이템 기본 가격의)')));
@@ -672,6 +725,9 @@
           side.appendChild(U.row('전투 중', U.num(o, 'every', { min: 0, max: 20 }), '턴마다'));
           side.appendChild(U.row('탐험 중', U.num(o, 'steps', { min: 0, max: 99 }), '걸음마다'));
           side.appendChild(h('div', { className: 'hint' }, '0을 넣으면 그때는 나오지 않습니다.'));
+          side.appendChild(h('div', { className: 'row' }, U.chk(o, 'first', '처음 한 마리는 기다리지 않고 바로 나온다')));
+          side.appendChild(U.row('나올 때', U.pick(o, 'effect', P.effects, { none: '(이펙트 없음)' })));
+          side.appendChild(U.row('', U.pick(o, 'sound', P.sounds, { none: '(기본 소리)' })));
           side.appendChild(U.row('작동 거리', U.num(o, 'range', { min: 0, max: 60 }), '칸'));
           side.appendChild(h('div', { className: 'hint' }, '탐험 중 주인공이 이 거리 안에 있을 때만 나옵니다 (0 = 맵 어디서나).'));
           side.appendChild(U.row('동시에', U.num(o, 'max', { min: 1, max: 12 }), '마리까지'));
@@ -706,6 +762,8 @@
           side.appendChild(U.row('높이', U.sel(o, 'height', [['', '(그대로)'], [0, '1층'], [1, '2층'], [2, '3층'], [3, '4층']])));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'keepDeco', '장식 겹은 그대로 둔다 (끄면 장식을 지움)')));
           side.appendChild(U.row('알림 글', U.txt(o, 'text', { ph: '새로운 길이 열렸다!' })));
+          side.appendChild(h('div', { className: 'row' }, U.chk(o, 'revert', '조건이 풀리면 다시 닫힌다 (스위치를 끄면 막히는 문 등)', { after: rer })));
+          if (o.revert) side.appendChild(U.row('닫힐 때 글', U.txt(o, 'closeText', { ph: '길이 다시 막혔다' })));
           side.appendChild(U.row('이펙트', U.pick(o, 'effect', P.effects)));
           side.appendChild(U.row('효과음', U.pick(o, 'sound', P.sounds, { none: '(문 소리)' })));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'cam', '열릴 때 카메라로 비춰 준다', { def: true })));

@@ -115,6 +115,14 @@
         cur.lines.push(like ? { who: like.who, name: like.name, sprite: like.sprite, side: like.side, text: '' } : { who: '', text: '' });
         pv.from = cur.lines.length - 1; ed.touch(); ed.render();
       }, 'pri'));
+      // 끝의 선택지 (분기)
+      cur.choices = cur.choices || [];
+      f.appendChild(h('h3', null, '끝의 선택지 ', h('span', { className: 'hint' }, '대사가 다 끝난 뒤 고르게 합니다. 고른 것에 따라 스위치를 켜거나 다른 대화 장면으로 이어집니다')));
+      if (cur.choices.length) f.appendChild(U.row('묻는 말', U.txt(cur, 'ask', { ph: '예: 어떻게 할까?', after: restart })));
+      cur.choices.forEach((c, j) => f.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, (j + 1) + '. ', U.txt(c, 'label', { ph: '선택지 글', after: restart }),
+        ' → 이어질 대화 ', U.pick(c, 'next', P.dialogs.filter(d => d !== cur), { none: '(끝)' }), ' 켤 스위치 ', U.txt(c, 'sw', { ph: '(없음)', cls: ' ', attrs: { style: 'width:100px' } }),
+        U.btn('✕', () => { cur.choices.splice(j, 1); ed.touch(); ed.render(); }, 'mini bad'))));
+      f.appendChild(U.btn('+ 선택지', () => { cur.choices.push({ label: '선택지', next: '', sw: '' }); ed.touch(); ed.render(); }, 'mini'));
       main.appendChild(f);
 
       const used = usedBy(P, cur.id);

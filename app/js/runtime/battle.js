@@ -59,6 +59,7 @@
       const em = X.elemMult(o.element, tgt.def.element);
       if (em !== 1) { amt *= em; X.float(tgt, em > 1 ? '효과적!' : '반감', em > 1 ? '#ffd75e' : '#aab0c8'); }
       if (real0 && src.side === 'enemy' && X.diff() && !o.flat) amt *= (Number(X.diff().dmg) || 100) / 100; // 난이도
+      if (real0 && src.side === 'enemy' && !o.flat && Number(G.map.foeDmg) > 0) amt *= Number(G.map.foeDmg) / 100; // 맵마다의 적 피해 배율
       amt = Math.max(0, Math.round(X.emit('damage', { source: src, target: tgt, amount: amt, element: o.element }).amount));
       const absorbed = Math.min(tgt.block, amt);
       tgt.block -= absorbed;
@@ -515,6 +516,8 @@
       if (rule && rule.do === 'wait') return { wait: true, rule };
       if (rule && rule.do === 'ai' && CE.AI_NAMES[rule.ai]) ai = rule.ai;
       const forced = rule && rule.do === 'card' ? CE.byId(P.cards, rule.card) : null;
+      const prey = rule && rule.do === 'weak' ? foes.slice().sort((a, b) => a.hp - b.hp)[0] : null; // 가장 약한 상대만 쫓고, 그 상대가 맞는 수를 높이 친다
+      if (prey) foes = [prey];
       const focus = G.battle && group(u) === 'P' && G.battle.focus;
       if (focus && focus.alive) foes = [focus];
       if (X.stacks(u, 'root') > 0) movePts = 0;
@@ -533,6 +536,7 @@
           if (!X.inMap(tx, ty) || (needsFree(def) && (!X.walkable(tx, ty) || X.unitAt(tx, ty) || (tx === node.x && ty === node.y)))) continue;
           let s = score(u, def, node.x, node.y, tx, ty);
           if (s <= minScore) continue;
+          if (prey && CE.cardArea(def, node.x, node.y, tx, ty, u.face).some(c => c[0] === prey.x && c[1] === prey.y)) s += 5;
           s += (ai === 'ranged' ? dist(node) * 0.05 - node.d * 0.001 : -node.d * 0.01) - danger(node);
           if (!best || s > best.s) best = { s, def, node, tx, ty, rule };
         }

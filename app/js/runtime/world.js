@@ -14,7 +14,7 @@
     const diff = () => (S.difficulties || [])[G.diff | 0] || null;
     X.diff = diff;
     // 스탯 범위: 주인공이 아닌 캐릭터는 hp~hpMax 처럼 "최대" 칸이 있으면 그 사이에서 하나를 고른다 (난이도 배율은 그 뒤에 곱한다)
-    const hpOf = (def, side) => Math.max(1, Math.round(((side || def.side) === 'player' ? (def.hp || 10) : CE.rollStat(def.hp || 10, def.hpMax)) * ((side || def.side) === 'enemy' && diff() ? (Number(diff().hp) || 100) / 100 : 1)));
+    const hpOf = (def, side) => Math.max(1, Math.round(((side || def.side) === 'player' ? (def.hp || 10) : CE.rollStat(def.hp || 10, def.hpMax)) * ((side || def.side) === 'enemy' && diff() ? (Number(diff().hp) || 100) / 100 : 1) * ((side || def.side) === 'enemy' && G.map && Number(G.map.foeHp) > 0 ? Number(G.map.foeHp) / 100 : 1))); // 맵마다의 적 체력 배율(foeHp %)
     X.mkUnit = (def, x, y, side, obj) => {
       const hp = hpOf(def, side);
       const u = { uid: uidN++, def, name: def.name, side: side || def.side, x, y, vx: x, vy: y, hp, maxHp: hp,
@@ -106,6 +106,8 @@
       if (c.t === 'noquest') return !q;
       if (c.t === 'item') return (G.items[c.k] || 0) + (G.relics.includes(c.k) ? 1 : 0) + (Object.values(G.equip).includes(c.k) ? 1 : 0) >= (Number(c.n) || 1);
       if (c.t === 'level') return G.level >= (Number(c.n) || 1);
+      if (c.t === 'seen') return !!G.seen['d:' + c.k];    // 그 대화 장면을 본 적이 있으면
+      if (c.t === 'noseen') return !G.seen['d:' + c.k];
       if (c.t === 'clear') return !G.units.some(u => u.alive && u.side === 'enemy' && !u.invul);             // 이 맵의 적을 모두 쓰러뜨렸으면
       if (c.t === 'spawners') return !G.units.some(u => u.alive && u.spawner && !u.invul);                   // 부술 수 있는 스포너를 모두 부쉈으면
       if (c.t === 'gold') return G.gold >= (Number(c.n) || 0);
@@ -205,7 +207,7 @@
     const reset = () => {
       G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
       G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
-      G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0;
+      G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0; G.pos = {}; G.posSkip = true;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
     };
@@ -224,11 +226,18 @@
     };
     const pack = (c) => ({ id: c.def.id, lv: c.lv, ench: c.ench, plus: c.plus });
     const unpack = (o) => { const d = CE.byId(P.cards, o.id); return d ? X.mkCard(d, { lv: o.lv || 0, ench: (o.ench || []).filter(id => CE.byId(P.enchants, id)), plus: o.plus || {} }) : null; };
+    // 돌아다니는 적(roam)이 지금 서 있는 칸을 맵마다 기억한다 → 맵을 나갔다 오거나 저장을 이어 해도 그 자리에 있다
+    X.keepPos = function () {
+      if (!G.map) return G.pos;
+      const m = G.pos[G.map.id] = {};
+      G.units.forEach(u => { if (u.alive && u.obj != null && u.side === 'enemy' && u.def.roam && !u.spawner) m[u.obj] = [u.x, u.y]; });
+      return G.pos;
+    };
     X.snapshot = () => ({
       v: 2, hero: G.player.def.id, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
       party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
-      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened
+      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos()
     });
     X.save = function (quiet) {
       if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
@@ -250,7 +259,7 @@
       G.deck.concat(G.box).forEach(c => { G.codex[c.def.id] = 1; });
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
       G.time = d.time || 0; G.seen = d.seen || {};
-      G.stock = d.stock || {}; G.spawn = d.spawn || {}; G.opened = d.opened || {};
+      G.stock = d.stock || {}; G.spawn = d.spawn || {}; G.opened = d.opened || {}; G.pos = d.pos || {};
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
       X.enterMap(d.map, d.x, d.y, true);
       X.emit('gameLoad', {});
@@ -261,24 +270,27 @@
     X.enterMap = function (id, x, y, first) {
       let map = CE.byId(P.maps, id) || P.maps[0];
       if (!map) { X.fail('맵', new Error('맵이 없습니다')); return; }
+      if (G.map && !G.posSkip) X.keepPos(); // 떠나는 맵의 돌아다니는 적 위치를 기억
+      G.posSkip = false;
       // 무작위 던전: 들어올 때마다 새로 만든다 (저장을 이어 할 때는 만들어 둔 모양을 그대로 쓴다)
       if (map.gen && map.gen.live) {
         const saved = first && G.gen[map.id];
         if (saved) Object.assign(map, saved);
-        else { CE.genDungeon(P, map); G.cleared[map.id] = {}; G.gen[map.id] = { cells: map.cells, heights: map.heights, deco: map.deco, roof: map.roof, objects: map.objects }; x = null; y = null; }
+        else { CE.genDungeon(P, map); G.cleared[map.id] = {}; delete G.pos[map.id]; G.gen[map.id] = { cells: map.cells, heights: map.heights, deco: map.deco, roof: map.roof, objects: map.objects }; x = null; y = null; }
       }
       // 게임 중에 맵이 바뀌는 일(통로가 열림)이 프로젝트 원본을 건드리지 않도록 칸 정보는 복사본으로 돈다
       map = Object.assign({}, map, { cells: map.cells.slice(), heights: map.heights.slice(), deco: map.deco.slice(), roof: map.roof.slice() });
       G.map = map; G.battle = null; G.trail = []; G.camLock = null; G.shopPick = {};
       G.visited[map.id] = true;
-      const gone = G.cleared[map.id] || (G.cleared[map.id] = {});
+      const gone = G.cleared[map.id] || (G.cleared[map.id] = {}), posOf = G.pos[map.id] || {};
       G.units = []; G.traps = [];
       let start = null;
       map.objects.forEach((o, i) => {
         if (o.type === 'start') start = o;
         else if (o.type === 'unit' && !gone[i]) {
           const d = CE.byId(P.chars, o.char);
-          if (d && d.side !== 'player') G.units.push(X.mkUnit(d, o.x, o.y, d.side === 'summon' ? 'ally' : d.side, i));
+          const at = posOf[i] && d && d.roam && !CE.mapUtil.blocked(P, map, posOf[i][0], posOf[i][1]) ? posOf[i] : [o.x, o.y];
+          if (d && d.side !== 'player') G.units.push(X.mkUnit(d, at[0], at[1], d.side === 'summon' ? 'ally' : d.side, i));
         } else if (o.type === 'trap' && !gone[i]) {
           const d = CE.byId(P.traps, o.trap);
           if (d) G.traps.push(X.mkTrap(d, o.x, o.y, 'none', 0, i));
@@ -289,6 +301,7 @@
       p.x = p.vx = x != null ? x : (start ? start.x : 1);
       p.y = p.vy = y != null ? y : (start ? start.y : 1);
       G.units.push(p);
+      G.units.forEach(u => { if (u !== p && u.obj != null && u.x === p.x && u.y === p.y) { const o = map.objects[u.obj]; u.x = u.vx = o.x; u.y = u.vy = o.y; } }); // 주인공이 서는 칸에 와 있던 적은 제자리로
       X.syncNpcs();
       // 동료는 주인공 가까운 빈 칸에 선다
       const near = [...X.paths(p.x, p.y, 4).values()].filter(n => n.d > 0);
