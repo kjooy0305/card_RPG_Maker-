@@ -8,8 +8,8 @@
   /* ---------- 아이템 · 퀘스트 ---------- */
   const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행'],
     ['relic', '아티팩트·유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)'], ['pack', '카드 팩 (열면 무작위 카드 여러 장)']];
-  const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어']];
-  const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['none', '직접 완료 (이벤트 명령으로)']];
+  const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어'], ['shop', '상점 할인 %']];
+  const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['spawner', '스포너 부수기'], ['none', '직접 완료 (이벤트 명령으로)']];
   ed.tabs.items = {
     label: '아이템·퀘스트',
     render(main, P) {
@@ -73,6 +73,7 @@
         f.appendChild(h('h3', null, '목표'));
         const g = [U.sel(q.goal, 't', GOALS, { after: () => { q.goal.k = ''; ed.render(); } })];
         if (q.goal.t === 'kill') g.push(U.pick(q.goal, 'k', P.chars.filter(c => c.side === 'enemy')), ' × ', U.num(q.goal, 'n', { min: 1 }));
+        if (q.goal.t === 'spawner') g.push(' × ', U.num(q.goal, 'n', { min: 1 }), h('span', { className: 'hint' }, '퀘스트를 받은 뒤 부순 스포너 수 (어느 맵이든)'));
         if (q.goal.t === 'item') g.push(U.pick(q.goal, 'k', P.items), ' × ', U.num(q.goal, 'n', { min: 1 }));
         if (q.goal.t === 'sw') g.push(U.txt(q.goal, 'k', { ph: '스위치 이름', cls: ' ' }));
         f.appendChild(h('div', { className: 'bar' }, g));

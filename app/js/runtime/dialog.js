@@ -93,6 +93,7 @@
     X.drawStage = function (boxY) {
       const d = G.dialog, st = (d && d.stage) || G.stage;
       if (!st || (st.solo && !d)) return;
+      if (st.bg === 'keep' && d && Number(DS.dim) > 0) X.dim(Math.min(0.9, Number(DS.dim))); // 직전 화면을 살짝 어둡게
       if (st.bg !== 'keep') {
         ctx.fillStyle = st.color || '#10121c'; ctx.fillRect(0, 0, VW, VH);
         const sp = st.bg === 'sprite' && X.sprite(st.sprite);

@@ -52,11 +52,11 @@
     /* ---------- 유물 · 장비 보너스, 레벨 ---------- */
     // 유물(얻으면 계속 적용)과 장비(칸에 낀 것)의 보너스를 모두 더한다
     X.bonus = function () {
-      const b = { maxHp: 0, energy: 0, move: 0, hand: 0, dmg: 0, block: 0, statuses: [] };
+      const b = { maxHp: 0, energy: 0, move: 0, hand: 0, dmg: 0, block: 0, shop: 0, statuses: [] };
       const add = (id) => {
         const it = CE.byId(P.items, id); if (!it) return;
         const o = it.bonus || {};
-        ['maxHp', 'energy', 'move', 'hand', 'dmg', 'block'].forEach(k => { b[k] += Number(o[k]) || 0; });
+        ['maxHp', 'energy', 'move', 'hand', 'dmg', 'block', 'shop'].forEach(k => { b[k] += Number(o[k]) || 0; });
         if (it.status && CE.byId(P.statuses, it.status)) b.statuses.push({ id: it.status, n: Number(it.n) || 1 });
       };
       G.relics.forEach(add);
@@ -167,14 +167,14 @@
     X.questEvent = function (t, k, n) {
       for (const id in G.quests) {
         const st = G.quests[id], q = CE.byId(P.quests, id);
-        if (!q || st.s === 'done' || !q.goal || q.goal.t !== t || q.goal.k !== k) continue;
-        if (t === 'kill') st.n += n;
+        if (!q || st.s === 'done' || !q.goal || q.goal.t !== t || (t !== 'spawner' && q.goal.k !== k)) continue;
+        if (t === 'kill' || t === 'spawner') st.n += n;
         X.checkQuest(id);
       }
     };
     X.questProgress = function (id) { // [지금, 목표]
       const q = CE.byId(P.quests, id), st = G.quests[id] || { n: 0 }, gl = (q && q.goal) || {}, need = Number(gl.n) || 1;
-      if (gl.t === 'kill') return [Math.min(st.n, need), need];
+      if (gl.t === 'kill' || gl.t === 'spawner') return [Math.min(st.n, need), need];
       if (gl.t === 'item') return [Math.min(G.items[gl.k] || 0, need), need];
       if (gl.t === 'sw') return [G.sw[gl.k] ? 1 : 0, 1];
       return [0, 0];
@@ -217,6 +217,7 @@
       G.player = X.mkUnit(d, 0, 0, 'player');
       (d.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (e.n || 1); i++) { G.deck.push(X.mkCard(cd)); G.codex[cd.id] = 1; } });
       (S.startRelics || []).forEach(id => { if (CE.byId(P.items, id)) G.relics.push(id); });
+      if (d.startGold != null && d.startGold !== '') G.gold = Number(d.startGold) || 0; // 캐릭터마다 다른 시작 금
       X.recalcHp(); G.player.hp = G.player.maxHp;
       X.enterMap(S.startMap, null, null, true);
       X.emit('gameStart', {});

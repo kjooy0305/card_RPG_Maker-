@@ -75,6 +75,8 @@
         f.appendChild(h('h3', null, '카드 규칙 (이 캐릭터만의 값)'));
         f.appendChild(U.row('손패', '턴마다', bl('handSize', 1, 10), '장까지 채움 · 손에 최대', bl('handMax', 1, 12), '장'));
         f.appendChild(U.row('덱 장수', '최소', bl('deckMin', 1, 60), '최대', bl('deckMax', 1, 99), h('span', { className: 'hint' }, '비우면 게임 설정값. 손 최대를 비우면 10장')));
+        f.appendChild(U.row('손이 가득 차면', U.sel(cur, 'handOver', [['', '더 뽑지 못한다'], ['discard', '넘친 카드는 버린 더미로 간다']]), h('span', { className: 'lbl' }, '시작 금'), bl('startGold', 0, 9999)));
+        f.appendChild(U.row('소개 글', U.txt(cur, 'desc', { ph: '캐릭터 선택 화면에 나오는 한두 줄 소개' })));
         f.appendChild(U.row('나오는 순서', U.sel(cur, 'drawRule', [['', '섞어서 무작위로'], ['order', '덱에 넣어 둔 순서대로 (동선을 직접 짠다)'], ['cost', '코스트가 싼 카드부터']], { after: () => { if (!cur.drawRule) delete cur.drawRule; ed.render(); } })));
         if (cur.drawRule === 'order') f.appendChild(h('div', { className: 'hint' }, '아래 "시작 덱"의 위에서부터 차례로 나옵니다 (▲ 로 순서를 바꿉니다). 다 쓰면 버린 순서 그대로 다시 돕니다. 새로 얻은 카드는 맨 뒤에 붙습니다.'));
         const mine = cur.deck.map(d => CE.byId(P.cards, d.card)).filter(Boolean).map(c => [c.id, c.name]);
@@ -653,6 +655,7 @@
           side.appendChild(h('h3', null, '상점 설정'));
           side.appendChild(U.row('무작위 진열', U.num(o, 'pick', { min: 0, max: 30 }), h('span', { className: 'hint' }, '개만 (0 = 전부). 맵에 들어올 때마다 바뀜')));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'buys', '손님의 아이템을 사 준다 (팔기 탭)', { after: rer })));
+          if (o.buys) side.appendChild(h('div', { className: 'row' }, U.chk(o, 'buyCards', '보관함의 카드도 사 준다', { def: true })));
           if (o.buys) side.appendChild(U.row('사 주는 값', U.num(o, 'rate', { min: 1, max: 200, ph: String(P.settings.sellRate || 50) }), h('span', { className: 'hint' }, '% (아이템 기본 가격의)')));
           side.appendChild(U.row('체력 회복', '금 ', U.num(o, 'healPrice', { min: 0 }), h('span', { className: 'hint' }, '0 = 없음')));
           side.appendChild(U.row('카드 없애기', '금 ', U.num(o, 'removePrice', { min: 0 }), h('span', { className: 'hint' }, '0 = 없음')));
@@ -674,6 +677,9 @@
           side.appendChild(U.row('동시에', U.num(o, 'max', { min: 1, max: 12 }), '마리까지'));
           side.appendChild(U.row('모두 합쳐', U.num(o, 'total', { min: 0, max: 999 }), '마리 (0 = 끝없이)'));
           side.appendChild(U.row('나오는 거리', U.num(o, 'radius', { min: 1, max: 6 }), '칸 안'));
+          side.appendChild(U.row('갈수록 강하게', '체력 +', U.num(o, 'grow', { min: 0, max: 200, attrs: { style: 'width:48px' } }), '%'));
+          side.appendChild(U.row('', '피해 +', U.num(o, 'growAtk', { min: 0, max: 20, step: 0.5, attrs: { style: 'width:48px' } })));
+          side.appendChild(h('div', { className: 'hint' }, '적이 한 마리 나올 때마다 다음 적이 이만큼씩 더 강해집니다 (0 = 그대로).'));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'loot', '나온 적도 금·경험치를 준다', { def: true })));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'vanish', '정해진 수를 다 내보내면 사라진다')));
           side.appendChild(h('h3', null, '파괴'));
@@ -700,6 +706,8 @@
           side.appendChild(U.row('높이', U.sel(o, 'height', [['', '(그대로)'], [0, '1층'], [1, '2층'], [2, '3층'], [3, '4층']])));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'keepDeco', '장식 겹은 그대로 둔다 (끄면 장식을 지움)')));
           side.appendChild(U.row('알림 글', U.txt(o, 'text', { ph: '새로운 길이 열렸다!' })));
+          side.appendChild(U.row('이펙트', U.pick(o, 'effect', P.effects)));
+          side.appendChild(U.row('효과음', U.pick(o, 'sound', P.sounds, { none: '(문 소리)' })));
           side.appendChild(h('div', { className: 'row' }, U.chk(o, 'cam', '열릴 때 카메라로 비춰 준다', { def: true })));
           side.appendChild(h('div', { className: 'hint' }, '벽을 걸을 수 있는 타일로 바꾸면 새 통로가 생기고, 반대로 길을 벽으로 바꾸면 길이 막힙니다. 한 번 바뀌면 저장에도 남습니다. 조건 예: 적을 모두 쓰러뜨렸으면 / 스포너를 모두 부쉈으면 / 스위치(NPC 이벤트·스포너가 켬) / 퀘스트 완료 / 아이템 보유.'));
         }

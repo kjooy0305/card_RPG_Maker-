@@ -344,7 +344,7 @@
 
     /* ---------- 대화창 (선택지 포함) ---------- */
     // 배경·인물·시간 같은 대화 연출은 runtime/dialog.js 가 맡는다 (X.stageFor, X.dialogShown, X.drawStage)
-    const nextDialog = () => { const d = G.dialog = G.dialogQ.shift() || null; if (d && X.dialogShown) X.dialogShown(d); };
+    const nextDialog = () => { const d = G.dialog = G.dialogQ.shift() || null; if (d) d.t0 = X.real; if (d && X.dialogShown) X.dialogShown(d); };
     // 대사를 띄우고, 닫히면(또는 선택지를 고르면) 끝나는 약속을 돌려준다. 값 = 고른 선택지 번호
     // sp = { sprite: 인물 그림 id, side: left|right|none } — 그 자리에 인물이 서고, 말하는 쪽이 밝게 보인다
     X.say = (name, text, choices, sp) => new Promise(res => {
@@ -354,6 +354,7 @@
     function closeDialog(i) {
       const d = G.dialog;
       if (!d || (d.choices && i == null)) return;
+      if (d.typing && i == null) { d.t0 = -1e9; d.typing = false; return; } // 글자가 나오는 중이면 먼저 끝까지 보여 준다
       nextDialog(); X.sfx('click'); d.res(i == null ? 0 : i);
     }
 
@@ -423,7 +424,17 @@
       X.panel(20, y, VW - 40, h);
       ctx.fillStyle = UI.accent; ctx.fillRect(20, y, VW - 40, 2);
       if (d.name) T.draw(ctx, d.name, 30, y + 8, { color: UI.accent, bold: true });
-      T.draw(ctx, d.text, 30, y + (d.name ? 25 : 10), { color: '#ffffff', maxW: VW - 60 });
+      let shown = d.text; // 타자기 효과: 글자가 하나씩 나온다 (화면·설정 탭의 글자 속도, 0이면 한 번에)
+      const tm = Number(S.dialog && S.dialog.typeMs) || 0;
+      d.typing = false;
+      if (tm > 0) {
+        let n = Math.floor((X.real - d.t0) / tm);
+        if (n < d.text.length) {
+          (P.glyphs || []).forEach(gl => { if (!gl.key) return; for (let at = d.text.indexOf(gl.key); at >= 0; at = d.text.indexOf(gl.key, at + 1)) if (at < n && n < at + gl.key.length) n = at; }); // 픽셀 글자(:하트:)는 통째로
+          shown = d.text.slice(0, Math.max(0, n)); d.typing = true;
+        }
+      }
+      T.draw(ctx, shown, 30, y + (d.name ? 25 : 10), { color: '#ffffff', maxW: VW - 60 });
       if (d.choices) {
         const w = Math.min(360, Math.max(140, ...d.choices.map(c => T.measure(c, {}).w + 44)));
         d.choices.forEach((c, i) => {
@@ -432,7 +443,7 @@
           T.draw(ctx, [{ t: (i + 1) + '. ', color: UI.accent }, { t: c }], VW - 22 - w, by + 4, {});
           X.zone(VW - 30 - w, by, w, 20, () => closeDialog(i));
         });
-      } else if (Math.floor(X.real / 400) % 2) T.draw(ctx, '▼', VW - 36, y + h - 16, { color: UI.accent });
+      } else if (!d.typing && Math.floor(X.real / 400) % 2) T.draw(ctx, '▼', VW - 36, y + h - 16, { color: UI.accent });
     }
 
     /* ---------- 입력 ---------- */

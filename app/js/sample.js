@@ -298,12 +298,12 @@
       m.objects.push({ type: 'start', x: 1, y: 4 }, { type: 'portal', x: 1, y: 1, toMap: 'm_forest', tx: 1, ty: 11 },
         // 부술 수 있는 스포너: 전투 중 2턴마다, 탐험 중 5걸음마다 슬라임이 나온다 (동시에 2마리, 모두 5마리)
         { type: 'spawner', x: 8, y: 2, name: '슬라임 둥지', sprite: '', style: 'nest', color: '#38b764', chars: ['ch_slime'], every: 2, steps: 5, range: 7, max: 2, total: 5, radius: 2,
-          breakable: true, hp: 12, gold: 15, exp: 10, aggro: 3, sw: '둥지 파괴', killKids: false, vanish: false, loot: true },
+          grow: 20, growAtk: 0, breakable: true, hp: 12, gold: 15, exp: 10, aggro: 3, sw: '둥지 파괴', killKids: false, vanish: false, loot: true },
         // 부술 수 없는 스포너: 독 슬라임 2마리를 내보내면 스스로 사라진다
         { type: 'spawner', x: 8, y: 6, name: '차원의 틈', sprite: '', style: 'portal', color: '#b455ff', chars: ['ch_pslime'], every: 4, steps: 0, range: 0, max: 1, total: 2, radius: 2,
           breakable: false, hp: 1, gold: 0, exp: 0, sw: '', killKids: false, vanish: true, loot: false },
         // 통로: 부술 수 있는 스포너가 다 없어지면 벽 6칸이 돌바닥으로 바뀐다
-        { type: 'gate', x: 10, y: 4, w: 6, h: 1, tile: 'tl_stone', height: '', keepDeco: false, cam: true, cond: { t: 'spawners', k: '' }, text: '둥지가 무너지자 벽이 갈라져 길이 생겼다!' },
+        { type: 'gate', x: 10, y: 4, w: 6, h: 1, tile: 'tl_stone', height: '', keepDeco: false, cam: true, effect: 'fx_burst', sound: '', cond: { t: 'spawners', k: '' }, text: '둥지가 무너지자 벽이 갈라져 길이 생겼다!' },
         { type: 'unit', x: 19, y: 4, char: 'ch_shaman' },
         { type: 'npc', x: 19, y: 1, name: '보물상자', sprite: 'sp_chest', dlg: { cast: 'off' }, text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다! 아티팩트가 들어 있다.', acts: [{ a: 'gold', n: 40 }, { a: 'remove' }, { a: 'relicPick', n: 3 }] }] },
         { type: 'npc', x: 3, y: 2, name: '낡은 표지판', sprite: '', dlg: { cast: 'off' }, text: '초록 둥지는 때려서 부술 수 있다. 보라색 틈은 부술 수 없지만 두 마리를 내보내면 닫힌다.\n머리 위 숫자는 다음 적이 나올 때까지 남은 턴이다.' });
@@ -358,8 +358,8 @@
         { id: 'it_fire', name: '화염의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_fire', price: 40, desc: '카드에 붙이면 범위 안의 적에게 화상 1' },
         { id: 'it_light', name: '가벼움의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_light', price: 60, desc: '카드에 붙이면 코스트 -1 (카드마다 한 번)' },
         { id: 'it_sharp2', name: '예리함 II의 주문서', icon: 'sp_scroll', kind: 'enchant', enchant: 'en_sharp2', price: 90, desc: '카드에 붙이면 주 수치 +5. 예리함 주문서 2장을 가방에서 합쳐도 만들어진다' },
-        { id: 'it_ring', name: '힘의 반지', icon: 'sp_ring', kind: 'relic', price: 80, bonus: { dmg: 1 }, status: '', n: 1, trigs: [], desc: '아티팩트. 주는 피해 +1' },
-        { id: 'it_hourglass', name: '모래시계', icon: 'sp_ring', kind: 'relic', price: 120, bonus: { hand: 1 }, status: '', n: 1, trigs: [], desc: '아티팩트. 손패 +1' },
+        { id: 'it_ring', name: '힘의 반지', icon: 'sp_ring', kind: 'relic', price: 80, bonus: { dmg: 1 }, status: '', n: 1, trigs: [], desc: '끼고 있으면 힘이 솟는다' },
+        { id: 'it_hourglass', name: '모래시계', icon: 'sp_ring', kind: 'relic', price: 120, bonus: { hand: 1 }, status: '', n: 1, trigs: [], desc: '시간이 조금 느리게 흐른다' },
         // 발동 효과(trigs)가 있는 아티팩트: "언제 → 무엇". every 는 "N번째마다"
         { id: 'it_drum', name: '전투 북', icon: 'sp_shield', kind: 'relic', price: 90, bonus: {}, status: '', n: 1, trigs: [{ when: 'battleStart', every: 1, do: 'status', status: 'st_power', n: 2 }], desc: '전투가 시작되면 힘이 솟는다' },
         { id: 'it_fang', name: '흡혈 송곳니', icon: 'sp_bite', kind: 'relic', price: 90, bonus: {}, status: '', n: 1, trigs: [{ when: 'kill', every: 1, do: 'heal', n: 2 }], desc: '쓰러진 적의 기운을 빨아들인다' },

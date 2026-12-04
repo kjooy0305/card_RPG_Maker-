@@ -19,6 +19,8 @@
     box.appendChild(U.row('대화 배경', bg));
     box.appendChild(U.row('게임 시간', U.sel(st, 'time', base ? TIME : [DEF].concat(TIME), o.live ? { after: o.live } : null)));
     if (base) {
+      box.appendChild(U.row('글자 속도', U.num(st, 'typeMs', { min: 0, max: 200 }), h('span', { className: 'hint' }, '글자 하나가 나오는 시간(1/1000초). 0이면 한 번에 표시. 20~40 정도면 타자기처럼 나오고, 누르면 바로 다 보입니다')));
+      box.appendChild(U.row('뒤 화면', '어둡게', U.num(st, 'dim', { min: 0, max: 0.9, step: 0.1 }), h('span', { className: 'hint' }, '배경이 "없음"일 때 대화 직전 화면을 얼마나 어둡게 할지. 0이면 그대로')));
       box.appendChild(U.row('대화 인물', U.chk(st, 'cast', '말하는 인물의 그림을 대화창 위에 크게 보여 준다', { def: true, after: o.live })));
       box.appendChild(U.row('', U.chk(st, 'hero', 'NPC 와 대화할 때 주인공도 왼쪽에 함께 선다', { def: true, after: o.live })));
     } else box.appendChild(U.row('대화 인물', U.sel(st, 'cast', [DEF, ['on', '보이기'], ['off', '숨기기 (표지판·상자 등)']], o.live ? { after: o.live } : null)));

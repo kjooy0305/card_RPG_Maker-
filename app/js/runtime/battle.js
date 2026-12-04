@@ -343,12 +343,14 @@
       const B = G.battle; if (!B) return;
       const max = X.rule('handMax', 10);
       for (let i = 0; i < n; i++) {
-        if (B.hand.length >= max) { if (B.fullT !== B.round) { B.fullT = B.round; X.toast('손이 가득 찼다 (최대 ' + max + '장)'); } return; }
+        const over = G.player.def.handOver === 'discard'; // 손이 가득 찼을 때: 못 뽑음(기본) / 넘친 카드는 버린 더미로
+        if (B.hand.length >= max && !over) { if (B.fullT !== B.round) { B.fullT = B.round; X.toast('손이 가득 찼다 (최대 ' + max + '장)'); } return; }
         if (!B.draw.length) { // 더미가 비면 버린 카드가 돌아온다. 순서대로 나오는 캐릭터는 버린 순서 그대로, 아니면 섞어서
           if (!B.discard.length) return;
           B.draw = B.drawRule === 'order' ? B.discard.reverse() : B.drawRule === 'cost' ? shuffle(B.discard).sort((a, b) => CE.instCost(P, b) - CE.instCost(P, a)) : shuffle(B.discard);
           B.discard = [];
         }
+        if (B.hand.length >= max) { const c = B.draw.pop(); B.discard.push(c); if (B.fullT !== B.round) { B.fullT = B.round; X.toast('손이 가득 차서 ' + c.def.name + ' 을(를) 버렸다'); } continue; }
         B.hand.push(B.draw.pop());
       }
     };

@@ -6,7 +6,7 @@
   const SLOTS = [['weapon', '무기'], ['armor', '방어구'], ['acc', '장신구']];
   CE.SLOTS = SLOTS;
   CE.bonusText = function (P, it) {
-    const o = it.bonus || {}, L = { maxHp: '최대 체력', energy: '에너지', move: '이동', hand: '손패', dmg: '주는 피해', block: '턴 시작 방어' }, out = [];
+    const o = it.bonus || {}, L = { maxHp: '최대 체력', energy: '에너지', move: '이동', hand: '손패', dmg: '주는 피해', block: '턴 시작 방어', shop: '상점 할인 %' }, out = [];
     for (const k in L) if (Number(o[k])) out.push(L[k] + (o[k] > 0 ? ' +' : ' ') + o[k]);
     const st = CE.byId(P.statuses, it.status); if (st) out.push('전투 시작 시 ' + st.name + ' ' + (it.n || 1));
     (it.trigs || []).forEach(t => out.push(CE.trigText(P, t))); // 아티팩트 발동 효과
@@ -18,6 +18,8 @@
     const SC = P.screens;
     const rarOf = (def) => CE.byId(P.rarities, def.rarity) || { name: '?', color: '#888888', weight: 1 };
     const back = () => { G.scene = 'field'; };
+    // 아이템 한 줄 설명: 아티팩트·장비는 실제 효과를 먼저 보여 준다
+    const itemLine = (it) => (it.kind === 'relic' || it.kind === 'equip') ? (CE.bonusText(P, it) || it.desc || '') : (it.desc || CE.bonusText(P, it));
     const head = (title) => {
       X.drawWorld(VH); X.dim(0.86);
       T.draw(ctx, title, 12, 10, { color: UI.accent, bold: true });
@@ -49,7 +51,7 @@
             ['손패 ' + val(c, 'handSize', 5) + '장 (최대 ' + val(c, 'handMax', 10) + ')', '#ffffff'], ['순서: ' + rule, '#8fd3ff'], ['나올 카드: ' + ((c.pool || []).length ? c.pool.length + '종' : '전체'), '#aab0c8']]
             .forEach((ln, j) => T.draw(ctx, ln[0], x + 8, y + 106 + j * 15, { color: ln[1], maxW: w - 12, maxLines: 1 }));
           const names = (c.deck || []).map(d => (CE.byId(P.cards, d.card) || {}).name).filter(Boolean).slice(0, 4).join(', ');
-          T.draw(ctx, names, x + 8, y + 188, { maxW: w - 16, color: '#8e94ab', maxLines: 3 });
+          T.draw(ctx, c.desc || names, x + 8, y + 188, { maxW: w - 16, color: c.desc ? '#d8dbe8' : '#8e94ab', maxLines: 3 });
           X.zone(x, y, w, 236, () => { X.sfx('click'); X.newGame(c.id); });
         });
         X.button(VW / 2 - 50, 318, 100, 22, '돌아가기', () => { G.scene = 'title'; }, { color: '#aab0c8' });
@@ -333,7 +335,7 @@
           X.panel(12, y, VW - 24, 26);
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
           T.draw(ctx, [{ t: it.name, bold: true }, { t: '  ×' + G.items[id], color: UI.accent }], 46, y + 2, {});
-          T.draw(ctx, it.desc || CE.bonusText(P, it), 46, y + 14, { color: '#8e94ab', maxW: 400, maxLines: 1 });
+          T.draw(ctx, itemLine(it), 46, y + 14, { color: '#8e94ab', maxW: 400, maxLines: 1 });
           if (['heal', 'card', 'code'].includes(it.kind)) X.button(VW - 80, y + 4, 62, 18, '쓰기', () => X.useItem(id));
           else if (it.kind === 'pack') X.button(VW - 80, y + 4, 62, 18, '열기', () => X.useItem(id), { color: '#ffb347' });
           else if (it.kind === 'equip') X.button(VW - 80, y + 4, 62, 18, '장비', () => X.equipItem(id), { color: '#8fd3ff' });
@@ -472,6 +474,10 @@
       return all.filter(o => pick.includes(o.i));
     }
     const sellPrice = (it) => Math.floor((Number(it.price) || 0) * (Number(shop && shop.rate) || Number(S.sellRate) || 50) / 100);
+    // 아티팩트·장비의 "상점 할인 %" 를 뺀 값 (최대 90%)
+    const cut = (price) => Math.ceil(price * (100 - Math.max(0, Math.min(90, X.bonus().shop))) / 100);
+    // 보관함의 카드를 팔 때 값: 등급이 높을수록, 강화할수록 비싸다 (설정의 cardSell × 등급 순서)
+    const cardSell = (c) => (Number(S.cardSell) || 8) * (Math.max(0, P.rarities.findIndex(r => r.id === c.def.rarity)) + 1) + (c.lv || 0) * 5;
     X.scenes.shop = {
       key(k) { if (k === 'Escape') back(); },
       wheel(d) { shopPage = Math.max(0, shopPage + d); },
@@ -491,15 +497,25 @@
           if (n > 10) { X.button(VW / 2 - 60, VH - 22, 40, 16, '◀', () => { shopPage = Math.max(0, shopPage - 1); }, { off: shopPage <= 0 }); T.draw(ctx, (shopPage + 1) + ' / ' + Math.ceil(n / 10), VW / 2, VH - 20, { color: '#aab0c8', align: 'center' }); X.button(VW / 2 + 20, VH - 22, 40, 16, '▶', () => { shopPage++; }, { off: shopPage >= Math.ceil(n / 10) - 1 }); }
         };
         if (shopTab === 'sell') { // 가진 아이템을 판다 (열쇠·값이 0인 것은 팔 수 없다)
-          const mine = Object.keys(G.items).map(id => CE.byId(P.items, id)).filter(it => it && it.kind !== 'key' && sellPrice(it) > 0);
-          if (!mine.length) T.draw(ctx, '팔 수 있는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
+          const mine = Object.keys(G.items).map(id => CE.byId(P.items, id)).filter(it => it && it.kind !== 'key' && sellPrice(it) > 0).concat(shop.buyCards === false ? [] : G.box.map(c => ({ inst: c })));
+          if (!mine.length) T.draw(ctx, '팔 수 있는 물건이 없다 (카드는 보관함에 든 것만 팔 수 있다)', VW / 2, 150, { color: '#8e94ab', align: 'center' });
           pager(mine.length);
           mine.slice(shopPage * 10, shopPage * 10 + 10).forEach((it, i) => {
+            if (it.inst) { // 보관함의 카드
+              const c = it.inst, y = 36 + i * 30, sp = X.sprite(c.def.art), price = cardSell(c);
+              X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
+              if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
+              T.draw(ctx, [{ t: c.def.name + (c.lv ? ' +' + c.lv : ''), bold: true, color: rarOf(c.def).color }, { t: '  카드 (보관함)', color: '#8e94ab' }], 46, y + 2, {});
+              T.draw(ctx, CE.cardText(c.def, CE.instBonus(P, c)).map(s => s.t).join(''), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
+              T.draw(ctx, '금 +' + price, VW - 90, y + 8, { color: '#7dff8a', align: 'right' });
+              X.button(VW - 80, y + 4, 62, 18, '팔기', () => { const k = G.box.indexOf(c); if (k >= 0) { G.box.splice(k, 1); G.gold += price; X.sfx('coin'); } }, { color: '#8fd3ff' });
+              return;
+            }
             const y = 36 + i * 30, sp = X.sprite(it.icon), price = sellPrice(it);
             X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
             if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
             T.draw(ctx, [{ t: it.name, bold: true }, { t: '  ×' + G.items[it.id], color: UI.accent }], 46, y + 2, {});
-            T.draw(ctx, it.desc || CE.bonusText(P, it), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
+            T.draw(ctx, itemLine(it), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
             T.draw(ctx, '금 +' + price, VW - 90, y + 8, { color: '#7dff8a', align: 'right' });
             X.button(VW - 80, y + 4, 62, 18, '팔기', () => { X.addItem(it.id, -1); G.gold += price; X.sfx('coin'); }, { color: '#8fd3ff' });
           });
@@ -510,14 +526,14 @@
         if (!goods.length) T.draw(ctx, '파는 물건이 없다', VW / 2, 150, { color: '#8e94ab', align: 'center' });
         pager(goods.length);
         goods.slice(shopPage * 10, shopPage * 10 + 10).forEach((o, i) => {
-          const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), price = Number(o.gd.price) || 0;
+          const y = 36 + i * 30, isCard = o.gd.kind === 'card', sp = X.sprite(isCard ? o.def.art : o.def.icon), price = cut(Number(o.gd.price) || 0);
           const stock = Number(o.gd.stock) || 0, skey = shopKey + ':' + o.i, left = stock > 0 ? Math.max(0, stock - (G.stock[skey] || 0)) : -1;
           X.panel(12, y, VW - 24, 26, X.hot(12, y, VW - 24, 26) ? '#20243a' : UI.panel);
           if (sp) ctx.drawImage(CE.spriteCanvas(sp), 16, y + 1, 24, 24);
           const own = isCard ? 0 : (G.items[o.def.id] || 0);
           T.draw(ctx, [{ t: o.def.name, bold: true, color: isCard ? rarOf(o.def).color : '#ffffff' }, { t: isCard ? '  카드' : '  ' + ({ relic: '아티팩트', equip: '장비' }[o.def.kind] || '아이템') + (own ? ' (가진 수 ' + own + ')' : ''), color: '#8e94ab' },
             left >= 0 ? { t: '  남은 수 ' + left, color: left ? '#ffb86b' : '#ff7a7a' } : { t: '' }], 46, y + 2, {});
-          T.draw(ctx, isCard ? CE.cardText(o.def).map(s => s.t).join('') : (o.def.desc || CE.bonusText(P, o.def)), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
+          T.draw(ctx, isCard ? CE.cardText(o.def).map(s => s.t).join('') : itemLine(o.def), 46, y + 14, { color: '#8e94ab', maxW: 420, maxLines: 1 });
           T.draw(ctx, '금 ' + price, VW - 90, y + 8, { color: G.gold >= price ? '#ffd75e' : '#ff7a7a', align: 'right' });
           const sold = !isCard && o.def.kind === 'relic' && G.relics.includes(o.def.id);
           X.button(VW - 80, y + 4, 62, 18, sold ? '보유' : left === 0 ? '품절' : '사기', () => {

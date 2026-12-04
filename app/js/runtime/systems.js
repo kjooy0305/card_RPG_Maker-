@@ -155,6 +155,9 @@
       const at = spots[X.rand(0, spots.length - 1)], u = X.spawnEnemy(ids[X.rand(0, ids.length - 1)], at.x, at.y);
       if (!u) return null;
       u.from = s.uid;
+      const made = G.spawn[s.key] || 0; // 갈수록 강해지는 스포너: 나온 수마다 체력 grow %, 추가 피해 growAtk 만큼 는다
+      if (Number(o.grow) > 0 && made) { u.maxHp = u.hp = Math.max(1, Math.round(u.hp * (1 + made * Number(o.grow) / 100))); }
+      if (Number(o.growAtk) > 0 && made) u.atk = (u.atk || 0) + Math.floor(made * Number(o.growAtk));
       if (o.loot === false) { u.gold = 0; u.exp = 0; }
       G.spawn[s.key] = (G.spawn[s.key] || 0) + 1; s.flashT = X.now;
       if (o.vanish && spLeft(s) <= 0) { s.alive = false; G.cleared[G.map.id][s.obj] = true; X.float(s, '사라짐', '#bfe9ff'); X.checkGates(); } // 다 내보내면 사라진다
@@ -184,6 +187,7 @@
       if (o.killKids) kids(s).forEach(k => { k.alive = false; X.float(k, '사라짐', '#bfe9ff'); });
       X.toast(s.name + ' 파괴!', '#7dff8a'); G.shakeT = X.now + 250;
       if (o.sw) X.setSwitch(o.sw, true);
+      X.questEvent('spawner', '', 1);
       X.emit('spawnerDestroyed', { spawner: s });
     };
 
@@ -227,16 +231,19 @@
     // 맵 오브젝트 { type:'gate', x, y, w, h, tile(바뀔 타일), height(''=그대로), keepDeco, cond, text, cam }
     // 벽을 길로 바꾸면 새 통로가 생기고, 길을 벽으로 바꾸면 길이 막힌다. 한 번 열린 통로는 저장에 남는다(G.opened).
     function openGate(o, i, quiet) {
-      const m = G.map, w = Math.max(1, Number(o.w) || 1), h = Math.max(1, Number(o.h) || 1), hasTile = !!CE.byId(P.tiles, o.tile);
+      const m = G.map, w = Math.max(1, Number(o.w) || 1), h = Math.max(1, Number(o.h) || 1), hasTile = !!CE.byId(P.tiles, o.tile), cells = [];
       for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) {
         if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue;
+        cells.push([x, y]);
         const k = y * m.w + x;
         if (hasTile) m.cells[k] = o.tile;
         if (!o.keepDeco) m.deco[k] = '';
         if (o.height !== '' && o.height != null) m.heights[k] = Math.max(0, Math.min(3, Number(o.height) || 0));
       }
       if (quiet) return;
-      X.toast(o.text || '새로운 길이 열렸다!', '#7dff8a'); X.sfx('door');
+      X.toast(o.text || '새로운 길이 열렸다!', '#7dff8a');
+      if (CE.byId(P.sounds, o.sound)) X.sfxId(o.sound); else X.sfx('door');
+      if (CE.byId(P.effects, o.effect)) X.playEffect(o.effect, cells); // 열리는 칸마다 이펙트
       G.shakeT = X.now + 350; G.flash = { color: '#ffffff', t: X.now };
       if (o.cam !== false && G.scene === 'field' && !G.battle && !X.opts.fast && !X.opts.headless) { // 열린 곳을 잠깐 비춰 준다
         const lock = G.camLock = { x: o.x + (w - 1) / 2, y: o.y + (h - 1) / 2 };
