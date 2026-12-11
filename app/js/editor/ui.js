@@ -263,5 +263,82 @@
   const group = (title, count, onAdd, kids) => h('div', { className: 'group' }, h('div', { className: 'gh' }, h('b', null, title), count != null ? ' ' + count : '',
     onAdd && h('span', { style: 'margin-left:auto' }, btn('+', (e) => { e.stopPropagation(); onAdd(); }, 'mini', title + ' 추가'))), kids);
 
-  CE.ui = { h, txt, num, sel, chk, col, row, btn, pick, modal, ask, sure, menu, status, thumb, spritePick, cellGrid, pixelEditor, resizePx, item, group };
+  /* ---------- 폴더 목록 (맵·대화·타일처럼 수백~수천 개를 폴더로 나눠 보는 목록) ----------
+     o = { key(열림 상태·검색어를 기억할 이름), items, folderOf(it) → 'a/b', setFolder(it, f), isOn(it), onPick(it), row(it) → [DOM·글자…],
+           onAdd(folder)(없으면 + 버튼 없음), text(it)(찾기에 쓸 글, 기본 it.name), empty }
+     폴더는 '/' 로 겹친다. 닫힌 폴더의 안은 그리지 않으므로 아주 많아도 느려지지 않는다. 항목을 끌어 폴더 이름 위에 놓으면 옮겨진다. */
+  const fstate = {};
+  let dragging = null;
+  const fnorm = (f) => String(f || '').split('/').map(x => x.trim()).filter(Boolean).join('/');
+  function folderList(o) {
+    const st = fstate[o.key] || (fstate[o.key] = { open: {}, q: '', more: {}, extra: [] });
+    const text = (it) => String(o.text ? o.text(it) : it.name || '');
+    const body = h('div');
+    const again = () => { ed.touch(); ed.render(); };
+    const move = (it, f) => { o.setFolder(it, fnorm(f)); };
+    function draw() {
+      body.textContent = '';
+      const q = st.q.trim().toLowerCase(), items = q ? o.items.filter(it => text(it).toLowerCase().includes(q)) : o.items;
+      const root = { path: '', kids: {}, items: [], n: 0, sel: false };
+      const node = (path) => { let nd = root; if (path) path.split('/').forEach((seg, i, a) => { nd = nd.kids[seg] || (nd.kids[seg] = { name: seg, path: a.slice(0, i + 1).join('/'), kids: {}, items: [], n: 0, sel: false }); }); return nd; };
+      if (!q) st.extra.forEach(f => node(f));
+      items.forEach(it => { node(fnorm(o.folderOf(it))).items.push(it); });
+      const tally = (nd) => { nd.n = nd.items.length; nd.sel = nd.items.some(it => o.isOn && o.isOn(it)); Object.values(nd.kids).forEach(k => { tally(k); nd.n += k.n; nd.sel = nd.sel || k.sel; }); };
+      tally(root);
+      const few = o.items.length <= 40;
+      const rows = (nd, into, depth) => {
+        const lim = st.more[nd.path] || 200;
+        nd.items.slice(0, lim).forEach(it => {
+          const el = item(o.isOn && o.isOn(it), () => o.onPick(it), o.row(it));
+          el.style.paddingLeft = (6 + depth * 12) + 'px';
+          if (o.setFolder) { el.draggable = true; el.addEventListener('dragstart', (e) => { dragging = { key: o.key, it }; try { e.dataTransfer.setData('text/plain', text(it)); } catch (err) { /* 무시 */ } }); }
+          into.appendChild(el);
+        });
+        if (nd.items.length > lim) into.appendChild(btn('… ' + (nd.items.length - lim) + '개 더 보기', () => { st.more[nd.path] = lim + 400; draw(); }, 'mini'));
+      };
+      const dropOn = (el, path) => {
+        if (!o.setFolder) return;
+        el.addEventListener('dragover', (e) => { if (dragging && dragging.key === o.key) { e.preventDefault(); el.classList.add('drop'); } });
+        el.addEventListener('dragleave', () => el.classList.remove('drop'));
+        el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('drop'); if (!dragging || dragging.key !== o.key) return; move(dragging.it, path); dragging = null; st.open[path] = true; again(); });
+      };
+      const walk = (nd, into, depth) => {
+        Object.keys(nd.kids).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })).forEach(k => {
+          const kid = nd.kids[k], open = q ? true : st.open[kid.path] != null ? st.open[kid.path] : (few || kid.sel);
+          const head = h('div', { className: 'gh fold', style: 'padding-left:' + (2 + depth * 12) + 'px', onclick: () => { st.open[kid.path] = !open; draw(); } },
+            open ? '▾ ' : '▸ ', h('b', null, '📁 ' + kid.name), h('span', { className: 'sub' }, ' ' + kid.n),
+            h('span', { style: 'margin-left:auto;white-space:nowrap' },
+              o.onAdd && btn('+', (e) => { e.stopPropagation(); st.open[kid.path] = true; o.onAdd(kid.path); }, 'mini', '이 폴더에 새로 만들기'),
+              o.setFolder && btn('✎', async (e) => {
+                e.stopPropagation();
+                const to = await ask('폴더 이름 바꾸기 · 옮기기', kid.path, '"/" 로 폴더 안의 폴더를 만듭니다 (예: 1스테이지/전투방). 안에 든 것이 모두 함께 옮겨집니다.');
+                if (to == null || fnorm(to) === kid.path) return;
+                const np = fnorm(to);
+                o.items.forEach(it => { const f = fnorm(o.folderOf(it)); if (f === kid.path || f.indexOf(kid.path + '/') === 0) move(it, np + f.slice(kid.path.length)); });
+                st.extra = st.extra.map(f => f === kid.path || f.indexOf(kid.path + '/') === 0 ? fnorm(np + f.slice(kid.path.length)) : f).filter(Boolean); st.open[np] = true; again();
+              }, 'mini', '폴더 이름 바꾸기 · 다른 폴더 안으로 옮기기')));
+          dropOn(head, kid.path);
+          into.appendChild(head);
+          if (open) { walk(kid, into, depth + 1); rows(kid, into, depth + 1); }
+        });
+      };
+      walk(root, body, 0);
+      if (Object.keys(root.kids).length && o.setFolder) { const top = h('div', { className: 'gh fold sub' }, '(폴더 밖)', h('span', { className: 'sub' }, ' ' + root.items.length)); dropOn(top, ''); body.appendChild(top); }
+      rows(root, body, 0);
+      if (!items.length && !Object.keys(root.kids).length) body.appendChild(h('div', { className: 'hint' }, q ? '찾는 것이 없습니다.' : (o.empty || '아직 없습니다.')));
+    }
+    draw();
+    return h('div', { className: 'folders' },
+      h('div', { className: 'bar' }, h('input', { type: 'text', className: 'grow', placeholder: '찾기', value: st.q, oninput: (e) => { st.q = e.target.value; draw(); } }),
+        o.setFolder && btn('+ 폴더', async () => { const f = fnorm(await ask('새 폴더 이름', '', '"/" 로 폴더 안의 폴더를 만듭니다 (예: 1스테이지/전투방). 만든 뒤 항목을 끌어다 놓거나 폴더의 + 를 누르세요.')); if (!f) return; if (!st.extra.includes(f)) st.extra.push(f); st.open[f] = true; draw(); }, 'mini')),
+      body);
+  }
+  // 폴더 이름 입력칸 (이미 있는 폴더가 자동 완성으로 뜬다)
+  function folderInput(obj, key, items, o) {
+    const id = 'fd' + Math.random().toString(36).slice(2, 7);
+    return [txt(obj, key, Object.assign({ ph: '(폴더 없음)  예: 1스테이지/전투방', attrs: { list: id, onchange: () => { obj[key] = fnorm(obj[key]); ed.render(); } } }, o)),
+      h('datalist', { id }, [...new Set((items || []).map(x => fnorm(x.folder)).filter(Boolean))].sort().map(v => h('option', { value: v })))];
+  }
+
+  CE.ui = { h, txt, num, sel, chk, col, row, btn, pick, modal, ask, sure, menu, status, thumb, spritePick, cellGrid, pixelEditor, resizePx, item, group, folderList, folderInput, fnorm };
 })();

@@ -1,10 +1,14 @@
-/* 이펙트 탭(공격 이펙트·기믹(상태)·덫), 화면 탭, 코드 탭(색 강조·자동 완성) */
+/* 이펙트 탭(공격 이펙트·기믹(상태)·설치형 구조물), 화면 탭, 코드 탭(색 강조·자동 완성) */
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const nameDone = { onchange: () => ed.render() };
 
-  /* ---------- 이펙트 · 기믹 · 덫 ---------- */
+  /* ---------- 이펙트 · 기믹 · 설치형 구조물(덫·포탑·장애물·토템) ---------- */
+  const SKINDS = [['trap', '덫 (밟으면 발동)'], ['turret', '포탑 (턴마다 사거리 안의 상대를 공격)'], ['wall', '장애물 (길을 막음)'], ['totem', '토템 (턴마다 주변 같은 편에게 효과)']];
+  const KIND_NAME = { trap: '덫', turret: '포탑', wall: '장애물', totem: '토템' };
+  const newStruct = (kind) => Object.assign({ id: CE.uid('tr'), name: '새 ' + KIND_NAME[kind], kind, sprite: '', when: 'enter', who: 'foe', effects: [{ type: 'damage', n: 4 }], uses: kind === 'trap' ? 1 : 0, hp: 0, turns: 0, hidden: false },
+    kind === 'turret' ? { range: 3, every: 1, hp: 8, effects: [{ type: 'damage', n: 3 }] } : kind === 'wall' ? { hp: 10, effects: [] } : kind === 'totem' ? { radius: 1, every: 1, hp: 6, effects: [{ type: 'heal', n: 2 }] } : {});
   const KINDS = [['attack', '공격'], ['buff', '강화·회복'], ['etc', '기타']];
   const ST_KINDS = [['trigger', '직접 정하기 (언제 → 무엇)'], ['dot', '지속 피해 (턴 시작에 수치만큼 피해)'], ['stun', '기절 (행동 불가)'], ['power', '힘 (주는 피해 증가)'], ['vuln', '취약 (받는 피해 증가)'], ['root', '속박 (이동 불가)'], ['mark', '표시만 (코드에서 활용)']];
   const WHEN = [['turnStart', '자기 턴이 시작될 때'], ['turnEnd', '자기 턴이 끝날 때'], ['move', '한 칸 움직일 때마다'], ['attack', '공격이 맞을 때마다'], ['hurt', '피해를 받을 때마다'], ['play', '카드를 쓸 때마다'], ['kill', '적을 쓰러뜨릴 때'], ['death', '자신이 쓰러질 때'], ['expire', '이 기믹이 사라질 때'], ['summon', '소환수를 부를 때']];
@@ -24,8 +28,11 @@
         P.effects.map(e => U.item(s.fx === 'e:' + e.id, pickIt('e:' + e.id), U.thumb(CE.byId(P.sprites, (e.frames || [])[1] || (e.frames || [])[0]), 24), e.name, h('span', { className: 'sub' }, lab(KINDS, e.kind))))));
       list.appendChild(U.group('기믹 (상태 효과)', P.statuses.length, () => { const e = { id: CE.uid('st'), name: '새 기믹', icon: '', kind: 'trigger', when: 'turnStart', do: 'hurtSelf', fixed: 1, decay: 'turn', desc: '' }; P.statuses.push(e); s.fx = 's:' + e.id; ed.touch(); ed.render(); },
         P.statuses.map(e => U.item(s.fx === 's:' + e.id, pickIt('s:' + e.id), U.thumb(CE.byId(P.sprites, e.icon), 24), e.name))));
-      list.appendChild(U.group('덫', P.traps.length, () => { const e = { id: CE.uid('tr'), name: '새 덫', sprite: '', when: 'enter', who: 'foe', effects: [{ type: 'damage', n: 4 }], uses: 1, hp: 0, turns: 0, hidden: false }; P.traps.push(e); s.fx = 't:' + e.id; ed.touch(); ed.render(); },
-        P.traps.map(e => U.item(s.fx === 't:' + e.id, pickIt('t:' + e.id), U.thumb(CE.byId(P.sprites, e.sprite), 24), e.name, h('span', { className: 'sub' }, e.uses > 0 ? e.uses + '회' : '계속')))));
+      // 설치형 구조물: + 를 누르면 종류(덫·포탑·장애물·토템)를 고른다
+      const addStruct = (kind) => { const e = newStruct(kind); P.traps.push(e); s.fx = 't:' + e.id; ed.touch(); ed.render(); };
+      const sg = U.group('설치형 구조물', P.traps.length, (ev) => { const at = (ev && ev.target) || document.body; U.menu(at, SKINDS.map(k => [k[1], () => addStruct(k[0])])); },
+        P.traps.map(e => U.item(s.fx === 't:' + e.id, pickIt('t:' + e.id), U.thumb(CE.byId(P.sprites, e.sprite), 24), e.name, h('span', { className: 'sub' }, (KIND_NAME[e.kind || 'trap'] || '') + (e.uses > 0 ? ' ' + e.uses + '회' : '')))));
+      list.appendChild(sg);
       list.appendChild(U.group('속성', P.elements.length, () => { const e = { id: CE.uid('el'), name: '새 속성', color: '#ffcd75', strong: [] }; P.elements.push(e); s.fx = 'l:' + e.id; ed.touch(); ed.render(); },
         P.elements.map(e => U.item(s.fx === 'l:' + e.id, pickIt('l:' + e.id), h('span', { style: 'color:' + e.color }, '■'), e.name))));
       main.appendChild(list);
@@ -103,24 +110,44 @@
         side.appendChild(h('h3', null, '이 기믹을 거는 카드')); side.appendChild(h('div', { className: 'hint' }, users.join(', ') || '없음'));
         side.appendChild(h('h3', null, '코드에서')); side.appendChild(h('div', { className: 'hint' }, "api.addStatus(대상, '" + st.id + "', 수치)"));
       } else if (tr) {
-        head('덫 편집', async () => {
-          if (!await U.sure('"' + tr.name + '" 덫을 지울까요?')) return;
+        if (!tr.kind) tr.kind = 'trap';
+        const kind = tr.kind, KN = KIND_NAME[kind] || '설치물';
+        head('설치형 구조물 편집 — ' + KN, async () => {
+          if (!await U.sure('"' + tr.name + '" 을(를) 지울까요? 맵에 놓인 것도 함께 지워집니다.')) return;
           P.traps.splice(P.traps.indexOf(tr), 1); P.maps.forEach(m => { m.objects = m.objects.filter(o => !(o.type === 'trap' && o.trap === tr.id)); }); s.fx = ''; ed.touch(); ed.render();
         });
         f.appendChild(U.row('이름', U.txt(tr, 'name', { attrs: nameDone })));
-        f.appendChild(U.row('그림', U.spritePick(tr, 'sprite', { cat: 'effect' })));
-        f.appendChild(U.row('발동', U.sel(tr, 'when', [['enter', '누가 그 칸에 들어설 때'], ['turnStart', '그 칸 위에서 턴을 시작할 때']]), U.sel(tr, 'who', [['foe', '설치한 쪽의 적만'], ['any', '누구든']])));
-        f.appendChild(U.row('사용 횟수', U.num(tr, 'uses', { min: 0, max: 99, attrs: nameDone }), h('span', { className: 'hint' }, '이만큼 발동하면 사라짐. 0이면 계속 남음')));
-        f.appendChild(U.row('내구도', U.num(tr, 'hp', { min: 0, max: 999 }), h('span', { className: 'hint' }, '상대의 공격 범위에 들면 피해만큼 깎이고 0이 되면 부서짐. 0이면 부술 수 없음')));
-        f.appendChild(U.row('지속 턴', U.num(tr, 'turns', { min: 0, max: 99 }), h('span', { className: 'hint' }, '이 턴 수가 지나면 사라짐. 0이면 전투 끝까지')));
-        f.appendChild(U.row('숨김', U.chk(tr, 'hidden', '상대 쪽 덫은 화면에 보이지 않는다 (옆 칸까지 가면 발견)'), h('span', { className: 'lbl' }, '소리'), U.pick(tr, 'sound', P.sounds)));
-        f.appendChild(U.row('폭발 반경', U.num(tr, 'radius', { min: 0, max: 4 }), h('span', { className: 'hint' }, '0이면 밟은 캐릭터만. 1 이상이면 그 거리 안 모두가 휘말림'), h('span', { className: 'lbl' }, '이펙트'), U.pick(tr, 'effect', P.effects)));
-        f.appendChild(h('h3', null, '밟았을 때 효과'));
-        f.appendChild(CE.effectTable(P, tr.effects, { types: ['damage', 'status', 'heal'], noTarget: true }));
-        f.appendChild(h('div', { className: 'hint' }, '카드로 설치할 때 그 카드의 수치가 첫 번째 효과의 값(위력)이 됩니다. 맵에 미리 깔아 두는 덫은 여기 적은 값을 씁니다 ("맵" 탭 → 오브젝트 → 바닥 덫).'));
+        f.appendChild(U.row('종류', U.sel(tr, 'kind', SKINDS, { after: () => { if (!tr.kind) tr.kind = 'trap'; if ((tr.kind === 'turret' || tr.kind === 'wall') && !tr.hp) tr.hp = 8; if (tr.kind === 'turret' && !tr.range) tr.range = 3; if (tr.kind === 'totem' && !tr.radius) tr.radius = 1; ed.render(); } })));
+        if (!tr.kind) tr.kind = 'trap';
+        f.appendChild(U.row('그림', U.spritePick(tr, 'sprite', { cat: 'effect' }), h('span', { className: 'hint' }, '비우면 종류에 맞는 기본 모양으로 그립니다')));
+        if (kind === 'trap') {
+          f.appendChild(U.row('발동', U.sel(tr, 'when', [['enter', '누가 그 칸에 들어설 때'], ['turnStart', '그 칸 위에서 턴을 시작할 때']]), U.sel(tr, 'who', [['foe', '설치한 쪽의 적만'], ['any', '누구든']])));
+          f.appendChild(U.row('사용 횟수', U.num(tr, 'uses', { min: 0, max: 99, attrs: nameDone }), h('span', { className: 'hint' }, '이만큼 발동하면 사라짐. 0이면 계속 남음')));
+          f.appendChild(U.row('숨김', U.chk(tr, 'hidden', '상대 쪽 덫은 화면에 보이지 않는다 (옆 칸까지 가면 발견)')));
+          f.appendChild(U.row('폭발 반경', U.num(tr, 'radius', { min: 0, max: 4 }), h('span', { className: 'hint' }, '0이면 밟은 캐릭터만. 1 이상이면 그 거리 안 모두가 휘말림')));
+        } else if (kind === 'turret') {
+          f.appendChild(U.row('사거리', U.num(tr, 'range', { min: 1, max: 12 }), h('span', { className: 'hint' }, '이 칸 수 안에서 가장 가까운 상대를 노린다')));
+          f.appendChild(U.row('몇 턴마다', U.num(tr, 'every', { min: 1, max: 9 }), h('span', { className: 'lbl' }, '퍼지는 반경'), U.num(tr, 'radius', { min: 0, max: 3 }), h('span', { className: 'hint' }, '0이면 노린 칸만')));
+          f.appendChild(U.row('예고 단계', U.num(tr, 'windup', { min: 0, max: 9, blank: true, ph: '기본' }), h('span', { className: 'hint' }, '상대 편 포탑은 맞을 칸을 붉게 예고한 뒤 쏜다. 비우면 "화면·설정"의 예고 단계. 내가 설치한 포탑은 바로 쏜다')));
+          f.appendChild(U.row('쏘는 횟수', U.num(tr, 'uses', { min: 0, max: 99 }), h('span', { className: 'hint' }, '이만큼 쏘면 사라짐. 0이면 계속 쏜다')));
+        } else if (kind === 'totem') {
+          f.appendChild(U.row('닿는 반경', U.num(tr, 'radius', { min: 1, max: 6 }), h('span', { className: 'lbl' }, '몇 턴마다'), U.num(tr, 'every', { min: 1, max: 9 })));
+          f.appendChild(U.row('발동 횟수', U.num(tr, 'uses', { min: 0, max: 99 }), h('span', { className: 'hint' }, '0이면 계속')));
+        } else f.appendChild(h('div', { className: 'hint' }, '장애물은 그 칸을 지나갈 수 없게 막습니다. 공격으로 내구도를 0으로 만들면 부서집니다.'));
+        f.appendChild(U.row('내구도', U.num(tr, 'hp', { min: 0, max: 999 }), h('span', { className: 'hint' }, kind === 'trap' ? '상대의 공격 범위에 들면 피해만큼 깎이고 0이 되면 부서짐. 0이면 부술 수 없음' : '공격을 받으면 깎이고 0이 되면 부서짐 (0으로 두면 6)')));
+        f.appendChild(U.row('지속 턴', U.num(tr, 'turns', { min: 0, max: 99 }), h('span', { className: 'hint' }, '이 턴 수가 지나면 사라짐. 0이면 전투 끝까지'), h('span', { className: 'lbl' }, '소리'), U.pick(tr, 'sound', P.sounds), h('span', { className: 'lbl' }, '이펙트'), U.pick(tr, 'effect', P.effects)));
+        if (kind !== 'wall') {
+          f.appendChild(h('h3', null, kind === 'trap' ? '밟았을 때 효과' : kind === 'turret' ? '쏜 곳에 주는 효과' : '주변 같은 편에게 주는 효과'));
+          f.appendChild(CE.effectTable(P, tr.effects, { types: kind === 'totem' ? ['heal', 'block', 'status', 'damage'] : ['damage', 'status', 'heal'], noTarget: true }));
+        }
+        f.appendChild(h('div', { className: 'hint' }, '카드의 "설치" 효과와 맵에 놓는 설치물이 이 정의 하나를 같이 씁니다 — 여기서 고치면 둘 다 바뀝니다. 다만 카드로 설치할 때는 그 카드의 수치가 첫 번째 효과의 값(위력)이 됩니다(카드 수치를 0으로 두면 여기 적은 값). 맵에 미리 놓는 것은 "맵" 탭의 오브젝트에서 놓습니다.'));
         side.appendChild(h('h3', null, '모습')); side.appendChild(U.thumb(CE.byId(P.sprites, tr.sprite), 96));
-        const users = P.cards.filter(c => c.effects.some(e => e.type === 'trap' && e.trap === tr.id)).map(c => c.name);
-        side.appendChild(h('h3', null, '이 덫을 설치하는 카드')); side.appendChild(h('div', { className: 'hint' }, users.join(', ') || '없음. 카드의 효과에서 "덫 설치"를 고르세요.'));
+        const users = P.cards.filter(c => c.effects.some(e => e.type === 'trap' && e.trap === tr.id));
+        side.appendChild(h('h3', null, '이것을 설치하는 카드'));
+        if (users.length) users.forEach(c => side.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, h('span', { className: 'grow' }, c.name + ' (수치 ' + ((c.effects.find(e => e.type === 'trap' && e.trap === tr.id) || {}).value || 0) + ' = ' + CE.cardValue(c, (c.effects.find(e => e.type === 'trap' && e.trap === tr.id) || {}).value) + ')'), U.btn('카드 열기', () => { ed.sel.card = c.id; ed.tab = 'cards'; ed.render(); }, 'mini'))));
+        else side.appendChild(h('div', { className: 'hint' }, '없음. 카드의 효과에서 "설치"를 고르세요.'));
+        const placed = []; P.maps.forEach(m => { const n = (m.objects || []).filter(o => o.type === 'trap' && o.trap === tr.id).length; if (n) placed.push(m.name + ' ×' + n); });
+        side.appendChild(h('h3', null, '맵에 놓인 곳')); side.appendChild(h('div', { className: 'hint' }, placed.join(', ') || '없음'));
         side.appendChild(h('h3', null, '코드에서')); side.appendChild(h('div', { className: 'hint' }, "api.placeTrap('" + tr.id + "', x, y, 위력)"));
       } else if (el) {
         el.strong = el.strong || [];
@@ -142,6 +169,72 @@
   };
 
   /* ---------- 화면 · 게임 설정 ---------- */
+  // 카드 탭에 끼워 넣는 칸: 적이 이 카드를 쓸 때의 예고 단계, 화면 밖 공격
+  CE.cardExtraForm = (c) => h('div', null,
+    U.row('예고 단계', U.num(c, 'windup', { min: 0, max: 9, blank: true, ph: '기본' }), h('span', { className: 'hint' }, '적이 이 카드를 쓸 때 몇 단계째에 타격하나. 비우면 "화면·설정"의 값(기본 3), 1이면 예고 없이 바로. 큰 기술일수록 길게')),
+    U.row('화면 밖 공격', U.chk(c, 'far', '거리와 상관없이 상대가 선 칸을 노린다 (멀리 있는 적·보스의 포격)'), h('span', { className: 'hint' }, '아래 "쓸 수 있는 칸"은 무시됩니다. 맞는 범위는 그대로')));
+  // 캐릭터 탭(적)에 끼워 넣는 칸: 보스 기믹 (runtime/boss.js)
+  CE.bossForm = (c) => {
+    const box = h('div', null, h('h3', null, '보스 기믹'));
+    box.appendChild(U.row('기믹', U.sel(c, 'gimmick', Object.entries(CE.GIMMICKS || { '': '없음' }), { after: () => ed.render() })));
+    if (c.gimmick === 'creep') {
+      box.appendChild(U.row('번지기', U.num(c, 'gEvery', { min: 1, max: 9, blank: true, ph: '1' }), '턴마다 · 조각 최대', U.num(c, 'gMax', { min: 1, max: 60, blank: true, ph: '12' }), '개'));
+      box.appendChild(U.row('조각 체력', U.num(c, 'gHp', { min: 0, max: 999, blank: true, ph: '본체의 1/5' }), h('span', { className: 'lbl' }, '삼키는 피해'), U.num(c, 'gDmg', { min: 0, max: 99, blank: true, ph: '3' })));
+      box.appendChild(h('div', { className: 'hint' }, '한 칸짜리 몬스터가 옆 칸으로 점점 퍼집니다. 번질 칸은 보라색으로 먼저 예고되고, 그 칸에 서 있으면 조각이 생기는 대신 피해를 받습니다. 조각은 가까이 온 상대를 공격하고, 본체를 쓰러뜨리면 모두 사라집니다. 본체는 움직이지 않습니다.'));
+    } else if (c.gimmick === 'worm') {
+      box.appendChild(U.row('마디 수', U.num(c, 'gLen', { min: 1, max: 12, blank: true, ph: '4' }), h('span', { className: 'lbl' }, '마디가 맞으면'), U.num(c, 'gSeg', { min: 1, max: 200, blank: true, ph: '50' }), '% 피해'));
+      box.appendChild(U.row('솟구치기', U.num(c, 'gBurrow', { min: 0, max: 9, blank: true, ph: '0' }), '턴마다 (0 = 안 함) · 피해', U.num(c, 'gDmg', { min: 0, max: 99, blank: true, ph: '6' })));
+      box.appendChild(h('div', { className: 'hint' }, '머리 뒤로 마디가 줄줄이 따라옵니다. 마디를 때리면 본체가 그 비율만큼 피해를 받으므로, 여러 마디를 한꺼번에 맞히는 범위 공격이 잘 듣습니다. 솟구치기는 상대가 선 칸과 그 둘레를 예고한 뒤 그 자리로 뚫고 올라옵니다.'));
+    }
+    return box;
+  };
+
+  /* ---------- 샘플 게임에 덧붙이는 시연: 설치형 구조물(포탑·장애물·토템), 화면 밖 공격, 보스 기믹(번지는 픽셀·웜) ---------- */
+  function addDemo(P) {
+    if (CE.byId(P.maps, 'm_lab') || !CE.byId(P.maps, 'm_forest')) return P;
+    const dia = (r) => { const o = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if ((x || y) && Math.abs(x) + Math.abs(y) <= r) o.push([x, y]); return o; };
+    const pic = (id, name, cat, rows, pal) => { const px = []; rows.forEach(r => [...r].forEach(c => px.push(pal[c] || 0))); P.sprites.push({ id, name, cat, folder: '캐릭터/보스', w: rows[0].length, h: rows.length, px }); return id; };
+    const rar = (P.rarities.find(r => /rare|희귀/.test(r.id + r.name)) || P.rarities[1] || P.rarities[0] || {}).id, low = (P.rarities[0] || {}).id;
+    pic('sp_creep', '번지는 픽셀', 'char', ['pppppppppppppppp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqwwqqqqqqwwqqp', 'pqqwkqqqqqqwkqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqkkkkkkqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pqqqqqqqqqqqqqqp', 'pppppppppppppppp'], { p: '#5d275d', q: '#b455ff', w: '#ffffff', k: '#1a1c2c' });
+    pic('sp_worm', '모래 웜', 'char', ['....bbbbbbbb....', '..bbyyyyyyyybb..', '.byyyyyyyyyyyyb.', '.byywwyyyywwyyb.', 'byyywkyyyywkyyyb', 'byyyyyyyyyyyyyyb', 'byyyyyyyyyyyyyyb', 'byyykkkkkkkkyyyb', 'byyykwkwkwkkyyyb', 'byyykkkkkkkkyyyb', 'byyyyyyyyyyyyyyb', '.byyyyyyyyyyyyb.', '.byyyyyyyyyyyyb.', '..bbyyyyyyyybb..', '....bbbbbbbb....', '................'], { b: '#733e39', y: '#d9a066', w: '#ffffff', k: '#1a1c2c' });
+    // 설치형 구조물
+    P.traps.push(
+      { id: 'tr_turret', name: '화살 포탑', kind: 'turret', sprite: '', range: 4, every: 1, radius: 0, hp: 8, uses: 0, turns: 0, effects: [{ type: 'damage', n: 3 }] },
+      { id: 'tr_wall', name: '바리케이드', kind: 'wall', sprite: '', hp: 10, uses: 0, turns: 0, effects: [] },
+      { id: 'tr_totem', name: '치유 토템', kind: 'totem', sprite: '', radius: 2, every: 1, hp: 6, uses: 0, turns: 4, effects: [{ type: 'heal', n: 2 }] });
+    const card = (o) => P.cards.push(Object.assign({ rarity: rar, cost: 1, art: '', values: [], text: '', effects: [], reach: [[0, 0]], area: [[0, 0]], effect: '', keywords: [], upgrade: {}, rotate: true, folder: '설치물·보스 시연' }, o));
+    card({ id: 'c_turret', name: '포탑 설치', type: 'trap', cost: 2, values: [{ k: '위력', v: 3 }], text: '2칸 안에 화살 포탑 설치. 턴마다 4칸 안의 적에게 {위력} 피해 (내구도 8)', effects: [{ type: 'trap', value: '위력', trap: 'tr_turret' }], reach: dia(2) });
+    card({ id: 'c_barricade', name: '바리케이드', type: 'trap', cost: 1, text: '2칸 안에 길을 막는 바리케이드 설치 (내구도 10)', effects: [{ type: 'trap', value: 0, trap: 'tr_wall' }], reach: dia(2) });
+    card({ id: 'c_totem', name: '치유 토템', type: 'trap', cost: 1, text: '2칸 안에 토템 설치. 4턴 동안 턴마다 주변 2칸의 아군 체력 2 회복', effects: [{ type: 'trap', value: 0, trap: 'tr_totem' }], reach: dia(2) });
+    // 적 전용: 화면 밖 공격(far) — 거리와 상관없이 상대가 선 칸과 그 둘레를 예고한 뒤 포격한다
+    card({ id: 'e_mortar', name: '포격', rarity: low, type: 'attack', reward: false, values: [{ k: '피해', v: 5 }], text: '어디에 있든 상대가 선 칸과 둘레에 {피해} 피해', effects: [{ type: 'damage', value: '피해', target: 'all' }], far: true, windup: 3, area: [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]], rotate: false, effect: 'fx_burst' });
+    const bite = (P.chars.find(c => c.id === 'ch_slime') || { deck: [] }).deck;
+    P.chars.push(
+      { id: 'ch_creep', name: '번지는 픽셀', side: 'enemy', sprite: 'sp_creep', hp: 26, move: 0, energy: 1, aggro: 5, ai: 'guard', gold: 40, exp: 30, deck: JSON.parse(JSON.stringify(bite)), gimmick: 'creep', gEvery: 1, gMax: 10, gHp: 5, gDmg: 3, desc: '한 칸짜리 몬스터. 옆 칸으로 점점 번진다. 본체를 쓰러뜨리면 모두 사라진다.' },
+      { id: 'ch_worm', name: '모래 웜', side: 'enemy', sprite: 'sp_worm', hp: 45, move: 2, energy: 1, aggro: 5, ai: 'rush', gold: 60, exp: 40, deck: JSON.parse(JSON.stringify(bite)), gimmick: 'worm', gLen: 4, gSeg: 50, gBurrow: 3, gDmg: 6, desc: '긴 몸통이 머리를 따라온다. 마디를 여럿 맞히면 본체가 크게 다친다. 3턴마다 땅속에서 솟구친다.' },
+      { id: 'ch_mortar', name: '포격수', side: 'enemy', sprite: (P.chars.find(c => c.id === 'ch_goblin') || {}).sprite || '', hp: 8, move: 0, energy: 1, aggro: 3, ai: 'guard', gold: 15, exp: 10, deck: [{ card: 'e_mortar', n: 1 }], desc: '화면 밖에서 포격한다. 붉은 칸을 보고 피하자.' });
+    const hero = P.chars.find(c => c.side === 'player');
+    if (hero && hero.deck && !hero.deck.some(e => e.card === 'c_turret')) hero.deck.push({ card: 'c_turret', n: 1 });
+    // 보스 시험장
+    const W = 22, H = 11, cells = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) cells.push(x === 0 || y === 0 || x === W - 1 || y === H - 1 ? 'tl_wall' : 'tl_stone');
+    const forest = CE.byId(P.maps, 'm_forest'), st = forest.objects.find(o => o.type === 'start') || { x: 2, y: 7 };
+    let spot = null;
+    for (let d = 2; d < 8 && !spot; d++) for (let y = st.y - d; y <= st.y + d && !spot; y++) for (let x = st.x - d; x <= st.x + d; x++) {
+      if (x < 1 || y < 1 || x >= forest.w - 1 || y >= forest.h - 1 || Math.abs(x - st.x) + Math.abs(y - st.y) !== d) continue;
+      if (!CE.mapUtil.blocked(P, forest, x, y) && !forest.objects.some(o => o.x === x && o.y === y)) { spot = [x, y]; break; }
+    }
+    P.maps.push({ id: 'm_lab', name: '보스 시험장', folder: '시연', w: W, h: H, bg: '#0b0c12', bgm: 'bgm_battle', cells, heights: new Array(W * H).fill(0), deco: new Array(W * H).fill(''), roof: new Array(W * H).fill(''), clearGoal: false,
+      objects: [{ type: 'start', x: 1, y: 5 }, { type: 'portal', x: 1, y: 1, toMap: 'm_forest', tx: spot ? spot[0] : st.x, ty: spot ? spot[1] : st.y },
+        { type: 'npc', x: 2, y: 3, name: '시험장 안내판', sprite: '', dlg: { cast: 'off' }, text: '위쪽: 번지는 픽셀 — 보라색 칸으로 번진다. 본체를 노려라.\n아래쪽: 모래 웜 — 마디를 여럿 맞히면 크게 다친다.\n붉은 테두리 칸은 적의 공격이 떨어질 자리. 짙어지면 다음 차례에 맞는다.' },
+        { type: 'unit', x: 9, y: 2, char: 'ch_creep' }, { type: 'trap', x: 6, y: 2, trap: 'tr_turret' },
+        { type: 'unit', x: 15, y: 8, char: 'ch_worm' }, { type: 'unit', x: 20, y: 9, char: 'ch_mortar' }, { type: 'trap', x: 12, y: 5, trap: 'tr_wall' }, { type: 'trap', x: 12, y: 6, trap: 'tr_wall' }] });
+    if (spot) forest.objects.push({ type: 'portal', x: spot[0], y: spot[1], toMap: 'm_lab', tx: 1, ty: 5 });
+    return P;
+  }
+  const sample0 = CE.sampleProject;
+  if (sample0) CE.sampleProject = function () { return addDemo(sample0.apply(this, arguments)); };
+
   ed.tabs.screens = {
     label: '화면·설정',
     render(main, P) {
@@ -175,6 +268,30 @@
       f.appendChild(U.row('높이 보너스', U.num(S, 'heightBonus', { min: 0, max: 20 }), h('span', { className: 'hint' }, '더 높은 층에서 때리면 피해 +이만큼. 0이면 없음')));
       f.appendChild(U.row('추락 피해', U.num(S, 'fallDamage', { min: 0, max: 50 }), h('span', { className: 'hint' }, '밀려서 2층 이상 아래로 떨어지면 층마다 이만큼. 0이면 없음')));
       f.appendChild(U.row('덫 발견 거리', U.num(S, 'detectRange', { min: 0, max: 6 }), h('span', { className: 'hint' }, '숨겨진 덫이 이 거리 안에 들면 보임')));
+      // 한 칸의 크기 (runtime/core.js 의 CE.setTile)
+      f.appendChild(h('h3', null, '한 칸의 크기'));
+      const TL = S.tile = Object.assign({ w: 16, h: 16, zoom: 2 }, S.tile || {}), was = { w: TL.w, h: TL.h };
+      const tileAft = { after: () => { if (!S.unitKeep) S.unitPx = TL.w; CE.setTile(P); restart(); }, attrs: { style: 'width:60px' } };
+      f.appendChild(U.row('칸 그림', U.num(TL, 'w', Object.assign({ min: 4, max: 64 }, tileAft)), '×', U.num(TL, 'h', Object.assign({ min: 4, max: 64 }, tileAft)), '픽셀',
+        h('span', { className: 'lbl' }, '화면 배율'), U.num(TL, 'zoom', Object.assign({ min: 0.5, max: 8, step: 0.5 }, tileAft)), h('span', { className: 'hint' }, '= 화면에서 ' + Math.round(TL.w * TL.zoom) + '×' + Math.round(TL.h * TL.zoom) + ' (게임 화면은 640×360)')));
+      f.appendChild(h('div', { className: 'bar' }, [[16, 16], [16, 10], [20, 20], [15, 15], [24, 24], [32, 32]].map(n => U.btn(n[0] + '×' + n[1], () => { TL.w = n[0]; TL.h = n[1]; tileAft.after(); ed.touch(); ed.render(); }, 'mini' + (TL.w === n[0] && TL.h === n[1] ? ' on' : ''))),
+        U.btn('타일 그림을 이 크기로 늘이기/줄이기', async () => {
+          const list = P.sprites.filter(s => s.cat === 'tile' && (s.w !== TL.w || s.h !== TL.h));
+          if (!list.length) return U.status('크기가 다른 타일 그림이 없습니다', 'ok');
+          if (!await U.sure('타일 그림 ' + list.length + '장을 ' + TL.w + '×' + TL.h + ' 로 늘이거나 줄일까요? (점을 가장 가까운 점으로 옮기는 방식이라 모양이 조금 거칠어질 수 있습니다. 되돌리기 가능)')) return;
+          const fit = (px, w0, h0) => { const o = []; for (let y = 0; y < TL.h; y++) for (let x = 0; x < TL.w; x++) o.push(px[Math.min(h0 - 1, Math.floor(y * h0 / TL.h)) * w0 + Math.min(w0 - 1, Math.floor(x * w0 / TL.w))] || 0); return o; };
+          list.forEach(s => { if (s.img) return; const w0 = s.w, h0 = s.h; s.px = fit(s.px, w0, h0); if (s.frames) s.frames = s.frames.map(fr => fit(fr, w0, h0)); s.w = TL.w; s.h = TL.h; CE.invalidateSprite(s); });
+          ed.touch(); ed.render(); U.status('타일 그림 ' + list.length + '장의 크기를 바꿨습니다', 'ok');
+        }, 'mini', '칸 크기를 바꾼 뒤, 이미 그려 둔 타일 그림을 새 크기에 맞춥니다')));
+      f.appendChild(h('div', { className: 'hint' }, '한 칸에 들어가는 그림의 픽셀 수입니다. 가로·세로를 따로 정할 수 있고(예: 16×10), 나중에 20·15 등으로 바꿔도 맵·전투·에디터가 그 크기로 다시 계산됩니다. 타일 그림이 칸보다 세로로 길면 위로 솟아 보이고, 캐릭터는 그림 크기 그대로(예: 16×40 = 1:2.5) 발을 칸 바닥에 맞춰 섭니다. 칸 크기를 바꾸면 "캐릭터 기준" 픽셀도 칸 가로에 맞춰집니다.'));
+      void was;
+      // 적 공격 예고 · 이동 규칙 (runtime/battle.js 의 settings.telegraph)
+      f.appendChild(h('h3', null, '적 공격 예고 · 이동 규칙'));
+      const TGS = S.telegraph = Object.assign({ on: true, stages: 3, move: 'only' }, S.telegraph || {});
+      f.appendChild(U.row('공격 예고', U.chk(TGS, 'on', '적의 공격을 맞을 칸에 붉은 테두리로 미리 보여 준다'), h('span', { className: 'lbl' }, '단계'), U.num(TGS, 'stages', { min: 2, max: 6 }), h('span', { className: 'hint' }, '3이면 연한 붉은색 → 짙은 붉은색 → 3단계에서 타격 (예고하고 2턴 뒤)')));
+      f.appendChild(U.row('이동 규칙', U.sel(TGS, 'move', [['only', '이동도 한 턴 — 이동과 카드 중 하나만 (이동하면 턴이 끝남)'], ['end', '카드를 쓴 뒤 이동할 수 있지만, 이동하면 턴이 끝남'], ['free', '자유롭게 (이동하고 카드도 씀)']])));
+      f.appendChild(U.row('전투 범위', U.num(S, 'battleRange', { min: 2, max: 20, blank: true, ph: '6' }), h('span', { className: 'hint' }, '전투가 시작될 때 이 칸 수 안의 적만 싸움에 낀다 (멀리 있는 적은 다가오면 합류)')));
+      f.appendChild(h('div', { className: 'hint' }, '예고된 칸은 그 사이에 벗어나면 맞지 않습니다. 적을 기절시키면 예고한 공격이 끊깁니다. 카드마다 "예고 단계"를 따로 줄 수 있습니다(카드 탭).'));
       f.appendChild(U.row('속성 배율', '강할 때 ×', U.num(S, 'elemStrong', { min: 1, max: 5, step: 0.1 }), '약할 때 ×', U.num(S, 'elemWeak', { min: 0, max: 1, step: 0.1 })));
       // 난이도
       f.appendChild(h('h3', null, '난이도 (둘 이상이면 제목 화면에서 고름)'));
@@ -190,6 +307,23 @@
       f.appendChild(U.row('화면 색', '판', U.col(S, 'panelColor', o), '강조', U.col(S, 'accentColor', o)));
       f.appendChild(U.row('게임 창', U.num(S, 'winW', { min: 640, max: 3840, step: 10, ph: '1280' }), '×', U.num(S, 'winH', { min: 360, max: 2160, step: 10, ph: '720' }), U.chk(S, 'fullscreen', '전체 화면으로 시작'), U.chk(S, 'pixelPerfect', '정수 배율만 (픽셀 또렷하게)')));
       f.appendChild(U.row('배경음', '제목', U.pick(S, 'titleBgm', P.music), '탐험', U.pick(S, 'fieldBgm', P.music), '전투', U.pick(S, 'battleBgm', P.music)));
+      // 방 방식 전투 (runtime/rooms.js) · 화면 선명도
+      f.appendChild(h('h3', null, '탐험 모드 · 전투 모드'));
+      f.appendChild(U.row('모드 전환', U.chk(S, 'modes', '전투 중 탐험 모드로 바꿀 수 있다 (카드를 못 쓰는 대신 기믹·문을 쓸 수 있음)', { def: true, after: () => ed.render() })));
+      if (S.modes !== false) f.appendChild(U.row('전환 벌칙', '탐험 모드로 바꾸면', U.num(S, 'modeLock', { min: 0, max: 99 }), '턴 동안 전투 모드로 못 돌아온다', h('span', { className: 'lbl' }, '탐험 모드 이동'), '+', U.num(S, 'exploreMove', { min: 0, max: 9 }), '칸'));
+      f.appendChild(h('h3', null, '선명도 · 크기'));
+      f.appendChild(U.row('화면 선명도', U.sel(S, 'hires', [[1, '1배 (640×360, 예전 방식)'], [2, '2배 (1280×720)'], [3, '3배 (1920×1080) — 권장'], [4, '4배 (2560×1440)']], { num: true, after: () => restart() }), h('span', { className: 'hint' }, '기울어진 카드·작은 글씨가 뭉개지지 않게 속 해상도를 올립니다')));
+      f.appendChild(U.row('캐릭터 기준', '맵의 한 칸 = 캐릭터 그림', U.num(S, 'unitPx', { min: 4, max: 128 }), '픽셀', h('span', { className: 'hint' }, '캐릭터마다 따로 정할 수도 있습니다 (캐릭터 탭 → 그림 → 크기)')));
+      // 카드 손맛 (runtime/feel.js)
+      f.appendChild(h('h3', null, '카드 손맛'));
+      const FL = S.feel, fo = { after: () => restart() };
+      f.appendChild(U.row('손맛 연출', U.chk(FL, 'on', '켜기 (끄면 카드가 한 줄로 서고, 눌러서 고른 뒤 칸을 눌러 씁니다)', { after: () => { restart(); ed.render(); } })));
+      if (FL.on !== false) {
+        f.appendChild(U.row('손패 모양', U.sel(FL, 'hand', [['fan', '부채꼴 (양 끝이 기울고, 올린 카드가 커지며 떠오름)'], ['flat', '한 줄 (기울지 않음)']], fo)));
+        f.appendChild(U.row('카드 내기', U.chk(FL, 'drag', '끌어서 내기 (카드를 잡아 위로 끌어 올려 놓으면 사용)', fo), U.chk(FL, 'arrow', '조준 화살표', fo)));
+        f.appendChild(U.row('움직임', U.chk(FL, 'anim', '뽑기·내기·버리기 때 카드가 날아다님', fo), '빠르기', U.num(FL, 'speed', Object.assign({ min: 0.3, max: 3, step: 0.1 }, fo))));
+      }
+      f.appendChild(h('div', { className: 'hint' }, '전투에서 카드를 다루는 느낌입니다. 규칙은 바뀌지 않고 보이는 것과 조작만 달라집니다.'));
       f.appendChild(h('h3', null, '대화 연출 기본값'));
       CE.dlgStyleEdit(f, S.dialog, { base: true, after: () => ed.render() });
       f.appendChild(h('div', { className: 'hint' }, '모든 대화의 기본 모습입니다. NPC 마다(맵 탭), 대화 장면마다(대화 탭) 따로 바꿀 수 있습니다.'));
@@ -222,7 +356,7 @@
     ['hand()', '손패. 카드 하나는 { def, lv, ench, bonus }'], ['deck()', '전체 덱'], ['battle()', '지금 전투 (없으면 null)'],
     ['damage(유닛, 3)', '피해 주기'], ['heal(유닛, 3)', '회복'], ['block(유닛, 3)', '방어 주기'], ["addStatus(유닛, 'st_burn', 2)", '기믹·상태 걸기'],
     ['draw(1)', '카드 뽑기'], ['gainEnergy(1)', '에너지 얻기'], ["giveCard('카드id')", '카드 얻기'], ["card('카드id')", '카드 정의 찾기'],
-    ["enchant(카드, 'en_fire')", '카드에 인챈트 붙이기'], ['upgrade(카드)', '카드 강화 +1'], ["summon('ch_spirit', x, y)", '소환수 부르기'], ["placeTrap('tr_spike', x, y, 5)", '덫 설치'],
+    ["enchant(카드, 'en_fire')", '카드에 인챈트 붙이기'], ['upgrade(카드)', '카드 강화 +1'], ["summon('ch_spirit', x, y)", '소환수 부르기'], ["placeTrap('tr_spike', x, y, 5)", '설치물(덫·포탑 등) 놓기'], ["telegraph({ cells: [[x, y]], dmg: 5, stages: 3 })", '화면 밖 공격: 칸을 예고한 뒤 타격'],
     ['level()', '주인공 레벨'], ['addExp(10)', '경험치 얻기'], ["addRelic('it_id')", '아티팩트(유물) 얻기'], ['relicPick(3)', '아티팩트 3개 중 하나 고르기 화면'], ["spawn('ch_slime', x, y)", '그 칸에 적 내보내기'], ["setTile(x, y, 'tl_path')", '맵의 한 칸을 다른 타일로 바꾸기 (길 열기·막기)'], ['gold()', '가진 금'], ['addGold(10)', '금 얻기 (음수면 잃기)'], ["addItem('it_potion', 1)", '아이템 얻기'], ["hasItem('it_key')", '가진 개수'],
     ["setSwitch('이름', true)", '스위치 켜고 끄기'], ["getSwitch('이름')", '스위치 확인'], ["startQuest('q_id')", '퀘스트 시작'], ["completeQuest('q_id')", '퀘스트 완료'],
     ["say('대사', '이름')", "대화창. say('글', '이름', ['예', '아니오']).then(i => …) 로 선택지. 네 번째 값 { sprite: '그림id', side: 'left' } 로 인물 그림"],

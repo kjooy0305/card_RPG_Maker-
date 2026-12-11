@@ -3,11 +3,19 @@
   'use strict';
   const CE = g.CE, T = CE.Text;
   const VW = 640, VH = 360, TS = 32, HS = 10, CW = 84, CH = 116;
-  CE.VIEW = { W: VW, H: VH, TS, HS, CW, CH };
+  // 칸 크기: TW × TH (화면 좌표). 프로젝트 설정 settings.tile = { w, h: 한 칸의 그림 픽셀 수, zoom: 그림 픽셀 하나가 화면에서 몇 픽셀인가 } 로 정한다.
+  // 예) 16×16·2배 = 32×32(기본) · 16×10·2배 = 32×20 · 20×20·2배 = 40×40. 게임을 시작하거나 에디터가 프로젝트를 열 때 CE.setTile(P) 로 맞춘다.
+  const V = CE.VIEW = { W: VW, H: VH, TS, TW: TS, TH: TS, PW: 16, PH: 16, ZOOM: 2, HS, CW, CH };
+  CE.setTile = function (P) {
+    const t = (P && P.settings && P.settings.tile) || {}, c = (v, d, a, b) => Math.max(a, Math.min(b, Number(v) > 0 ? Number(v) : d));
+    V.PW = c(t.w, 16, 4, 64); V.PH = c(t.h, 16, 4, 64); V.ZOOM = c(t.zoom, 2, 0.5, 8);
+    V.TW = V.TS = Math.round(V.PW * V.ZOOM); V.TH = Math.round(V.PH * V.ZOOM);
+    return V;
+  };
   CE.DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  CE.VERSION = '0.4.1';
+  CE.VERSION = '0.6.2';
   CE.parts = [];
-  CE.TYPE_NAMES = { attack: '공격', guard: '방어', move: '이동', skill: '보조', summon: '소환', trap: '덫' };
+  CE.TYPE_NAMES = { attack: '공격', guard: '방어', move: '이동', skill: '보조', summon: '소환', trap: '설치' };
   CE.KEYWORDS = {
     exhaust: ['소멸', '쓰면 이번 전투에서 사라진다'],
     retain: ['보존', '턴이 끝나도 손에 남는다'],
@@ -26,6 +34,24 @@
       alliesLE: '같은 편 ' + n + '마리 이하', foeHpLE: '상대 체력 ' + n + '% 이하', status: '내게 ' + st, foeStatus: '상대에게 ' + st, chance: n + '% 확률' }[r.if] || '?';
     const d = r.do === 'card' ? '"' + ((CE.byId(P.cards, r.card) || {}).name || '?') + '" 사용' : r.do === 'ai' ? (CE.AI_NAMES[r.ai] || '?').split(' (')[0] : { weak: '가장 약한 상대 노림', flee: '달아남', approach: '다가감', wait: '힘 모으기' }[r.do] || '?';
     return c + ' → ' + d + (r.text ? ' "' + r.text + '"' : '');
+  };
+  // 방(룸) 종류: 문 위에 다음 방이 어떤 방인지 보여 줄 때 쓴다
+  CE.ROOM_KINDS = { '': ['방', '#c8cce0'], battle: ['전투', '#ff8d8d'], puzzle: ['기믹', '#8fd3ff'], elite: ['정예', '#ffb347'], shop: ['상점', '#ffd75e'], rest: ['휴식', '#7dff8a'], event: ['이벤트', '#d7a8ff'], boss: ['보스', '#ff5a5a'], start: ['시작', '#c8cce0'] };
+  // 보상 규칙의 "이럴 때": 방(전투)을 어떻게 깼는지에 따라 보상 카드가 나올 폴더의 확률이 오른다 (runtime/rooms.js)
+  CE.REWARD_IFS = [['lowKill', '체력 n% 이하인 채로 적 m마리 처치'], ['guardStyle', '쓴 카드 중 방어 카드가 n% 이상 (m장 이상 사용)'], ['attackStyle', '쓴 카드 중 공격 카드가 n% 이상 (m장 이상 사용)'],
+    ['blockGE', '방어를 모두 n 이상 쌓음'], ['dmgGE', '피해를 모두 n 이상 줌'], ['hurtGE', '피해를 모두 n 이상 받음'], ['noHurt', '피해를 한 번도 받지 않음'], ['fastLE', 'n턴 안에 끝냄'], ['kills', '적 n마리 처치'],
+    ['summonGE', '소환 카드를 n장 이상 사용'], ['trapGE', '덫 카드를 n장 이상 사용'], ['always', '항상']];
+  CE.rewardRuleText = function (r) {
+    const n = Number(r.n) || 0, m = Number(r.m) || 1;
+    const c = { lowKill: '체력 ' + n + '% 이하로 적 ' + m + '마리 처치', guardStyle: '방어 카드 ' + n + '% 이상', attackStyle: '공격 카드 ' + n + '% 이상', blockGE: '방어 ' + n + ' 이상 쌓음', dmgGE: '피해 ' + n + ' 이상 줌', hurtGE: '피해 ' + n + ' 이상 받음',
+      noHurt: '무피해', fastLE: n + '턴 안에 끝냄', kills: '적 ' + n + '마리 처치', summonGE: '소환 카드 ' + n + '장 이상', trapGE: '덫 카드 ' + n + '장 이상', always: '항상' }[r.if] || '?';
+    return c + (r.span === 'run' ? ' (누적)' : ' (이번 방)') + ' → 폴더 [' + ((r.folders || []).join(', ') || '없음') + '] 확률 ×' + (Number(r.mult) || 3);
+  };
+  // 캐릭터 그림 크기: "한 칸 = 그림 몇 픽셀"(unit)로 배율을 정하므로 그림을 아래·위로 늘려도 픽셀 크기는 그대로다. 발(그림 맨 아래)이 칸 바닥에 놓인다.
+  //  def.unit 한 칸 기준 픽셀(비우면 설정값, 기본 16) · def.scale 크기 배율(1.5 = 한 칸 반) · def.foot 그림 아래쪽 빈 줄 수(발 밑 여백)
+  CE.unitBox = function (P, def, sp) {
+    const sc = V.TW / (Number(def.unit) || Number(P.settings.unitPx) || V.PW) * (Number(def.scale) || 1), w = sp.w * sc, h = sp.h * sc;
+    return { sc, w, h, dx: (V.TW - w) / 2, dy: V.TH - 2 - h + (Number(def.foot) || 0) * sc };
   };
   CE.ROAM_NAMES = { '': '가만히 서 있음', wander: '어슬렁거림', paceH: '좌우로 왔다 갔다', paceV: '위아래로 왔다 갔다', chase: '주인공을 쫓아옴' };
   // 아티팩트(유물·장비)의 발동 효과: "언제(when) → 무엇(do)"
@@ -72,15 +98,18 @@
   /* ---------- 빠진 값 채우기 (에디터·게임 공용) ---------- */
   CE.normalize = function (P) {
     ['cards', 'chars', 'maps', 'effects', 'sprites', 'glyphs', 'scripts', 'tiles', 'statuses', 'rarities', 'palette',
-      'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
+      'enchants', 'traps', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements', 'cardStyles', 'stages', 'rewardRules', 'images', 'commonEvents', 'tilesets'].forEach(k => { if (!Array.isArray(P[k])) P[k] = []; });
     P.settings = Object.assign({ handSize: 5, maxSummons: 3, enchantSlots: 3, upgradeCost: 20, deckMin: 5, deckMax: 30, startGold: 0, showIntent: true,
-      detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5, sellRate: 50 }, P.settings || {});
+      detectRange: 1, fallDamage: 3, heightBonus: 0, redraws: 1, battleItems: 1, expBase: 20, lvHp: 3, removeEnchantCost: 10, forgeOnly: false, elemStrong: 1.5, elemWeak: 0.5, sellRate: 50,
+      modes: true, modeLock: 10, exploreMove: 2, unitPx: 16, hires: 3, textBold: false }, P.settings || {});
     P.settings.sfx = P.settings.sfx || {};
     P.screens = P.screens || {};
     // 대화 연출 기본값. bg: keep(대화 직전 화면 그대로) | color | sprite · time: stop(대화 중 게임 시간 멈춤) | flow(흐름)
     if (!Array.isArray(P.dialogs)) P.dialogs = [];
     P.settings.dialog = Object.assign({ bg: 'keep', color: '#10121c', sprite: '', fit: 'cover', time: 'stop', cast: true, hero: true }, P.settings.dialog || {});
-    P.dialogs.forEach(d => { d.lines = d.lines || []; d.lines.forEach(l => { l.who = l.who || ''; l.text = l.text == null ? '' : String(l.text); }); });
+    // 카드 손맛(runtime/feel.js). hand: fan(부채꼴) | flat(한 줄) · drag: 끌어서 내기 · arrow: 조준 화살표 · anim: 뽑기·내기·버리기 연출 · speed: 빠르기
+    P.settings.feel = Object.assign({ on: true, hand: 'fan', drag: true, arrow: true, anim: true, speed: 1 }, P.settings.feel || {});
+    P.dialogs.forEach(d => { d.folder = d.folder || ''; d.lines = d.lines || []; d.lines.forEach(l => { l.who = l.who || ''; l.text = l.text == null ? '' : String(l.text); }); });
     P.cards.forEach(c => {
       c.values = c.values || []; c.effects = c.effects || []; c.text = c.text || '';
       c.reach = c.reach || [[0, 0]]; c.area = c.area || [[0, 0]];
@@ -95,78 +124,172 @@
     P.maps.forEach(m => {
       m.objects = m.objects || [];
       m.objects.forEach(o => { if (o.type === 'spawner') o.chars = o.chars || []; if (o.type === 'shop') o.goods = o.goods || []; });
-      ['heights', 'deco', 'roof'].forEach(k => { if (!Array.isArray(m[k]) || m[k].length !== m.w * m.h) m[k] = new Array(m.w * m.h).fill(k === 'heights' ? 0 : ''); });
+      // 겹: 바닥(cells) · 장식(deco: 캐릭터 발밑) · 앞 장식(top: 같은 칸의 캐릭터를 가림) · 지붕(roof) / 높이(heights) / 이동(pass: 칸마다 막힌 방향)
+      ['heights', 'deco', 'roof', 'top', 'pass', 'region'].forEach(k => { if (!Array.isArray(m[k]) || m[k].length !== m.w * m.h) m[k] = new Array(m.w * m.h).fill(k === 'heights' || k === 'pass' || k === 'region' ? 0 : ''); }); // region: 영역 번호(0 = 없음)
+      m.objects.forEach(o => { if (o.type === 'event') { o.pages = o.pages && o.pages.length ? o.pages : [{}]; o.pages.forEach(pg => { pg.cond = pg.cond || {}; pg.list = pg.list || []; pg.trigger = pg.trigger || 'action'; pg.prio = pg.prio || 'same'; }); } });
+      m.folder = m.folder || ''; m.room = m.room || {};
+      if (!Array.isArray(m.layers)) m.layers = [{ k: 'deco', name: '중간' }, { k: 'top', name: '위', over: true }].concat(m.roof.some(Boolean) ? [{ k: 'roof', name: '지붕', over: true, roof: true }] : []);
+      m.layers.forEach(l => { if (!Array.isArray(m[l.k]) || m[l.k].length !== m.w * m.h) m[l.k] = new Array(m.w * m.h).fill(''); });
     });
+    P.stages.forEach(st => { st.folder = st.folder || ''; st.length = Number(st.length) || 5; });
+    P.rewardRules.forEach(r => { r.folders = r.folders || []; });
+    // 예전 프로젝트: 32픽셀로 그린 큰 캐릭터 그림은 "한 칸 = 32픽셀"로 맞춰 두어 크기가 달라지지 않게 한다 (한 번만)
+    if (!P.settings.unitFix) {
+      const big = (id) => { const sp = CE.byId(P.sprites, id); return !!sp && sp.w >= 32 && sp.h >= 32; };
+      P.chars.forEach(c => { if (c.unit == null && big(c.sprite)) c.unit = 32; });
+      P.maps.forEach(m => m.objects.forEach(o => { if (o.unit == null && (o.type === 'npc' || o.type === 'shop' || o.type === 'spawner') && big(o.sprite)) o.unit = 32; }));
+      P.settings.unitFix = 1;
+    }
     P.statuses.forEach(s => { s.kind = s.kind || 'mark'; });
     P.traps.forEach(t => { t.effects = t.effects || []; });
     P.enchants.forEach(e => { e.effects = e.effects || []; e.keywords = e.keywords || []; });
     P.items.forEach(it => { if (it.kind === 'relic' || it.kind === 'equip') { it.bonus = it.bonus || {}; it.trigs = it.trigs || []; } });
     P.sprites.forEach(s => { if (s.frames && !s.frames.length) delete s.frames; });
+    CE.setTile(P); // 칸 크기(settings.tile)를 화면 계산에 반영
+    // 예전 "글자" 목록의 그림 아이콘(:하트: 등)은 픽셀아트(아이콘 분류)로 옮긴다. 문장 안에서는 그대로 :이름: 으로 쓴다
+    P.glyphs = P.glyphs.filter(gl => {
+      if (!gl.key || gl.key[0] !== ':') return true;
+      const name = gl.key.replace(/:/g, '');
+      if (!P.sprites.some(s => s.name === name)) P.sprites.push({ id: gl.id || CE.uid('sp'), name, cat: 'icon', folder: '아이콘', w: gl.w, h: gl.h, px: gl.px });
+      return false;
+    });
     return P;
   };
 
   /* ---------- 맵 ---------- */
-  const tileOf = (P, map, x, y) => CE.byId(P.tiles, map.cells[y * map.w + x]) || P.tiles[0];
+  // 바닥이 비어 있는 칸(''): 아무것도 그리지 않아 맵 배경 그림이 비쳐 보인다 (걸을 수는 있다 — 막으려면 이동 레이어로)
+  const VOID = { id: '', name: '(빈 칸)', walk: true, tall: 0, void: true };
+  const tileOf = (P, map, x, y) => { const id = map.cells[y * map.w + x]; return id === '' ? VOID : CE.byId(P.tiles, id) || P.tiles[0]; };
+  const maskOf = (t, map, k, x, y) => (t.rm && CE.rmMask ? CE.rmMask(map, k, x, y) : t.auto ? autoMask(map, k, x, y) : null);
   const layerOf = (P, map, k, x, y) => { const id = map[k] && map[k][y * map.w + x]; return id ? CE.byId(P.tiles, id) : null; };
   const cellH = (map, x, y) => (map.heights && map.heights[y * map.w + x]) || 0;
   const visH = (P, map, x, y) => cellH(map, x, y) + (tileOf(P, map, x, y).tall || 0);
-  const blocked = (P, map, x, y) => { const d = layerOf(P, map, 'deco', x, y); return tileOf(P, map, x, y).walk === false || !!(d && d.walk === false); };
-  CE.mapUtil = { tileOf, layerOf, cellH, visH, blocked };
+  // 이동 레이어(map.pass): 칸마다 1 위 · 2 오른쪽 · 4 아래 · 8 왼쪽 = 그 방향으로는 드나들 수 없음, 16 = 아예 못 감, 32 = 타일이 벽이어도 갈 수 있음
+  const passAt = (map, x, y) => (map.pass && map.pass[y * map.w + x]) | 0;
+  /* 레이어: 맨 아래 바닥(cells) 위에 map.layers = [{ k(칸 배열의 이름), name, over(캐릭터 위에 그림), roof(그 아래 들어가면 투명) }] 가 아래 → 위 순서로 겹친다.
+     레이어는 얼마든지 더하고 빼고 순서를 바꿀 수 있다. 칸 배열은 map[k] 에 있다 (기본으로 있는 것: deco, top, roof). */
+  const DEF_LAYERS = [{ k: 'deco', name: '중간' }, { k: 'top', name: '위', over: true }, { k: 'roof', name: '지붕', over: true, roof: true }];
+  const layersOf = (map) => (Array.isArray(map.layers) ? map.layers : DEF_LAYERS);
+  const blocked = (P, map, x, y) => {
+    const ps = passAt(map, x, y);
+    if (ps & 16) return true;
+    if (ps & 32) return false;
+    if (tileOf(P, map, x, y).walk === false) return true;
+    for (const l of layersOf(map)) { const d = layerOf(P, map, l.k, x, y); if (d && d.walk === false) return true; } // 어느 레이어든 걸을 수 없는 타일이 있으면 막힌다
+    return false;
+  };
+  // 그 칸의 막힌 방향: 칸에 칠한 것 + 그 칸에 놓인 타일들이 기본으로 가진 것(타일 종류의 "막힌 방향")
+  const edges = (P, map, x, y) => { let b = passAt(map, x, y) | (tileOf(P, map, x, y).pass | 0); for (const l of layersOf(map)) { const d = layerOf(P, map, l.k, x, y); if (d) b |= d.pass | 0; } return b & 15; };
+  // (fx,fy) 에서 옆 칸 (tx,ty) 로 넘어갈 수 있나: 나가는 쪽과 들어가는 쪽 모서리가 모두 열려 있어야 한다 (계단 난간, 절벽 가장자리)
+  const canCross = (P, map, fx, fy, tx, ty) => { const d = ty < fy ? 0 : tx > fx ? 1 : ty > fy ? 2 : 3; return !(edges(P, map, fx, fy) & (1 << d)) && !(edges(P, map, tx, ty) & (1 << ((d + 2) % 4))); };
+  CE.mapUtil = { tileOf, layerOf, cellH, visH, blocked, passAt, edges, canCross, layersOf };
   // 이음 타일(t.auto): 그림이 16장면이면 이웃(위1·오른쪽2·아래4·왼쪽8)에 같은 타일이 있는지에 따라 장면을 고른다
   const autoMask = (map, k, x, y) => { const g = map[k], id = g[y * map.w + x], same = (ax, ay) => ax < 0 || ay < 0 || ax >= map.w || ay >= map.h || g[ay * map.w + ax] === id; return (same(x, y - 1) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x - 1, y) ? 8 : 0); };
   CE.mapUtil.autoMask = autoMask;
-  function tileDraw(ctx, P, t, sx, sy, now, mask) {
+  // 앞면 그림(tile.front): 바로 아래 칸이 같은 타일이 아니면(= 벽·건물의 맨 아랫줄이면) 윗면 대신 앞면 그림을 그린다 → 건물의 윗면과 앞면이 함께 보인다
+  const faceOf = (t, map, k, x, y) => !!t.front && y < map.h - 1 && map[k][(y + 1) * map.w + x] !== map[k][y * map.w + x];
+  /* 거친 경계(tile.edge): 옆·대각선 칸이 다른 바닥이면 그 바닥의 점들이 들쭉날쭉 파고들고 모서리는 둥글게 깎인다 (흙길·물가가 자로 잰 듯 반듯하지 않게).
+     칸마다 점 단위로 "다른 바닥까지의 거리"를 재고, 거리에 잡음을 섞어 경계를 흐트린다. 만든 그림은 (타일·이웃·무늬 번호)별로 기억해 둔다. */
+  const roughCache = new Map(), N8 = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+  const noise = (a, b, c) => { let n = (Math.imul(a + 1, 374761393) + Math.imul(b + 1, 668265263) + Math.imul(c + 1, 1274126177)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  function roughTile(P, map, t, x, y, now) {
     const sp = CE.byId(P.sprites, t.sprite);
-    if (sp) ctx.drawImage(CE.spriteCanvas(sp, mask != null && CE.frameCount(sp) >= 16 ? mask : CE.animFrame(sp, now)), sx, sy, TS, TS);
-    else { ctx.fillStyle = t.color || '#555555'; ctx.fillRect(sx, sy, TS, TS); }
+    if (!sp) return null;
+    const id = map.cells[y * map.w + x], h0 = cellH(map, x, y), nb = [], fr = CE.animFrame(sp, now), v = (x * 7 + y * 13) & 3;
+    let any = false, key = id + '|' + fr + '|' + v;
+    for (const [dx, dy] of N8) {
+      const ax = x + dx, ay = y + dy;
+      let f = null;
+      if (ax >= 0 && ay >= 0 && ax < map.w && ay < map.h) { const nid = map.cells[ay * map.w + ax]; if (nid !== id && nid !== '' && cellH(map, ax, ay) === h0) { const nt = CE.byId(P.tiles, nid); if (nt && !nt.tall && !nt.front && !nt.rm) f = nt; } }
+      nb.push(f); key += '|' + (f ? f.id : ''); if (f) any = true;
+    }
+    if (!any) return null;
+    let c = roughCache.get(key);
+    if (c) return c;
+    if (roughCache.size > 800) roughCache.clear();
+    const W = sp.w, H = sp.h, k = W / 16, R = 5 * k;
+    c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g2 = c.getContext('2d');
+    g2.drawImage(CE.spriteCanvas(sp, fr), 0, 0);
+    const src = nb.map(f => { const ns = f && CE.byId(P.sprites, f.sprite); return ns ? CE.spriteCanvas(ns, 0) : null; });
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const dl = i + 0.5, dr = W - i - 0.5, du = j + 0.5, dd = H - j - 0.5;
+      let best = 1e9, who = -1;
+      const take = (d, n) => { if (d < best) { best = d; who = n; } };
+      if (nb[0]) take(du, 0); if (nb[1]) take(dr, 1); if (nb[2]) take(dd, 2); if (nb[3]) take(dl, 3);
+      // 대각선 보정: 대각선 칸만 다른 바닥이면 그 귀퉁이가 파이고, 두 변이 모두 다른 바닥이면 모서리가 둥글게 깎인다
+      const corner = (a, b, dg, d1, d2) => { if (nb[a] && nb[b]) { if (d1 < R && d2 < R) take(R - Math.hypot(R - d1, R - d2), d1 < d2 ? a : b); } else if (nb[dg] && !nb[a] && !nb[b]) take(Math.hypot(d1, d2), dg); };
+      corner(0, 1, 4, du, dr); corner(2, 1, 5, dd, dr); corner(2, 3, 6, dd, dl); corner(0, 3, 7, du, dl);
+      if (who < 0) continue;
+      const n1 = noise(i, j, v * 31 + 1), n2 = noise(i, j, v * 31 + 2), thr = (0.9 + 2.9 * n1 * n1 + 0.8 * Math.sin((i + j * 0.6 + v * 5) * 0.9)) * k;
+      if (best < thr || (best < thr + 3.2 * k && n2 > 0.93)) { // 다른 바닥의 점이 파고든다 (가끔은 조금 떨어진 곳에도 한 점씩 튄다)
+        const f = nb[who], sc = src[who];
+        if (sc) g2.drawImage(sc, Math.floor(i * sc.width / W), Math.floor(j * sc.height / H), 1, 1, i, j, 1, 1);
+        else { g2.fillStyle = f.color || '#555555'; g2.fillRect(i, j, 1, 1); }
+      } else if (best < thr + 1.6 * k && n2 > 0.4) { g2.fillStyle = n2 > 0.7 ? 'rgba(0,0,0,.22)' : 'rgba(0,0,0,.11)'; g2.fillRect(i, j, 1, 1); } // 경계 안쪽은 얼룩덜룩 어둡게
+    }
+    roughCache.set(key, c);
+    return c;
   }
-  // o: { onTile(x,y,sx,sy,h), onRow(y), grid, now, roofAlpha, hide:{deco,roof} }
+  CE.clearRough = () => roughCache.clear();
+  function tileDraw(ctx, P, t, sx, sy, now, mask, face) {
+    if (t.void) return;
+    if (t.rm && CE.drawRm && CE.drawRm(ctx, t, sx, sy, mask == null ? 255 : mask, V.TW, V.TH, now)) return; // RPG Maker 식 이음 타일 (runtime/assets.js)
+    const sp = (face && CE.byId(P.sprites, t.front)) || CE.byId(P.sprites, t.sprite);
+    if (sp) { // 세로로 긴 그림(예: 16×32 책장·벽)은 칸 바닥에 맞춰 위로 솟게 그린다 → 뒤에 선 캐릭터를 가린다
+      const ww = V.TW * Math.max(1, t.cw | 0); // cw: 가로로 여러 칸을 차지하는 큰 그림(나무·집). 놓은 칸이 왼쪽 아래다
+      const hh = sp.h * ww > sp.w * V.TH ? Math.round(ww * sp.h / sp.w) : V.TH; // 칸보다 세로로 긴 그림은 위로 솟는다
+      ctx.drawImage(CE.spriteCanvas(sp, !t.rm && mask != null && CE.frameCount(sp) >= 16 ? mask : CE.animFrame(sp, now)), sx, sy + V.TH - hh, ww, hh);
+    }
+    else { ctx.fillStyle = t.color || '#555555'; ctx.fillRect(sx, sy, V.TW, V.TH); }
+  }
+  // o: { onTile(x,y,sx,sy,h), onRow(y), grid, now, roofAlpha, hide:{cells,deco,top,roof} }
+  // 그리는 순서(한 줄씩 위에서 아래로): 바닥 → 장식 → 그 줄의 캐릭터(onRow) → 앞 장식. 그래서 캐릭터가 물건 뒤(윗줄)에 있으면 가려지고 앞(아랫줄)에 있으면 물건을 가린다.
   CE.drawMap = function (ctx, P, map, camX, camY, vw, vh, o) {
     o = o || {};
     const hide = o.hide || {}, now = o.now || 0;
-    const x0 = Math.max(0, Math.floor(camX / TS)), x1 = Math.min(map.w - 1, Math.floor((camX + vw) / TS));
+    const LS = layersOf(map).filter(l => !hide[l.k] && map[l.k]), under = LS.filter(l => !l.over), over = LS.filter(l => l.over && !l.roof), roofs = LS.filter(l => l.over && l.roof);
+    const x0 = Math.max(0, Math.floor(camX / V.TW) - 6), x1 = Math.min(map.w - 1, Math.floor((camX + vw) / V.TW));
     for (let y = 0; y < map.h; y++) {
-      const baseY = y * TS - camY;
-      if (baseY < -TS * 2 || baseY > vh + TS * 4) continue;
+      const baseY = y * V.TH - camY;
+      if (baseY < -V.TH * 2 - 64 || baseY > vh + V.TH * 4 + 64) continue;
       for (let x = x0; x <= x1; x++) {
         const t = tileOf(P, map, x, y), h = visH(P, map, x, y);
-        const sx = x * TS - camX, sy = baseY - h * HS, col = t.color || '#555555';
-        if (h > 0) { // 높이가 있는 칸은 아래쪽에 어두운 옆면을 그려 입체처럼 보이게 한다
-          ctx.fillStyle = CE.shade(col, 0.5); ctx.fillRect(sx, sy + TS, TS, h * HS);
-          ctx.fillStyle = CE.shade(col, 0.36); ctx.fillRect(sx, sy + TS + h * HS - 2, TS, 2);
+        const sx = x * V.TW - camX, sy = baseY - h * HS, col = t.color || '#555555';
+        if (h > 0 && !t.void) { // 높이가 있는 칸은 아래쪽에 어두운 옆면을 그려 입체처럼 보이게 한다
+          ctx.fillStyle = CE.shade(col, 0.5); ctx.fillRect(sx, sy + V.TH, V.TW, h * HS);
+          ctx.fillStyle = CE.shade(col, 0.36); ctx.fillRect(sx, sy + V.TH + h * HS - 2, V.TW, 2);
         }
-        tileDraw(ctx, P, t, sx, sy, now, t.auto ? autoMask(map, 'cells', x, y) : null);
-        if (t.edge) { // 가장자리: 옆 칸이 다른 타일이면 테두리를 그려 자연스럽게 이어 붙인다
-          const id = map.cells[y * map.w + x], ec = t.edgeColor || CE.shade(col, 0.6);
-          ctx.fillStyle = ec;
-          if (y > 0 && map.cells[(y - 1) * map.w + x] !== id) ctx.fillRect(sx, sy, TS, 3);
-          if (y < map.h - 1 && map.cells[(y + 1) * map.w + x] !== id) ctx.fillRect(sx, sy + TS - 3, TS, 3);
-          if (x > 0 && map.cells[y * map.w + x - 1] !== id) ctx.fillRect(sx, sy, 3, TS);
-          if (x < map.w - 1 && map.cells[y * map.w + x + 1] !== id) ctx.fillRect(sx + TS - 3, sy, 3, TS);
+        if (!hide.cells) {
+          const rc = t.edge && !t.rm && !t.void ? roughTile(P, map, t, x, y, now) : null;
+          if (rc) ctx.drawImage(rc, sx, sy, V.TW, V.TH); else tileDraw(ctx, P, t, sx, sy, now, maskOf(t, map, 'cells', x, y), faceOf(t, map, 'cells', x, y));
         }
-        if (h > 0) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.2, 0.06 * h) + ')'; ctx.fillRect(sx, sy, TS, TS); }
-        const d = !hide.deco && layerOf(P, map, 'deco', x, y);
-        if (d) tileDraw(ctx, P, d, sx, sy, now, d.auto ? autoMask(map, 'deco', x, y) : null);
-        if (o.grid) { ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
+        if (h > 0 && !t.void) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.2, 0.06 * h) + ')'; ctx.fillRect(sx, sy, V.TW, V.TH); }
+        for (const l of under) { const d = layerOf(P, map, l.k, x, y); if (d) tileDraw(ctx, P, d, sx, sy, now, maskOf(d, map, l.k, x, y), faceOf(d, map, l.k, x, y)); } // 캐릭터 아래 레이어들: 아래에서 위로
+        if (o.grid) { ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.strokeRect(sx + 0.5, sy + 0.5, V.TW - 1, V.TH - 1); }
         if (o.onTile) o.onTile(x, y, sx, sy, h);
       }
       if (o.onRow) o.onRow(y);
+      for (const l of over) for (let x = x0; x <= x1; x++) { // 캐릭터 위 레이어들: 그 줄의 캐릭터를 그린 뒤에
+        const f = layerOf(P, map, l.k, x, y);
+        if (f) tileDraw(ctx, P, f, x * V.TW - camX, baseY - visH(P, map, x, y) * HS, now, maskOf(f, map, l.k, x, y), faceOf(f, map, l.k, x, y));
+      }
     }
-    if (hide.roof || !map.roof) return;
+    if (!roofs.length) return;
     ctx.globalAlpha = o.roofAlpha == null ? 1 : o.roofAlpha;
-    for (let y = 0; y < map.h; y++) for (let x = x0; x <= x1; x++) {
-      const r = layerOf(P, map, 'roof', x, y);
-      if (r) tileDraw(ctx, P, r, x * TS - camX, y * TS - camY - visH(P, map, x, y) * HS, now, r.auto ? autoMask(map, 'roof', x, y) : null);
+    for (const l of roofs) for (let y = 0; y < map.h; y++) for (let x = x0; x <= x1; x++) {
+      const r = layerOf(P, map, l.k, x, y);
+      if (r) tileDraw(ctx, P, r, x * V.TW - camX, y * V.TH - camY - visH(P, map, x, y) * HS, now, maskOf(r, map, l.k, x, y), faceOf(r, map, l.k, x, y));
     }
     ctx.globalAlpha = 1;
   };
   // 화면(월드 픽셀) 좌표 → 칸. 높은 칸이 위로 솟아 있으므로 아래 줄부터 찾는다.
   CE.tileAt = function (P, map, wx, wy) {
-    const x = Math.floor(wx / TS);
+    const x = Math.floor(wx / V.TW);
     if (x < 0 || x >= map.w) return null;
     for (let y = map.h - 1; y >= 0; y--) {
-      const h = visH(P, map, x, y), top = y * TS - h * HS;
-      if (wy >= top && wy < top + TS + h * HS) return { x, y };
+      const h = visH(P, map, x, y), top = y * V.TH - h * HS;
+      if (wy >= top && wy < top + V.TH + h * HS) return { x, y };
     }
     return null;
   };
@@ -180,20 +303,78 @@
     const floor = CE.byId(P.tiles, gcfg.floor) ? gcfg.floor : (P.tiles.find(t => t.walk !== false) || P.tiles[0]).id;
     const wall = CE.byId(P.tiles, gcfg.wall) ? gcfg.wall : (P.tiles.find(t => t.walk === false) || P.tiles[0]).id;
     map.cells = new Array(W * H).fill(wall); map.heights = new Array(W * H).fill(0); map.deco = new Array(W * H).fill(''); map.roof = new Array(W * H).fill('');
-    const rooms = [], dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) map.cells[y * W + x] = floor; };
-    for (let tries = 0; tries < 200 && rooms.length < (Number(gcfg.rooms) || 5); tries++) {
-      const w = ri(3, 6), h = ri(3, 5), x = ri(1, Math.max(1, W - w - 2)), y = ri(1, Math.max(1, H - h - 2));
-      if (rooms.some(r => x <= r.x + r.w && x + w >= r.x && y <= r.y + r.h && y + h >= r.y)) continue;
+    map.top = new Array(W * H).fill(''); map.pass = new Array(W * H).fill(0);
+    let rooms = [];
+    const want = Number(gcfg.rooms) || 5, gap = Math.max(1, Number(gcfg.gap) || 2); // gap: 방과 방 사이에 남길 벽 두께
+    const dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) map.cells[y * W + x] = floor; };
+    // ① 방 놓기: 이미 놓은 방과 "방 + 벽 두께"가 겹치면 버린다 → 방끼리 겹치거나 벽 없이 맞붙는 일이 없다. 자리가 모자라면 점점 작은 방으로 시도한다.
+    for (let tries = 0; tries < 600 && rooms.length < want; tries++) {
+      const small = tries > 400 ? 2 : tries > 200 ? 1 : 0;
+      const w = ri(3, Math.max(3, 6 - small)), h = ri(3, Math.max(3, 5 - small));
+      if (W - w - 1 < 1 || H - h - 1 < 1) continue;
+      const x = ri(1, W - w - 1), y = ri(1, H - h - 1);
+      if (rooms.some(r => x < r.x + r.w + gap && x + w + gap > r.x && y < r.y + r.h + gap && y + h + gap > r.y)) continue;
       rooms.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
-      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) dig(i, j);
     }
-    if (!rooms.length) { rooms.push({ x: 1, y: 1, w: W - 2, h: H - 2, cx: W >> 1, cy: H >> 1 }); for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) dig(i, j); }
-    rooms.sort((a, b) => a.cx - b.cx);
-    const halls = [];
-    for (let k = 1; k < rooms.length; k++) {
-      const a = rooms[k - 1], b = rooms[k];
+    if (!rooms.length) rooms.push({ x: 1, y: 1, w: W - 2, h: H - 2, cx: W >> 1, cy: H >> 1 });
+    const own = new Int16Array(W * H).fill(-1), ring = new Uint8Array(W * H); // own: 어느 방의 안쪽인가 · ring: 방 바로 바깥 한 겹(복도가 방 벽을 따라 달리지 않게)
+    rooms.forEach((r, i) => {
+      for (let j = r.y; j < r.y + r.h; j++) for (let k = r.x; k < r.x + r.w; k++) { dig(k, j); own[j * W + k] = i; }
+      for (let j = r.y - 1; j <= r.y + r.h; j++) for (let k = r.x - 1; k <= r.x + r.w; k++) if (k >= 0 && j >= 0 && k < W && j < H && own[j * W + k] !== i) ring[j * W + k] = 1;
+    });
+    // ② 어느 방끼리 이을지: 가까운 방부터 모두가 한 덩어리가 되게(최소 신장 나무) + 가끔 지름길 하나 더
+    const dist = (a, b) => Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy), links = [], inTree = [0];
+    while (inTree.length < rooms.length) {
+      let best = null;
+      inTree.forEach(a => rooms.forEach((r, b) => { if (inTree.includes(b)) return; const d = dist(rooms[a], r); if (!best || d < best.d) best = { a, b, d }; }));
+      links.push([best.a, best.b]); inTree.push(best.b);
+    }
+    if (gcfg.loops !== false) rooms.forEach((r, a) => {
+      if (rooms.length < 4 || rnd() > 0.3) return;
+      const near = rooms.map((q, b) => ({ b, d: dist(r, q) })).filter(o => o.b !== a && !links.some(l => (l[0] === a && l[1] === o.b) || (l[1] === a && l[0] === o.b))).sort((p, q) => p.d - q.d)[0];
+      if (near) links.push([a, near.b]);
+    });
+    // ③ 복도 파기: 다른 방 안쪽은 지나가지 못하고, 방 벽 옆(ring)과 새로 파는 칸은 비싸게 쳐서 가장 싼 길을 찾는다 → 복도가 방을 뚫거나 방 벽에 붙어 달리지 않는다
+    const halls = [], isHall = new Uint8Array(W * H);
+    const tunnel = (a, b) => {
+      const cost = new Float64Array(W * H).fill(1e9), from = new Int32Array(W * H).fill(-1), buckets = [];
+      const push = (k, c) => { (buckets[c] || (buckets[c] = [])).push(k); };
+      const ra = rooms[a];
+      for (let j = ra.y; j < ra.y + ra.h; j++) for (let k = ra.x; k < ra.x + ra.w; k++) { cost[j * W + k] = 0; push(j * W + k, 0); }
+      let goal = -1;
+      for (let c = 0; c < buckets.length && goal < 0; c++) {
+        const bk = buckets[c]; if (!bk) continue;
+        for (let n = 0; n < bk.length && goal < 0; n++) {
+          const k = bk[n]; if (cost[k] !== c) continue;
+          if (own[k] === b) { goal = k; break; }
+          const x = k % W, y = (k / W) | 0;
+          for (const [dx, dy] of CE.DIRS) {
+            const nx = x + dx, ny = y + dy, nk = ny * W + nx;
+            if (nx < 1 || ny < 1 || nx > W - 2 || ny > H - 2) continue;
+            if (own[nk] >= 0 && own[nk] !== a && own[nk] !== b) continue;
+            const nc = c + (own[nk] >= 0 ? 0 : (isHall[nk] ? 1 : 3) + (ring[nk] ? 6 : 0));
+            if (nc < cost[nk]) { cost[nk] = nc; from[nk] = k; push(nk, nc); }
+          }
+        }
+      }
+      if (goal < 0) return false;
+      for (let k = from[goal]; k >= 0 && own[k] !== a; k = from[k]) { if (own[k] < 0 && !isHall[k]) { isHall[k] = 1; halls.push([k % W, (k / W) | 0]); map.cells[k] = floor; } }
+      return true;
+    };
+    links.forEach(l => {
+      if (tunnel(l[0], l[1])) return;
+      const a = rooms[l[0]], b = rooms[l[1]]; // 길을 못 찾으면(아주 좁은 맵) 예전처럼 ㄱ자로 뚫는다
       for (let x = Math.min(a.cx, b.cx); x <= Math.max(a.cx, b.cx); x++) { dig(x, a.cy); halls.push([x, a.cy]); }
       for (let y = Math.min(a.cy, b.cy); y <= Math.max(a.cy, b.cy); y++) { dig(b.cx, y); halls.push([b.cx, y]); }
+    });
+    // 시작 방은 맨 왼쪽 방, 출구는 거기서 걸어서 가장 먼 방
+    rooms.sort((a, b) => a.cx - b.cx);
+    {
+      const d = new Int32Array(W * H).fill(-1), q = [rooms[0].cy * W + rooms[0].cx]; d[q[0]] = 0;
+      for (let n = 0; n < q.length; n++) { const k = q[n], x = k % W, y = (k / W) | 0; for (const [dx, dy] of CE.DIRS) { const nk = (y + dy) * W + x + dx; if (x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= H || d[nk] >= 0 || map.cells[nk] !== floor) continue; d[nk] = d[k] + 1; q.push(nk); } }
+      const far = rooms.slice(1).sort((a, b) => d[b.cy * W + b.cx] - d[a.cy * W + a.cx])[0];
+      if (far) { rooms = rooms.filter(r => r !== far); rooms.push(far); }
+      map.genInfo = { rooms: rooms.length, joined: rooms.every(r => d[r.cy * W + r.cx] >= 0) };
     }
     const used = {}, objs = [], first = rooms[0], last = rooms[rooms.length - 1];
     const put = (o) => { const k = o.x + ',' + o.y; if (used[k] || map.cells[o.y * W + o.x] !== floor) return false; used[k] = 1; objs.push(o); return true; };
@@ -266,30 +447,82 @@
     if (inst) (inst.ench || []).forEach(id => { const e = CE.byId(P.enchants, id); if (e) out.push({ t: '\n◆' + e.name, color: e.color || '#c77dff' }); });
     return out;
   };
+  /* 카드 틀(디자인): P.cardStyles 의 것을 카드(def.style) → 등급(rarity.style) → 게임 기본(settings.cardStyle) 순서로 찾아 쓴다. 없으면 엔진 기본 모양.
+     틀 = 바탕·테두리·전체 틀 그림(frame, 84×116) + 부품들(코스트·이름·그림·문구·종류·등급)의 자리·크기·색. 색을 비우면 등급 색을 따른다. */
+  CE.cardStyleDefaults = () => ({ bg: '#1c1e2b', border: '', bw: 2, frame: '', shadow: true,
+    head: { show: true, color: '', h: 16 },
+    cost: { show: true, x: 3, y: 3, w: 14, h: 14, bg: '#58c7ff', color: '#06202e', shape: 'box' },
+    title: { show: true, x: 20, y: 4, w: 62, color: '#ffffff', align: 'left' },
+    art: { show: true, x: 4, y: 20, w: 76, h: 36, bg: '#0d0e15' },
+    text: { show: true, x: 5, y: 59, w: 74, h: 54, color: '#d8dbe8', num: '#ffd75e', align: 'left' },
+    type: { show: false, x: 42, y: 103, color: '#8e94ab', align: 'center' },
+    rar: { show: false, x: 42, y: 103, color: '', align: 'center' } });
+  CE.CARD_PARTS = [['cost', '코스트'], ['title', '이름'], ['art', '그림'], ['text', '능력 문구'], ['type', '종류 (공격·방어…)'], ['rar', '등급 이름']];
+  CE.cardStyle = function (P, def, styleOver) {
+    const base = CE.cardStyleDefaults();
+    const st = styleOver || CE.byId(P.cardStyles, def.style) || CE.byId(P.cardStyles, (CE.byId(P.rarities, def.rarity) || {}).style) || CE.byId(P.cardStyles, P.settings.cardStyle);
+    if (!st) return base;
+    for (const k in base) {
+      if (base[k] && typeof base[k] === 'object') base[k] = Object.assign(base[k], st[k] || {});
+      else if (st[k] != null && st[k] !== '') base[k] = st[k];
+    }
+    if (st.shadow === false) base.shadow = false;
+    return base;
+  };
   CE.drawCard = function (ctx, P, def, x, y, o) {
     o = o || {};
     const inst = o.inst || null;
     const rar = CE.byId(P.rarities, def.rarity) || { color: '#888888', name: '?' };
+    const st = CE.cardStyle(P, def, o.style), bw = Math.max(0, Math.min(8, Number(st.bw) || 0)), edge = st.border || rar.color;
     x |= 0; y |= 0;
-    ctx.fillStyle = '#000000'; ctx.fillRect(x + 2, y + 3, CW, CH);
-    ctx.fillStyle = rar.color; ctx.fillRect(x, y, CW, CH);
-    ctx.fillStyle = '#1c1e2b'; ctx.fillRect(x + 2, y + 2, CW - 4, CH - 4);
-    ctx.fillStyle = CE.shade(rar.color, 0.45); ctx.fillRect(x + 2, y + 2, CW - 4, 16);
-    ctx.fillStyle = '#10121a'; ctx.fillRect(x + 3, y + 3, 14, 14);
-    ctx.fillStyle = '#58c7ff'; ctx.fillRect(x + 4, y + 4, 12, 12);
-    T.draw(ctx, String(inst ? CE.instCost(P, inst) : (def.cost || 0)), x + 10, y + 4, { color: '#06202e', align: 'center' });
-    ctx.save(); ctx.beginPath(); ctx.rect(x + 19, y + 2, CW - 22, 16); ctx.clip();
-    T.draw(ctx, [{ t: def.name || '' }, inst && inst.lv ? { t: '+' + inst.lv, color: '#7dff8a' } : { t: '' }], x + 20, y + 4, { color: '#ffffff' });
-    ctx.restore();
-    ctx.fillStyle = '#0d0e15'; ctx.fillRect(x + 4, y + 20, CW - 8, 36);
-    const sp = CE.byId(P.sprites, def.art);
-    if (sp) { const sc = Math.max(1, Math.floor(34 / Math.max(sp.w, sp.h))); CE.drawSprite(ctx, sp, x + ((CW - sp.w * sc) >> 1), y + 20 + ((36 - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, o.now)); }
-    if (inst) (inst.ench || []).forEach((id, i) => { const e = CE.byId(P.enchants, id); ctx.fillStyle = '#000000'; ctx.fillRect(x + 5 + i * 7, y + 49, 6, 6); ctx.fillStyle = (e && e.color) || '#c77dff'; ctx.fillRect(x + 6 + i * 7, y + 50, 4, 4); });
-    ctx.save(); ctx.beginPath(); ctx.rect(x + 3, y + 57, CW - 6, CH - 60); ctx.clip();
-    T.draw(ctx, CE.cardSegs(P, def, inst), x + 5, y + 59, { maxW: CW - 10, gap: 1 });
-    ctx.restore();
+    if (st.shadow) { ctx.fillStyle = '#000000'; ctx.fillRect(x + 2, y + 3, CW, CH); }
+    ctx.fillStyle = edge; ctx.fillRect(x, y, CW, CH);
+    ctx.fillStyle = st.bg; ctx.fillRect(x + bw, y + bw, CW - bw * 2, CH - bw * 2);
+    if (st.head.show) { ctx.fillStyle = st.head.color || CE.shade(rar.color, 0.45); ctx.fillRect(x + bw, y + bw, CW - bw * 2, Number(st.head.h) || 16); }
+    const art = st.art, sp = CE.byId(P.sprites, def.art);
+    if (art.show) {
+      if (art.bg) { ctx.fillStyle = art.bg; ctx.fillRect(x + art.x, y + art.y, art.w, art.h); }
+      if (sp) { const sc = Math.max(1, Math.floor(Math.min((art.w - 2) / sp.w, (art.h - 2) / sp.h))); CE.drawSprite(ctx, sp, x + art.x + ((art.w - sp.w * sc) >> 1), y + art.y + ((art.h - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, o.now)); }
+    }
+    const fr = CE.byId(P.sprites, st.frame); // 직접 그린 전체 틀 그림: 바탕·카드 그림 위, 글자 아래
+    if (fr) ctx.drawImage(CE.spriteCanvas(fr, CE.animFrame(fr, o.now)), x, y, CW, CH);
+    const c = st.cost;
+    if (c.show) {
+      if (c.shape === 'round') { ctx.fillStyle = '#10121a'; ctx.fillRect(x + c.x + 1, y + c.y - 1, c.w - 2, c.h + 2); ctx.fillRect(x + c.x - 1, y + c.y + 1, c.w + 2, c.h - 2); ctx.fillStyle = c.bg; ctx.fillRect(x + c.x + 1, y + c.y, c.w - 2, c.h); ctx.fillRect(x + c.x, y + c.y + 1, c.w, c.h - 2); }
+      else if (c.shape !== 'none') { ctx.fillStyle = '#10121a'; ctx.fillRect(x + c.x, y + c.y, c.w, c.h); ctx.fillStyle = c.bg; ctx.fillRect(x + c.x + 1, y + c.y + 1, c.w - 2, c.h - 2); }
+      T.draw(ctx, String(inst ? CE.instCost(P, inst) : (def.cost || 0)), x + c.x + (c.w >> 1), y + c.y + Math.max(0, (c.h - 12) >> 1), { color: c.color, align: 'center' });
+    }
+    const anchor = (b) => b.align === 'center' ? x + b.x + (b.w >> 1) : b.align === 'right' ? x + b.x + b.w : x + b.x;
+    const n = st.title; // (st.name 은 디자인의 이름)
+    if (n.show) {
+      ctx.save(); ctx.beginPath(); ctx.rect(x + n.x - 1, y + n.y - 2, n.w + 2, 16); ctx.clip();
+      T.draw(ctx, [{ t: def.name || '' }, inst && inst.lv ? { t: '+' + inst.lv, color: '#7dff8a' } : { t: '' }], anchor(n), y + n.y, { color: n.color, align: n.align, fitW: n.w, maxLines: 1 });
+      ctx.restore();
+    }
+    if (inst && art.show) (inst.ench || []).forEach((id, i) => { const e = CE.byId(P.enchants, id); ctx.fillStyle = '#000000'; ctx.fillRect(x + art.x + 1 + i * 7, y + art.y + art.h - 7, 6, 6); ctx.fillStyle = (e && e.color) || '#c77dff'; ctx.fillRect(x + art.x + 2 + i * 7, y + art.y + art.h - 6, 4, 4); });
+    const tx = st.text;
+    if (tx.show) {
+      const segs = CE.cardSegs(P, def, inst).map(sg => sg.color === '#d8dbe8' ? Object.assign({}, sg, { color: tx.color }) : sg.color === '#ffd75e' ? Object.assign({}, sg, { color: tx.num }) : sg);
+      ctx.save(); ctx.beginPath(); ctx.rect(x + tx.x - 2, y + tx.y - 2, tx.w + 4, tx.h + 3); ctx.clip();
+      T.draw(ctx, segs, anchor(tx), y + tx.y, { maxW: tx.w, gap: 1, align: tx.align, fitW: tx.w, fitH: tx.h });
+      ctx.restore();
+    }
+    const lab = (b, text, colr) => { if (b.show) T.draw(ctx, text, b.align === 'center' ? x + b.x : b.align === 'right' ? x + b.x : x + b.x, y + b.y, { color: colr, align: b.align }); };
+    lab(st.type, CE.TYPE_NAMES[def.type] || '', st.type.color);
+    lab(st.rar, rar.name, st.rar.color || rar.color);
     if (o.disabled) { ctx.fillStyle = 'rgba(8,8,14,.55)'; ctx.fillRect(x, y, CW, CH); }
     if (o.selected) { ctx.strokeStyle = o.selected === true ? '#ffffff' : o.selected; ctx.lineWidth = 2; ctx.strokeRect(x - 1, y - 1, CW + 2, CH + 2); ctx.lineWidth = 1; }
+  };
+  // 기울이거나 키워서 그릴 카드: 먼저 k배 해상도로 또렷하게 그려 둔 그림을 돌려준다 (저해상도 화면에서 바로 돌리면 글자가 뭉개진다)
+  let cardBuf = null;
+  CE.cardImage = function (P, def, o, k) {
+    k = Math.max(1, k || 1);
+    const c = cardBuf || (cardBuf = document.createElement('canvas')), w = (CW + 6) * k, hh = (CH + 8) * k;
+    if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
+    const x = c.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.setTransform(k, 0, 0, k, 0, 0); x.imageSmoothingEnabled = false;
+    CE.drawCard(x, P, def, 2, 2, o);
+    return c; // 카드의 왼쪽 위는 (2,2)·k
   };
   const rot = (c, d) => d === 0 ? [c[0], c[1]] : d === 1 ? [-c[1], c[0]] : d === 2 ? [-c[0], -c[1]] : [c[1], -c[0]];
   CE.cardArea = function (def, ux, uy, tx, ty, face) {
@@ -318,10 +551,13 @@
   CE.Game = function (canvas, P, opts) {
     opts = opts || {};
     CE.normalize(P);
-    canvas.width = VW; canvas.height = VH;
+    // 논리 화면은 640×360 그대로 두고 속 해상도만 K배로 올린다 → 기울어진 카드·글자·1.5배 캐릭터가 뭉개지지 않는다 (설정 hires, 기본 3배 = 1920×1080)
+    const K = opts.headless ? 1 : Math.max(1, Math.min(4, Math.round(Number(P.settings.hires)) || 3));
+    canvas.width = VW * K; canvas.height = VH * K;
     const ctx = canvas.getContext('2d');
+    ctx.setTransform(K, 0, 0, K, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    T.useProject(P);
+    T.useProject(P); CE.setTile(P); // 칸 크기(settings.tile)
     const S = P.settings;
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
@@ -331,7 +567,7 @@
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };
     const X = {
-      P, S, G, ctx, canvas, opts, now: 10000, real: (g.performance && g.performance.now()) || 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
+      P, S, G, ctx, canvas, opts, K, now: 10000, real: (g.performance && g.performance.now()) || 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
       UI: { panel: S.panelColor || '#161824', accent: S.accentColor || '#ffd75e' }
     };
     const UI = X.UI, mouse = X.mouse;
@@ -392,15 +628,12 @@
       const hot = !o.off && X.hot(x, y, w, h);
       const base = o.color || UI.accent;
       X.panel(x, y, w, h, o.off ? '#2a2c38' : hot ? CE.shade(base, 0.95) : CE.shade(base, o.on ? 0.9 : 0.72));
-      T.draw(ctx, label, x + (w >> 1), y + ((h - 12) >> 1), { color: o.off ? '#777a88' : '#1a1405', align: 'center' });
+      T.draw(ctx, label, x + (w >> 1), y + ((h - 12) >> 1), { color: o.off ? '#777a88' : '#1a1405', align: 'center', fitW: w - 4 }); // 글자가 길면 단추 폭에 맞춰 줄인다
       if (!o.off) X.btns.push({ x, y, w, h, fn: () => { X.sfx('click'); fn(); } });
     };
     X.zone = (x, y, w, h, fn) => X.btns.push({ x, y, w, h, fn });
     X.bigText = function (str, cx, y, scale, color) {
-      const m = T.measure(str, {}), c = document.createElement('canvas');
-      c.width = Math.max(1, m.w); c.height = Math.max(1, m.h);
-      T.draw(c.getContext('2d'), str, 0, 0, { color });
-      ctx.drawImage(c, (cx - m.w * scale / 2) | 0, y | 0, m.w * scale, m.h * scale);
+      T.draw(ctx, str, cx, y, { color, size: T.SIZE * scale, align: 'center', fitW: VW - 24, shadow: 'rgba(0,0,0,.55)' }); // 큰 글자도 같은 글꼴로, 화면 폭을 넘으면 줄인다
     };
     X.backdrop = function (sc) {
       ctx.fillStyle = (sc && sc.bg) || '#12131c'; ctx.fillRect(0, 0, VW, VH);
@@ -450,7 +683,7 @@
       if (tm > 0) {
         let n = Math.floor((X.real - d.t0) / tm);
         if (n < d.text.length) {
-          (P.glyphs || []).forEach(gl => { if (!gl.key) return; for (let at = d.text.indexOf(gl.key); at >= 0; at = d.text.indexOf(gl.key, at + 1)) if (at < n && n < at + gl.key.length) n = at; }); // 픽셀 글자(:하트:)는 통째로
+          n = T.safeCut(d.text, n); // 그림 아이콘(:하트:)은 통째로
           shown = d.text.slice(0, Math.max(0, n)); d.typing = true;
         }
       }
@@ -495,6 +728,10 @@
       }
       if (scene().key) scene().key(k);
     }
+    // 손을 뗄 때 (카드 끌어서 내기). 캔버스 밖에서 떼어도 알 수 있게 창 전체에서 듣는다
+    function onUp() { if (!X.dead && !G.dialog && scene().up) scene().up(); }
+    function onTouchMove(e) { const t = e.touches[0]; if (!t) return; e.preventDefault(); toView(t); }
+    function onTouchEnd(e) { e.preventDefault(); onUp(); }
     function onWheel(e) { if (scene().wheel) { e.preventDefault(); scene().wheel(e.deltaY > 0 ? 1 : -1); } }
     const noMenu = (e) => e.preventDefault();
     // 터치: 손가락으로 누른 곳을 마우스 클릭처럼 다룬다
@@ -518,6 +755,7 @@
       if (X.dead) return;
       const dt = last ? Math.max(0, Math.min(100, t - last)) : 0;
       last = t; X.real = t; X.btns = [];
+      ctx.setTransform(K, 0, 0, K, 0, 0); ctx.imageSmoothingEnabled = false;
       try {
         pollPad();
         if (!X.paused()) { // 게임 시간이 흐른다 (대화가 시간을 멈추면 건너뛴다)
@@ -550,6 +788,9 @@
       canvas.addEventListener('contextmenu', noMenu);
       canvas.addEventListener('wheel', onWheel, { passive: false });
       canvas.addEventListener('touchstart', onTouch, { passive: false });
+      canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+      canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+      g.addEventListener('mouseup', onUp);
       g.addEventListener('keydown', onKey);
     }
     if (opts.skipTitle) X.newGame();
@@ -560,6 +801,7 @@
         X.dead = true; cancelAnimationFrame(raf); CE.Audio.stopMusic();
         canvas.removeEventListener('mousemove', toView); canvas.removeEventListener('mousedown', onDown);
         canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('wheel', onWheel); canvas.removeEventListener('touchstart', onTouch); g.removeEventListener('keydown', onKey);
+        canvas.removeEventListener('touchmove', onTouchMove); canvas.removeEventListener('touchend', onTouchEnd); g.removeEventListener('mouseup', onUp);
       }
     };
   };

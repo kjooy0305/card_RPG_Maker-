@@ -89,14 +89,17 @@
     /* ---------- 전투 보상 ---------- */
     X.offerReward = function (gold) {
       const pool = X.cardPool(), picks = [];
+      // 보상 규칙: 이번 방을 깬 방식에 맞는 폴더의 카드가 더 잘 나온다 (rooms.js). sure 규칙이 발동했으면 첫 장은 반드시 그 폴더에서
+      const boost = X.opts.fast ? { fired: [], weight: () => 1, sure: () => false } : X.rewardBoost(), wt = (c) => (rarOf(c).weight || 1) * boost.weight(c);
       for (let i = 0; i < 3 && pool.length; i++) {
-        const tot = pool.reduce((s, c) => s + (rarOf(c).weight || 1), 0);
+        const sure = i === 0 ? pool.filter(c => boost.sure(c)) : [], from = sure.length ? sure : pool;
+        const tot = from.reduce((s, c) => s + wt(c), 0);
         let r = Math.random() * tot, k = 0;
-        for (; k < pool.length - 1; k++) { r -= rarOf(pool[k]).weight || 1; if (r <= 0) break; }
-        picks.push(pool.splice(k, 1)[0]);
+        for (; k < from.length - 1; k++) { r -= wt(from[k]); if (r <= 0) break; }
+        picks.push(pool.splice(pool.indexOf(from[k]), 1)[0]);
       }
       if (!picks.length || X.opts.fast) { if (X.opts.fast) G.scene = 'field'; else { X.afterBattle(); X.save(true); } return; }
-      G.reward = { cards: picks, gold: gold || 0 }; G.scene = 'reward';
+      G.reward = { cards: picks, gold: gold || 0, rules: boost.fired.map(r => ({ name: r.name, folders: r.folders || [] })), hot: picks.map(c => boost.weight(c) > 1) }; G.scene = 'reward';
     };
     X.scenes.reward = {
       draw() {
@@ -110,9 +113,11 @@
           const x = x0 + i * (CW + 24), hot = X.hot(x, 94, CW, CH + 6);
           CE.drawCard(ctx, P, d, x, hot ? 94 : 100, { selected: hot, now: X.now });
           T.draw(ctx, rarOf(d).name, x + CW / 2, 224, { color: rarOf(d).color, align: 'center' });
+          if (G.reward.hot && G.reward.hot[i]) T.draw(ctx, '▲ 확률 증가', x + CW / 2, 238, { color: '#ffb347', align: 'center' });
           X.zone(x, 94, CW, CH + 6, () => { X.giveCard(d.id); done(); });
           if (hot) tip = [d, x];
         });
+        (G.reward.rules || []).slice(0, 3).forEach((r, i) => T.draw(ctx, '◆ ' + r.name + ' — [' + r.folders.join(', ') + '] 카드가 더 잘 나온다', VW / 2, 256 + i * 15, { color: '#ffb347', align: 'center' }));
         X.button(VW / 2 - 50, 320, 100, 22, '받지 않기', done, { color: '#aab0c8' });
         if (tip) X.cardTip(tip[0], null, tip[1] - 68, 318);
       }

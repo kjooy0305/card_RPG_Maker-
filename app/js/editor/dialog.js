@@ -54,13 +54,18 @@
       const cur = CE.byId(P.dialogs, ed.sel.dialog) || P.dialogs[0];
       if (cur) ed.sel.dialog = cur.id;
       const list = h('div', { className: 'col list' });
-      list.appendChild(h('div', { className: 'bar' }, U.btn('+ 대화 장면', () => {
+      const newDialog = (folder) => {
         const hero = CE.byId(P.chars, P.settings.playerChar) || P.chars.find(c => c.side === 'player');
-        const d = { id: CE.uid('dl'), name: '새 대화', bg: '', color: '#10121c', sprite: '', fit: 'cover', time: '', cast: '', lines: [{ who: hero ? hero.id : '', side: 'left', text: '여기에 대사를 적습니다.' }] };
+        const d = { id: CE.uid('dl'), name: '새 대화', folder: typeof folder === 'string' ? folder : (cur ? cur.folder : ''), bg: '', color: '#10121c', sprite: '', fit: 'cover', time: '', cast: '', lines: [{ who: hero ? hero.id : '', side: 'left', text: '여기에 대사를 적습니다.' }] };
         P.dialogs.push(d); ed.sel.dialog = d.id; pv.from = 0; ed.touch(); ed.render();
-      }, 'pri')));
-      P.dialogs.forEach(d => list.appendChild(U.item(cur === d, () => { ed.sel.dialog = d.id; pv.from = 0; ed.render(); }, '◆ ', d.name, h('span', { className: 'sub' }, d.lines.length + '줄'))));
-      list.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '대화 장면은 배경·인물·대사를 묶은 한 편의 대화입니다.\n\n트는 방법\n· 맵 탭 → 맵 정보 → "입장 대화"\n· NPC 이벤트 명령 "대화 장면 재생"\n· 코드 api.playDialog(\'id\')\n\nNPC 에게 말을 걸 때의 대화는 맵 탭에서 NPC 를 골라 "대화 연출"로 꾸밉니다.'));
+      };
+      list.appendChild(h('div', { className: 'bar' }, U.btn('+ 대화 장면', () => newDialog(), 'pri')));
+      // 폴더별 목록: 주요 이벤트·맵별로 나눠 둔다 (예: 1스테이지/보스, 마을/상점). 파일도 대화/<폴더>/ 에 저장된다
+      list.appendChild(U.folderList({ key: 'dialogs', items: P.dialogs, folderOf: d => d.folder, setFolder: (d, f) => { d.folder = f; }, isOn: d => d === cur, onAdd: newDialog,
+        onPick: d => { ed.sel.dialog = d.id; pv.from = 0; ed.render(); }, text: d => d.name + ' ' + d.lines.map(l => l.text).join(' '),
+        row: d => ['◆ ', d.name, h('span', { className: 'sub' }, d.lines.length + '줄')], empty: '대화 장면이 없습니다.' }));
+      if (cur) list.appendChild(U.row('폴더', U.folderInput(cur, 'folder', P.dialogs)));
+      list.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '대화 장면은 배경·인물·대사를 묶은 한 편의 대화입니다.\n\n트는 방법\n· 맵 이벤트 탭 → 맵 정보 → "입장대화"\n· NPC 이벤트 명령 "대화 장면 재생"\n· 코드 api.playDialog(\'id\')\n\n목록의 찾기는 대사 내용도 찾습니다. 폴더는 끌어다 놓아 옮깁니다.\n\nNPC 에게 말을 걸 때의 대화는 맵 이벤트 탭에서 NPC 를 골라 "대화 연출"로 꾸밉니다.'));
       main.appendChild(list);
       if (!cur) return main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '대화 장면이 없습니다. "+ 대화 장면"으로 만드세요.')));
 

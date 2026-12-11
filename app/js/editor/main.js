@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
-  const ORDER = ['cards', 'chars', 'maps', 'dialogs', 'art', 'font', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
+  const ORDER = ['cards', 'chars', 'maps', 'events', 'dialogs', 'assets', 'art', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
@@ -109,7 +109,7 @@
     P.cards.forEach(c => {
       (c.text.match(/\{([^}]+)\}/g) || []).forEach(m => { if (!c.values.some(v => '{' + v.k + '}' === m)) out.push('카드 "' + c.name + '": 문구의 ' + m + ' 에 해당하는 수치가 없습니다'); });
       c.effects.forEach(e => {
-        if (e.type !== 'move' && !c.values.some(v => v.k === e.value)) out.push('카드 "' + c.name + '": 효과가 쓰는 수치가 없습니다');
+        if (!['move', 'sacrifice', 'cleanse'].includes(e.type) && !(e.type === 'trap' && (e.value == null || e.value === '' || e.value === 0)) && !c.values.some(v => v.k === e.value)) out.push('카드 "' + c.name + '": 효과가 쓰는 수치가 없습니다');
         if (e.type === 'status' && !CE.byId(P.statuses, e.status)) out.push('카드 "' + c.name + '": 걸 기믹을 고르지 않았습니다');
         if (e.type === 'trap' && !CE.byId(P.traps, e.trap)) out.push('카드 "' + c.name + '": 설치할 덫을 고르지 않았습니다');
         if (e.type === 'summon' && !CE.byId(P.chars, e.char)) out.push('카드 "' + c.name + '": 소환할 캐릭터를 고르지 않았습니다');
@@ -118,32 +118,81 @@
     });
     P.recipes.forEach(r => { if (!r.rule && ![r.a, r.b, r.result].concat(r.c ? [r.c] : []).every(id => CE.byId(P.cards, id))) out.push('조합법에 없는 카드가 들어 있습니다'); });
     P.maps.forEach(m => { if (!m.objects.some(o => o.type === 'start')) out.push('맵 "' + m.name + '": 시작 지점이 없습니다'); });
+    if (CE.stageProblems) out.push(...CE.stageProblems(P));
     if (CE.dialogProblems) out.push(...CE.dialogProblems(P));
     return out;
   }
 
-  /* ---------- 엔진 안에서 바로 플레이 ---------- */
+  /* ---------- 플레이: 실제 게임과 같은 환경 ---------- */
+  // 창 전체를 게임 화면으로 쓴다(내보낸 게임과 같은 16:9 맞춤). 저장은 엔진을 껐다 켜도 남아서 제목 화면의 "이어하기"까지 실제처럼 시험할 수 있다.
+  // 위쪽 막대: 에디터로 · 처음부터 · 시작 방법(제목부터 / 제목 건너뛰기 / 지금 고치던 맵에서) · 저장 지우기 · 소리 · 전체 화면 · 기록 · 진짜 게임 파일로 실행
   let playing = null;
-  const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } }; // 시험 플레이의 저장은 엔진을 끄면 사라진다
-  ed.play = function () {
-    if (playing) return;
-    const P = JSON.parse(JSON.stringify(ed.P)); // 플레이 중에 고쳐도 서로 영향이 없도록 복사본으로 돌린다
-    const cv = h('canvas'), logEl = h('div', { className: 'playlog' });
-    const say = (m, bad) => { logEl.appendChild(h('div', { className: bad ? 'e' : '' }, m)); logEl.scrollTop = 1e9; };
-    const opt = { skip: false, mute: false };
-    let game = null;
-    const start = () => {
-      if (game) game.stop();
-      logEl.textContent = '';
-      problems(P).forEach(m => say('⚠ ' + m, true));
-      game = CE.Game(cv, P, { skipTitle: opt.skip, mute: opt.mute, storage: mem, onLog: (m) => say(m), onError: (w, e) => say('오류 [' + w + '] ' + (e && e.message || e), true) });
-      playing = game; window.cePlaying = game; cv.focus();
+  const testStore = (function () { // 시험 플레이 저장: 내보낸 게임의 저장과 섞이지 않게 앞에 이름을 붙인다
+    const mem = {}; let ls = null; try { ls = window.localStorage; } catch (e) { ls = null; }
+    return {
+      getItem(k) { try { return ls ? ls.getItem('cetest.' + k) : (mem[k] || null); } catch (e) { return mem[k] || null; } },
+      setItem(k, v) { mem[k] = v; try { if (ls) ls.setItem('cetest.' + k, v); } catch (e) { /* 꽉 차면 이번 실행 동안만 기억 */ } },
+      clear() { Object.keys(mem).forEach(k => delete mem[k]); try { if (ls) Object.keys(ls).filter(k => k.indexOf('cetest.') === 0).forEach(k => ls.removeItem(k)); } catch (e) { /* 무시 */ } }
     };
-    U.modal('플레이 — ' + P.name, h('div', null, h('div', { className: 'playwrap' }, cv, h('div', null, h('div', { className: 'hint' }, '기록 (log · 오류)'), logEl)),
-      h('div', { className: 'hint' }, '이동: 방향키·WASD·클릭 · 메뉴(덱·가방·저장): Esc · 카드: 클릭 또는 숫자키 · 턴 종료: E · 위험 칸: Q · 취소: Esc·우클릭')),
-      [['소리 끄기/켜기', () => { opt.mute = !opt.mute; CE.Audio.stopMusic(); start(); return false; }], ['처음부터 다시', () => { mem.d = {}; start(); return false; }], ['제목 건너뛰고 다시', () => { mem.d = {}; opt.skip = true; start(); opt.skip = false; return false; }], ['닫기', null, 'pri']],
-      { sticky: true, onClose: () => { if (game) game.stop(); playing = null; window.cePlaying = null; CE.Text.useProject(ed.P); } });
-    start();
+  })();
+  const popt = { from: 'title', mute: false, log: false };
+  ed.play = function (from) {
+    if (playing) return;
+    if (from) popt.from = from;
+    const cv = h('canvas', { className: 'pgame' }), logEl = h('div', { className: 'playlog' }), badge = h('span', { className: 'pbadge' });
+    let game = null, errN = 0, P = null;
+    const say = (m, bad) => { logEl.appendChild(h('div', { className: bad ? 'e' : '' }, m)); logEl.scrollTop = 1e9; if (bad) { errN++; badge.textContent = errN ? ' ⚠' + errN : ''; } };
+    const stage = h('div', { className: 'pstage' }, cv), side = h('div', { className: 'pside' }, h('div', { className: 'hint' }, '기록 (log · 오류)'), logEl,
+      h('div', { className: 'hint' }, '이동: 방향키·WASD·클릭 · 메뉴: Esc · 카드: 끌어서 내기/클릭/숫자키 · 턴 종료: E · 예상 위험: Q'));
+    const fit = () => { // 내보낸 게임처럼 창에 들어가는 가장 큰 16:9 (설정이 "정수 배율"이면 정수 배로만)
+      const r = stage.getBoundingClientRect(); let w = Math.min(r.width, r.height * 16 / 9);
+      if (ed.P.settings.pixelPerfect) w = Math.max(1, Math.floor(w / 640)) * 640;
+      cv.style.width = Math.floor(w) + 'px'; cv.style.height = Math.floor(w * 9 / 16) + 'px';
+    };
+    const start = (fresh) => {
+      if (game) game.stop();
+      if (fresh) testStore.clear();
+      P = JSON.parse(JSON.stringify(ed.P)); // 시작할 때마다 지금 에디터의 내용을 복사해 온다 (플레이가 프로젝트를 바꾸지 않게)
+      if (popt.from === 'map' && CE.byId(P.maps, ed.sel.map)) P.settings.startMap = ed.sel.map;
+      logEl.textContent = ''; errN = 0; badge.textContent = '';
+      problems(P).forEach(m => say('⚠ ' + m, true));
+      game = CE.Game(cv, P, { skipTitle: popt.from !== 'title', mute: popt.mute, storage: testStore, onLog: (m) => say(m), onError: (w, e) => { say('오류 [' + w + '] ' + (e && e.message || e), true); if (!popt.log) toggleLog(true); } });
+      playing = game; window.cePlaying = game; fit(); cv.focus();
+    };
+    const toggleLog = (on) => { popt.log = on == null ? !popt.log : on; side.hidden = !popt.log; fit(); };
+    const close = () => {
+      if (game) game.stop(); playing = null; window.cePlaying = null;
+      window.removeEventListener('resize', fit); window.removeEventListener('keydown', onKey, true);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      scr.remove(); CE.Text.useProject(ed.P); CE.setTile(ed.P); ed.render();
+    };
+    const onKey = (e) => { if (e.key === 'F5') { e.preventDefault(); e.stopPropagation(); start(false); } else if (e.key === 'F4') { e.preventDefault(); close(); } else if (e.key === 'F11') { e.preventDefault(); full(); } };
+    const full = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (scr.requestFullscreen) scr.requestFullscreen().catch(() => {}); };
+    // 진짜 게임 파일(내보내기와 똑같은 HTML)을 만들어 새 창에서 실행한다
+    const real = async () => {
+      try {
+        const html = CE.Store.buildPlayerHtml(ed.P, await PF.runtime());
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        const w = window.open(url, '_blank', 'width=' + (Number(ed.P.settings.winW) || 1280) + ',height=' + (Number(ed.P.settings.winH) || 720));
+        if (!w) U.status('새 창을 열지 못했습니다. "게임 내보내기"로 파일을 만들어 실행해 보세요', 'bad');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (e) { U.status('실행 실패: ' + e.message, 'bad'); }
+    };
+    const fromSel = U.sel(popt, 'from', [['title', '제목 화면부터 (실제 순서)'], ['skip', '제목 건너뛰고 바로'], ['map', '지금 고치던 맵에서']], { after: () => start(false) });
+    const bar = h('div', { className: 'pbar' },
+      U.btn('◀ 에디터로', close, '', 'F4'), h('b', null, ed.P.name), fromSel,
+      U.btn('↻ 다시 시작', () => start(false), '', 'F5 — 에디터에서 고친 내용을 반영해 다시 시작 (저장은 그대로)'),
+      U.btn('처음부터 (저장 지움)', () => start(true), '', '시험 저장을 지우고 새 게임'),
+      h('span', { className: 'grow' }),
+      U.btn('소리', () => { popt.mute = !popt.mute; CE.Audio.stopMusic(); start(false); }, popt.mute ? '' : 'on'),
+      U.btn('전체 화면', full, '', 'F11'),
+      U.btn('진짜 게임 창으로', real, '', '내보내기와 똑같은 게임 파일을 만들어 새 창에서 실행합니다'),
+      h('button', { onclick: () => toggleLog(), title: '기록과 오류 보기' }, '기록', badge));
+    const scr = h('div', { id: 'playscreen' }, bar, h('div', { className: 'pbody' }, stage, side));
+    document.body.appendChild(scr);
+    side.hidden = !popt.log;
+    window.addEventListener('resize', fit); window.addEventListener('keydown', onKey, true);
+    start(false);
   };
 
   /* ---------- 내보내기 ---------- */
@@ -171,7 +220,7 @@
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
       // 글 입력칸·코드 편집기·그리기판·맵은 저마다의 되돌리기가 있으므로 그 밖에서만 전체 되돌리기를 쓴다
       const a = document.activeElement, typing = a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || (a.closest && a.closest('.CodeMirror')));
-      if (typing || ['art', 'font', 'maps'].includes(ed.tab) || document.querySelector('.modalbg')) return;
+      if (typing || ['art', 'font', 'maps', 'events'].includes(ed.tab) || document.querySelector('.modalbg')) return;
       e.preventDefault(); CE.history.step(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1);
     }
   });

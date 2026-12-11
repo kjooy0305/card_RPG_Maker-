@@ -1,4 +1,4 @@
-/* 픽셀 그림(여러 장면) + 픽셀 글자 렌더러 — 엔진과 내보낸 게임이 같이 쓴다 */
+/* 픽셀 그림(여러 장면) + 글자(일반 글꼴) — 엔진과 내보낸 게임이 같이 쓴다 */
 (function (g) {
   'use strict';
   const CE = g.CE = g.CE || {};
@@ -46,41 +46,44 @@
   };
 
   /* ---------- 글자 ---------- */
-  // 직접 그린 픽셀 글자(glyph)가 있으면 그것을, 없으면 글꼴(기본: 픽셀 한글 글꼴)을 또렷하게 찍는다.
-  const BASE = '"Gulim","굴림","Dotum","Malgun Gothic","NanumSquare","Noto Sans KR",sans-serif';
-  let FONT = BASE, SIZE = 12, charCache = {};
-  function sysChar(ch, color, bold) {
-    const key = ch + '|' + color + (bold ? 'b' : '');
-    if (charCache[key]) return charCache[key];
-    const c = document.createElement('canvas');
-    const x = c.getContext('2d', { willReadFrequently: true });
-    const font = (bold ? 'bold ' : '') + SIZE + 'px ' + FONT;
-    x.font = font;
-    const w = Math.max(1, Math.ceil(x.measureText(ch).width));
-    c.width = w; c.height = SIZE + 4;
-    x.font = font; x.textBaseline = 'top'; x.fillStyle = color;
-    x.fillText(ch, 0, 1);
-    if (ch.trim()) {
-      const d = x.getImageData(0, 0, c.width, c.height);
-      for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] >= 96 ? 255 : 0;
-      x.putImageData(d, 0, 0);
+  // 일반 글꼴(시스템 고딕, 또는 가져온 글꼴)로 캔버스에 바로 쓴다. 게임 화면은 내부 해상도가 높아(ctx 배율) 작은 글자도 또렷하다.
+  // 예전의 "글꼴을 픽셀로 찍어 내는" 방식은 글자가 많아지면 깨져서 없앴다. 그림으로 찍는 것은 두 가지뿐이다:
+  //   · 글자 탭에서 직접 고쳐 그린 글자(glyph, 글자 하나)   · 문장 안의 그림 아이콘 :이름: (픽셀아트의 그림 이름)
+  const BASE = '"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","NanumSquare","NanumGothic","Dotum",sans-serif';
+  let FONT = BASE, SIZE = 12, wCache = {}, layCache = new Map(), mctx = null;
+  const fontOf = (size, bold) => (bold ? '600 ' : '') + size + 'px ' + FONT;
+  function charW(ch, bold) { // 기본 크기(SIZE)에서의 글자 폭
+    const k = (bold ? 'b' : 'n') + ch;
+    let w = wCache[k];
+    if (w === undefined) {
+      if (!mctx) mctx = document.createElement('canvas').getContext('2d');
+      mctx.font = fontOf(SIZE, bold); w = wCache[k] = mctx.measureText(ch).width;
     }
-    charCache[key] = c;
-    return c;
+    return w;
   }
+  const flush = () => { wCache = {}; layCache.clear(); };
 
-  const Text = CE.Text = { SIZE, glyphs: {}, fontKey: '', onFont: null };
-  Text.setGlyphs = function (list) {
+  // bold: 강조 글자를 굵게 쓸지 (설정 textBold. 기본은 굵지 않게)
+  const Text = CE.Text = { SIZE, glyphs: {}, icons: {}, fontKey: '', onFont: null, bold: false };
+  Text.fontCss = (size, bold) => fontOf(size || SIZE, bold);
+  // list = 고쳐 그린 글자들, sprites = 픽셀아트(이름으로 :이름: 아이콘이 된다. 안 주면 앞서 준 것을 그대로 쓴다)
+  Text.setGlyphs = function (list, sprites) {
     Text.glyphs = {};
     (list || []).forEach(gl => { if (gl.key) Text.glyphs[gl.key] = gl; });
+    if (sprites) {
+      Text.icons = {};
+      sprites.forEach(s => { if (s.name && s.cat !== 'icon' && !Text.icons[':' + s.name + ':']) Text.icons[':' + s.name + ':'] = s; });
+      sprites.forEach(s => { if (s.name && s.cat === 'icon') Text.icons[':' + s.name + ':'] = s; }); // 아이콘 분류가 먼저
+    }
+    layCache.clear();
   };
-  // f = { name, size, data(base64 글꼴 파일) }. 글꼴은 조금 뒤에 준비되며, 준비되면 글자를 다시 찍는다.
+  // f = { name, size, data(base64 글꼴 파일) }. 가져온 글꼴이 없으면 컴퓨터의 일반 고딕 글꼴을 쓴다.
   Text.setFont = function (f) {
-    f = (f && f.data) ? f : CE.DEFAULT_FONT;
-    const key = f ? f.name + '/' + (f.size || 12) + '/' + f.data.length : '';
+    f = (f && f.data) ? f : null;
+    const key = f ? f.name + '/' + (f.size || 12) + '/' + f.data.length : 'sys';
     if (key === Text.fontKey) return;
     Text.fontKey = key;
-    const apply = (family, size) => { FONT = family; SIZE = Text.SIZE = size; charCache = {}; if (Text.onFont) Text.onFont(); };
+    const apply = (family, size) => { FONT = family; SIZE = Text.SIZE = size; flush(); if (Text.onFont) Text.onFont(); };
     if (!f || typeof FontFace === 'undefined') return apply(BASE, 12);
     const fam = 'ce_' + f.name.replace(/[^A-Za-z0-9]/g, '') + '_' + f.data.length;
     try {
@@ -89,7 +92,13 @@
         .catch(() => { if (Text.fontKey === key) apply(BASE, 12); });
     } catch (e) { apply(BASE, 12); }
   };
-  Text.useProject = function (P) { Text.setGlyphs(P.glyphs); Text.setFont(P.font); Text.setTable(P.i18n); };
+  Text.useProject = function (P) { Text.bold = !!(P.settings && P.settings.textBold); Text.setGlyphs(P.glyphs, P.sprites || []); Text.setFont(P.font); Text.setTable(P.i18n); flush(); };
+  // 글자를 n 개까지만 보여 줄 때(타자기 효과) :이름: 아이콘 한가운데서 잘리지 않게 한다
+  Text.safeCut = function (s, n) {
+    const re = /:[^:\s]{1,22}:/g; let m;
+    while ((m = re.exec(s))) { if (!Text.icons[m[0]] && !Text.glyphs[m[0]]) { re.lastIndex = m.index + 1; continue; } if (m.index < n && n < m.index + m[0].length) return m.index; }
+    return n;
+  };
 
   /* ---------- 번역 ---------- */
   // i18n = { base: '한국어', langs: [{id:'en', name:'English'}], table: { '원문': { en: '...' } } }
@@ -114,76 +123,108 @@
     return (trCache[s] = out);
   };
 
-  // 문자열(또는 [{t,color,bold}] 조각 배열)을 배치 가능한 낱개로 쪼갠다
+  // 문자열(또는 [{t,color,bold}] 조각 배열)을 배치 가능한 낱개로 쪼갠다. 폭은 기본 크기 기준
   function itemize(src, color) {
     const segs = typeof src === 'string' ? [{ t: src }] : src;
     const items = [];
     for (const seg of segs) {
-      const col = seg.color || color, s = Text.tr(String(seg.t == null ? '' : seg.t));
+      if (!seg) continue;
+      const col = seg.color || color, bold = !!(seg.bold && Text.bold), s = Text.tr(String(seg.t == null ? '' : seg.t));
       let i = 0;
       while (i < s.length) {
-        if (s[i] === ':') { // :이름: 형태의 그림 글자
+        if (s[i] === ':') { // :이름: 형태의 그림 아이콘
           const j = s.indexOf(':', i + 1);
           if (j > i + 1 && j - i <= 24) {
-            const gl = Text.glyphs[s.slice(i, j + 1)];
-            if (gl) { items.push({ gl, color: col, w: gl.w + 1, h: gl.h }); i = j + 1; continue; }
+            const key = s.slice(i, j + 1), gl = Text.icons[key] || Text.glyphs[key];
+            if (gl) { const f = Math.min(1, SIZE / gl.h); items.push({ gl, color: col, w: gl.w * f + 1, h: gl.h * f }); i = j + 1; continue; }
           }
         }
         const cp = String.fromCodePoint(s.codePointAt(i));
         i += cp.length;
         if (cp === '\n') { items.push({ nl: true, w: 0, h: 0 }); continue; }
         const gl = Text.glyphs[cp];
-        if (gl) items.push({ gl, color: col, w: gl.w + 1, h: gl.h });
-        else {
-          const c = sysChar(cp, col, seg.bold);
-          items.push({ c, w: c.width, h: SIZE, sp: cp === ' ', an: /[0-9A-Za-z+\-%.]/.test(cp) });
-        }
+        if (gl) items.push({ gl, color: col, w: gl.w + 1, h: gl.h, tint: gl.tint !== false });
+        else items.push({ ch: cp, color: col, bold, w: charW(cp, bold), h: SIZE, sp: cp === ' ', an: /[0-9A-Za-z+\-%.]/.test(cp) });
       }
     }
     return items;
   }
-  function layout(src, o) {
-    const items = itemize(src, o.color || '#ffffff');
-    const maxW = o.maxW || Infinity, lines = [];
-    let cur = { items: [], w: 0, h: SIZE };
-    const push = () => { lines.push(cur); cur = { items: [], w: 0, h: SIZE }; };
+  function layoutAt(items, o, k) { // k = 글자 크기 배율
+    const maxW = (o.maxW || Infinity) / k, lines = [], lh = SIZE;
+    let cur = { items: [], w: 0 };
+    const push = () => { lines.push(cur); cur = { items: [], w: 0 }; };
     for (const it of items) {
       if (it.nl) { push(); continue; }
-      if (cur.w + it.w > maxW && cur.items.length) {
+      if (cur.w + it.w > maxW + 0.01 && cur.items.length) {
         // 숫자·영문 낱말은 줄 끝에서 쪼개지지 않게 통째로 다음 줄로 넘긴다
         let carry = [];
-        if (it.an) { let k = cur.items.length; while (k > 0 && cur.items[k - 1].an && cur.items.length - k < 8) k--; if (k > 0 && k < cur.items.length) carry = cur.items.splice(k); }
+        if (it.an) { let n = cur.items.length; while (n > 0 && cur.items[n - 1].an && cur.items.length - n < 8) n--; if (n > 0 && n < cur.items.length) carry = cur.items.splice(n); }
         carry.forEach(c => { cur.w -= c.w; });
         push(); if (it.sp) continue;
         carry.forEach(c => { cur.items.push(c); cur.w += c.w; });
       }
-      cur.items.push(it); cur.w += it.w; if (it.h > cur.h) cur.h = it.h;
+      cur.items.push(it); cur.w += it.w;
     }
     push();
-    let W = 0, H = 0;
-    for (const l of lines) { W = Math.max(W, l.w); H += l.h + (o.gap == null ? 3 : o.gap); }
-    return { lines, w: W, h: H };
+    const gap = (o.gap == null ? 3 : o.gap) * k;
+    let W = 0;
+    for (const l of lines) W = Math.max(W, l.w);
+    return { lines, w: W * k, h: lines.length * (lh * k + gap), k, lh: lh * k, gap };
   }
-  Text.measure = (src, o) => { const L = layout(src, o || {}); return { w: L.w, h: L.h, lines: L.lines.length }; };
-  // o: { color, maxW, align:'left'|'center'|'right', gap, maxLines }
+  // o.size = 글자 크기(px). o.fitW / o.fitH = 이 폭·높이를 넘치면 들어갈 때까지 글자를 줄인다 (o.minSize 까지, 기본 7)
+  function layout(src, o) {
+    const str = typeof src === 'string';
+    const key = (str ? 's' + src : 'j' + JSON.stringify(src)) + '|' + (o.color || '') + '|' + (o.size || '') + '|' + (o.maxW || '') + '|' + (o.fitW || '') + '|' + (o.fitH || '') + '|' + (o.gap == null ? '' : o.gap) + '|' + (o.minSize || '') + '|' + Text.lang;
+    const hit = layCache.get(key);
+    if (hit) return hit;
+    const items = itemize(src, o.color || '#ffffff');
+    let size = o.size || SIZE, L = layoutAt(items, o, size / SIZE);
+    if (o.fitW || o.fitH) {
+      const min = Math.min(size, o.minSize || 7);
+      while (size > min && ((o.fitW && L.w > o.fitW + 0.5) || (o.fitH && L.h - L.gap > o.fitH + 0.5))) { size = Math.max(min, size - 0.5); L = layoutAt(items, o, size / SIZE); }
+    }
+    L.size = size;
+    if (layCache.size > 3000) layCache.clear();
+    layCache.set(key, L);
+    return L;
+  }
+  Text.measure = (src, o) => { const L = layout(src, o || {}); return { w: Math.ceil(L.w), h: Math.ceil(L.h), lines: L.lines.length, size: L.size }; };
+  // o: { color, maxW, align:'left'|'center'|'right', gap, maxLines, size, fitW, fitH, minSize, shadow(그림자 색) }
   Text.draw = function (ctx, src, x, y, o) {
     o = o || {};
-    const L = layout(src, o), gap = o.gap == null ? 3 : o.gap;
+    const L = layout(src, o), k = L.k, keep = ctx.fillStyle;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     let cy = y, n = 0;
     for (const l of L.lines) {
       if (o.maxLines && ++n > o.maxLines) break;
       let cx = x;
-      if (o.align === 'center') cx = x - (l.w >> 1);
-      else if (o.align === 'right') cx = x - l.w;
+      if (o.align === 'center') cx = x - l.w * k / 2;
+      else if (o.align === 'right') cx = x - l.w * k;
+      let run = '', rx = cx, rcol = '', rbold = false;
+      const out = () => {
+        if (!run) return;
+        ctx.font = fontOf(L.size, rbold);
+        if (o.shadow) { ctx.fillStyle = o.shadow; ctx.fillText(run, rx + 1, cy + L.lh * 0.54 + 1); }
+        ctx.fillStyle = rcol; ctx.fillText(run, rx, cy + L.lh * 0.54);
+        run = '';
+      };
       for (const it of l.items) {
-        const top = cy + (l.h - it.h);
-        if (it.gl) ctx.drawImage(it.gl.tint ? CE.tintedCanvas(it.gl, it.color) : CE.spriteCanvas(it.gl), cx | 0, top | 0);
-        else ctx.drawImage(it.c, cx | 0, (top - 1) | 0);
-        cx += it.w;
+        if (it.gl) {
+          out();
+          const iw = (it.w - 1) * k, ih = it.h * k;
+          ctx.drawImage(it.tint ? CE.tintedCanvas(it.gl, it.color) : CE.spriteCanvas(it.gl), cx, cy + (L.lh - ih) / 2, iw, ih);
+        } else {
+          if (run && (it.color !== rcol || it.bold !== rbold)) out();
+          if (!run) { rx = cx; rcol = it.color; rbold = it.bold; }
+          run += it.ch;
+        }
+        cx += it.w * k;
       }
-      cy += l.h + gap;
+      out();
+      cy += L.lh + L.gap;
     }
-    return L.h;
+    ctx.fillStyle = keep;
+    return Math.ceil(L.h);
   };
 
   /* ---------- 자잘한 도구 ---------- */

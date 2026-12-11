@@ -135,7 +135,7 @@
     //   max(동시에 살아 있는 수), total(모두 합쳐, 0=끝없이), radius(나오는 거리), breakable(부술 수 있음), hp, gold, exp, aggro, sw(부서지면 켜는 스위치), killKids, vanish, loot, cond }
     // 스포너는 움직이지 않는 적 캐릭터로 맵에 선다. 부술 수 있는 것은 카드로 때려 부수고, 부술 수 없는 것(invul)은 아무도 노리지 않는다.
     X.mkSpawner = function (o, i) {
-      const u = X.mkUnit({ name: o.name || '스포너', sprite: o.sprite || '', hp: Math.max(1, Number(o.hp) || 10), move: 0, energy: 0, deck: [], ai: 'guard',
+      const u = X.mkUnit({ name: o.name || '스포너', sprite: o.sprite || '', unit: o.unit, scale: o.scale, foot: o.foot, hp: Math.max(1, Number(o.hp) || 10), move: 0, energy: 0, deck: [], ai: 'guard',
         aggro: o.aggro == null || o.aggro === '' ? 2 : Number(o.aggro), gold: Number(o.gold) || 0, exp: Number(o.exp) || 0, passives: [], phases: [], rules: [] }, o.x, o.y, 'enemy', i);
       u.spawner = true; u.spo = o; u.fixed = true; u.invul = o.breakable === false;
       u.tick = o.first ? Math.max(0, (Number(o.every) || 0) - 1) : 0; u.stepN = o.first ? Math.max(0, (Number(o.steps) || 0) - 1) : 0; // first: 처음 한 마리는 곧바로 나온다 u.key = G.map.id + ':' + i; u.atk = 0; u.guard = 0;
@@ -202,7 +202,7 @@
     /* ---------- 탐험 중 한 걸음마다: 스포너, 돌아다니는 적, 통로 ---------- */
     const freeStep = (u, d) => {
       const nx = u.x + d[0], ny = u.y + d[1];
-      return X.canStep(nx, ny, cellH(G.map, u.x, u.y)) && !X.trapAt(nx, ny) && !G.map.objects.some(o => o.type === 'portal' && o.x === nx && o.y === ny);
+      return X.canStep(nx, ny, cellH(G.map, u.x, u.y), null, u.x, u.y) && !X.trapAt(nx, ny) && !G.map.objects.some(o => o.type === 'portal' && o.x === nx && o.y === ny);
     };
     function roam() {
       const p = G.player;

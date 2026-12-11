@@ -124,3 +124,85 @@ li.CodeMirror-hint-active { background: #2b5f9e; color: #fff; }
 .aimsg .ops { margin: 6px 0; padding: 6px 8px; background: #181a24; border-radius: 4px; font-size: 12px; color: #9fd0ff; }
 .hint { white-space: pre-line; }
 .playwrap canvas { max-width: calc(92vw - 290px); }
+
+/* 폴더 목록 · 타일 격자 · 카드 디자인 */
+.folders .sub { color: var(--dim); font-size: 12px; }
+.folders .gh.fold { color: var(--dim); font-size: 12px; user-select: none; gap: 3px; display: flex; align-items: center; cursor: pointer; padding-top: 3px; padding-bottom: 3px; border-radius: 3px; }
+.folders .gh.fold:hover { background: rgba(255,255,255,.05); }
+.folders .gh.drop { outline: 1px dashed var(--acc); background: rgba(255,215,94,.12); }
+.folders .item[draggable=true] { cursor: grab; }
+.tilegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; max-height: 46vh; overflow: auto; padding: 2px; }
+.tilegrid .cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-size: 11px; text-align: center; line-height: 1.15; word-break: break-all; background: #171923; }
+.tilegrid .cell:hover { border-color: #5d6278; }
+.tilegrid .cell.on { border-color: var(--acc); background: #2a2a1c; }
+.tilegrid .cell.no { color: #ff9a9a; }
+.dirs { display: inline-grid; grid-template-columns: repeat(4, 20px); gap: 1px; }
+.dirs button { padding: 0; width: 20px; height: 20px; font-size: 11px; }
+.dirs button.on { background: #7a2d2d; border-color: #ff8d8d; color: #fff; }
+.stylecv { cursor: move; border: 1px solid var(--line); background: #0e0f15; }
+/* 배경음 시퀀서 (칸 찍기) */
+.seq { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
+.seq > .bar { flex: none; }
+.seq .seq-name { width: 150px; font-weight: bold; }
+.seq-warn { flex: none; padding: 5px 9px; margin-bottom: 8px; border: 1px solid #6b5a22; border-radius: 4px; background: #2d2817; color: var(--acc2); font-size: 12px; }
+.seq-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.seq-layers { width: 232px; flex: none; overflow-y: auto; padding-right: 2px; }
+.seq-layers > button { width: 100%; margin: 2px 0 4px; }
+.seq-layer { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 4px; background: var(--bg2); padding: 5px 6px; margin-bottom: 6px; cursor: pointer; }
+.seq-layer.on { border-color: var(--acc); background: #24364f; }
+.seq-lr { display: flex; align-items: center; gap: 4px; }
+.seq-lr + .seq-lr { margin-top: 4px; }
+.seq-lr .chip { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.seq-lr input[type=text] { flex: 1; min-width: 0; padding: 2px 5px; }
+.seq-lr select { padding: 2px 4px; }
+.seq-lr input[type=range] { width: 54px; flex: none; }
+.seq-lr button.on { background: #9e7a2b; border-color: var(--acc2); color: #fff; }
+.seq-grid { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; background: #14161e; }
+.seq-pitch { flex: 1; min-height: 96px; overflow-x: hidden; overflow-y: scroll; }
+.seq-drum { flex: none; overflow-x: auto; overflow-y: hidden; margin-right: 10px; border-top: 2px solid #7f88b0; }
+canvas.seq-cv { display: block; image-rendering: auto; cursor: pointer; touch-action: none; user-select: none; }
+.seq > .hint, .seq > .bar:last-child { flex: none; }
+
+/* 글자 탭: 글자 격자 */
+.ggrid{display:flex;flex-wrap:wrap;gap:3px;padding:4px 2px}
+.gcell{width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;font-size:15px;background:#1b1d29;border:1px solid var(--line);border-radius:3px;color:#dfe2ee;cursor:pointer}
+.gcell.own{border-color:#ffd75e;background:#2a2617}
+.gcell.on{outline:2px solid #58c7ff}
+.gcell canvas{image-rendering:pixelated}
+
+/* 플레이 화면: 창 전체를 게임으로 */
+#playscreen { position: fixed; inset: 0; z-index: 500; background: #000; display: flex; flex-direction: column; }
+#playscreen .pbar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: #12131c; border-bottom: 1px solid var(--line); font-size: 12px; }
+#playscreen .pbar b { margin: 0 8px; color: #ffd75e; }
+#playscreen .pbar .grow { flex: 1; }
+#playscreen .pbody { flex: 1; display: flex; min-height: 0; }
+#playscreen .pstage { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+#playscreen canvas.pgame { background: #000; outline: none; image-rendering: pixelated; }
+#playscreen .pside { width: 300px; padding: 8px; background: #12131c; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+#playscreen .pside .playlog { flex: 1; min-height: 0; overflow: auto; width: auto; height: auto; max-height: none; }
+#playscreen .pbadge { color: #ff8d8d; }
+#playscreen:fullscreen .pbar { display: none; }
+#playscreen .pside[hidden] { display: none; }
+
+/* 이벤트 명령 목록 · 에셋 */
+.cmdwrap { border: 1px solid var(--line); background: #12141c; border-radius: 4px; padding: 4px 0; min-height: 220px; }
+.cmdlist .cmd { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 13px; cursor: default; white-space: nowrap; }
+.cmdlist .cmd:hover { background: rgba(255,255,255,.06); }
+.cmdlist .cmd .dia { color: var(--acc2); }
+.cmdlist .cmd .tx { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.cmdlist .cmd .ops { visibility: hidden; flex: none; }
+.cmdlist .cmd:hover .ops { visibility: visible; }
+.cmdlist .cmd.br { color: #8fd3ff; }
+.cmdlist .cmd.note .tx { color: #7dff8a; }
+.cmdlist .cmd.add { color: var(--dim); cursor: pointer; }
+.cmdlist .cmd.add:hover { color: var(--acc2); }
+.assetcv { background: repeating-conic-gradient(#1b1e29 0% 25%, #232736 0% 50%) 0 0 / 16px 16px; border: 1px solid var(--line); image-rendering: pixelated; }
+
+.layer { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 3px; cursor: pointer; background: #171923; }
+.layer.on { border-color: var(--acc); background: #22324e; }
+.layer .sub { color: var(--dim); font-size: 11px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer .cnt { color: var(--dim); font-size: 11px; }
+
+.layer .ops { display: flex; gap: 2px; flex: none; }
+.layer .ops button { padding: 1px 5px; }
+.layer b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }

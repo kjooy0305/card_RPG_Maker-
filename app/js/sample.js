@@ -142,7 +142,11 @@
     sprites.push(speck('t_grass', '풀밭', '#3e8948', '#63c74d', '#265c42', 7));
     sprites.push(speck('t_path', '흙길', '#b8875a', '#d9a066', '#8f563b', 11));
     sprites.push(gen('t_stone', '돌바닥', 'tile', 16, 16, (x, y) => (y % 8 === 7 || (x + (y >> 3) * 4) % 8 === 7) ? '#3a4466' : ((x * 7 + y * 13) % 11 === 0 ? '#6b7a99' : '#5a6988')));
-    sprites.push(gen('t_wall', '벽', 'tile', 16, 16, (x, y) => (y % 4 === 3 || (x + (y >> 2) * 4) % 8 === 7) ? '#181425' : (y % 4 === 0 ? '#4a5578' : '#333c57')));
+    // 벽·건물은 윗면과 앞면을 따로 그린다: 맨 아랫줄(아래 칸이 벽이 아닌 줄)은 앞면 그림으로 바뀌어 윗면과 앞면이 함께 보인다
+    sprites.push(gen('t_wall', '벽 윗면', 'tile', 16, 16, (x, y) => (x === 0 || y === 0) ? '#6b7699' : (x === 15 || y === 15) ? '#3a4466' : ((x * 5 + y * 3) % 13 === 0 ? '#4a5578' : (x * 3 + y * 7) % 17 === 0 ? '#5d6a8f' : '#545f85')));
+    sprites.push(gen('t_wall_f', '벽 앞면', 'tile', 16, 16, (x, y) => y === 0 ? '#6b7699' : y === 1 ? '#262b44' : y >= 14 ? '#181425' : (y % 4 === 1 || (x + ((y + 2) >> 2) * 4) % 8 === 7) ? '#181425' : (y % 4 === 2 ? '#4a5578' : '#333c57')));
+    sprites.push(gen('t_house_f', '집 앞면', 'tile', 16, 16, (x, y) => y === 0 ? '#5d275d' : y === 1 ? '#3a2416' : y >= 14 ? '#3a2416' : (x >= 5 && x <= 10 && y >= 4 && y <= 10) ? ((x === 5 || x === 10 || y === 4 || y === 10) ? '#5a3a2a' : (x + y) % 5 === 0 ? '#bfe9ff' : '#58c7ff') : (x % 4 === 3 ? '#8f563b' : (x * 3 + y) % 11 === 0 ? '#a5744a' : '#b8875a')));
+    sprites.push(gen('t_door', '문', 'tile', 16, 16, (x, y) => (x < 4 || x > 11 || y < 3) ? 0 : (x === 4 || x === 11 || y === 3) ? '#3a2416' : (x === 9 && y === 9) ? '#ffcd75' : (x === 7 || x === 8) && y > 3 ? '#733e39' : '#8f563b'));
     const water = (o) => (x, y) => ((x + o + y * 3) % 9 === 0 || (x + o + y * 3) % 9 === 1) && y % 4 === 1 ? '#73eff7' : (y % 4 === 3 ? '#0f7fb5' : '#0099db');
     const wt = gen('t_water', '물', 'tile', 16, 16, water(0));
     wt.frames = [gen('', '', '', 16, 16, water(2)).px, gen('', '', '', 16, 16, water(4)).px]; wt.ms = 420;
@@ -243,10 +247,11 @@
       rect(0, 0, 21, 0, 'tl_tree'); rect(0, 13, 21, 13, 'tl_tree'); rect(0, 0, 0, 13, 'tl_tree'); rect(21, 0, 21, 13, 'tl_tree');
       rect(1, 7, 20, 7, 'tl_path'); rect(10, 2, 10, 7, 'tl_path');
       rect(3, 10, 6, 11, 'tl_water');
-      rect(13, 2, 18, 5, null, 1); rect(15, 2, 17, 4, null, 2); rect(13, 2, 18, 5, 'tl_stone'); // 3층 언덕
+      rect(13, 2, 18, 5, 'tl_stone'); // 돌바닥 광장
       [[12, 10], [16, 10], [8, 11]].forEach(p => set(p[0], p[1], 'tl_tree'));
       // 지붕이 있는 가게: 들어가면 지붕이 비쳐 보인다
-      rect(5, 2, 8, 4, 'tl_path'); rect(5, 2, 8, 4, 'tl_roof', null, 'roof');
+      // 가게 건물: 위 두 줄은 지붕(윗면), 아랫줄은 저절로 앞면(창문 벽)이 된다. 문은 중간 레이어에 얹는다. 주인은 가게 앞에 서 있다
+      rect(5, 1, 8, 3, 'tl_roof'); rect(5, 4, 8, 4, 'tl_path'); set(6, 3, 'tl_door', null, 'deco');
       [[2, 3], [3, 5], [11, 11], [14, 9], [18, 11], [2, 9]].forEach(p => set(p[0], p[1], 'tl_flower', null, 'deco'));
       [[4, 2], [4, 3], [9, 2], [9, 3]].forEach(p => set(p[0], p[1], 'tl_fence', null, 'deco'));
       m.bgm = 'bgm_field'; m.waypoint = true; set(10, 1, 'tl_path');
@@ -258,11 +263,11 @@
           { cond: { t: 'quest', k: 'q_slime' }, text: '아직 슬라임이 남아 있다네. 길을 따라 동쪽으로 가 보게.' },
           { cond: { t: 'questReady', k: 'q_slime' }, text: '벌써 다 잡았나! 약속한 보상일세.', acts: [{ a: 'questDone', k: 'q_slime' }, { a: 'sw', k: '유적 문', on: true }, say('유적으로 가는 문도 열어 두었네. 길 끝에 있다네.')] },
           { cond: { t: 'questDone', k: 'q_slime' }, text: '유적의 주인은 부하를 불러낸다네. 덫을 깔아 두고 싸우게.' }] },
-        { type: 'shop', x: 6, y: 2, name: '숲속 가게', sprite: 'sp_merchant', text: '어서 오세요! 천천히 보세요.', goods: [
+        { type: 'shop', x: 7, y: 4, name: '숲속 가게', sprite: 'sp_merchant', text: '어서 오세요! 천천히 보세요.', goods: [
           { kind: 'item', id: 'it_potion', price: 15 }, { kind: 'item', id: 'it_sharp', price: 30 }, { kind: 'item', id: 'it_fire', price: 40 }, { kind: 'item', id: 'it_light', price: 60 },
           { kind: 'card', id: 'c_trap', price: 35 }, { kind: 'card', id: 'c_summon', price: 70 }, { kind: 'card', id: 'c_swarm', price: 45 }, { kind: 'item', id: 'it_sword', price: 60 }, { kind: 'item', id: 'it_ring', price: 80 }, { kind: 'item', id: 'it_thorn', price: 70 }, { kind: 'item', id: 'it_hourglass', price: 120 }, { kind: 'card', id: 'c_hook', price: 40 }, { kind: 'item', id: 'it_pack', price: 45, stock: 2, off: 20 }, { kind: 'item', id: 'it_drum', price: 90 }],
           buys: true, rate: 50, healPrice: 10, removePrice: 0, pick: 0 }, // 팔기 탭(반값에 사 줌), 금 10에 체력 회복. goods 의 stock 은 살 수 있는 개수(0이면 무제한)
-        { type: 'npc', x: 8, y: 2, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
+        { type: 'npc', x: 5, y: 4, name: '대장장이', sprite: 'sp_smith', text: '뭘 손봐 줄까?', pages: [{ cond: { t: 'none' }, text: '뭘 손봐 줄까? 카드를 벼리고, 합치고, 주문서를 붙여 주지.', choices: [
           { label: '강화·합성·인챈트', acts: [{ a: 'forge' }] }, { label: '카드 없애기 (금 30)', acts: [{ a: 'removeCard', n: 30 }] }, { label: '그만두기', acts: [] }] }] },
         { type: 'portal', x: 10, y: 1, toMap: 'm_cave', tx: 1, ty: 1 },
         { type: 'npc', x: 2, y: 11, name: '보물상자', sprite: 'sp_chest', dlg: { cast: 'off' }, text: '상자를 열었다!', pages: [{ cond: { t: 'none' }, text: '상자를 열었다!', acts: [{ a: 'gold', n: 25 }, { a: 'item', k: 'it_fire', n: 1 }, { a: 'item', k: 'it_armor', n: 1 }, { a: 'remove' }] }] },
@@ -386,12 +391,13 @@
         { id: 'tl_grass', name: '풀밭', sprite: 't_grass', color: '#3e8948', walk: true, tall: 0 },
         { id: 'tl_path', name: '흙길', sprite: 't_path', color: '#b8875a', walk: true, tall: 0, edge: true, edgeColor: '#8f563b' },
         { id: 'tl_stone', name: '돌바닥', sprite: 't_stone', color: '#5a6988', walk: true, tall: 0 },
-        { id: 'tl_wall', name: '벽', sprite: 't_wall', color: '#333c57', walk: false, tall: 2 },
+        { id: 'tl_wall', name: '벽', sprite: 't_wall', front: 't_wall_f', color: '#333c57', walk: false, tall: 0 },
         { id: 'tl_water', name: '물', sprite: 't_water', color: '#0099db', walk: false, tall: 0, edge: true, edgeColor: '#0f5f8a' },
-        { id: 'tl_tree', name: '나무', sprite: 't_tree', color: '#265c42', walk: false, tall: 1 },
+        { id: 'tl_tree', name: '나무', sprite: 't_tree', color: '#265c42', walk: false, tall: 0 },
         { id: 'tl_flower', name: '꽃 (장식)', sprite: 't_flower', color: '#ffcd75', walk: true, tall: 0 },
         { id: 'tl_fence', name: '울타리 (장식)', sprite: 't_fence', color: '#8f563b', walk: false, tall: 0 },
-        { id: 'tl_roof', name: '지붕', sprite: 't_roof', color: '#b13e53', walk: true, tall: 0 }],
+        { id: 'tl_roof', name: '지붕 (집)', sprite: 't_roof', front: 't_house_f', color: '#b13e53', walk: false, tall: 0 },
+        { id: 'tl_door', name: '문 (장식)', sprite: 't_door', color: '#8f563b', walk: false, tall: 0, layer: 'deco' }],
       sprites,
       glyphs: [
         Object.assign(art('g_heart', '하트', 'glyph', { r: '#e43b44', w: '#ffb3a7' }, ['.rr...rr.', 'rwrr.rrrr', 'rwrrrrrrr', 'rrrrrrrrr', '.rrrrrrr.', '..rrrrr..', '...rrr...', '....r....']), { key: ':하트:', tint: false }),
@@ -480,12 +486,111 @@
     };
   };
 
+  /* ---------- 샘플 덧붙임: 방(룸) 방식 스테이지 "시험의 탑", 보상 규칙, 카드 디자인, 동료 연계, 난간·책장(이동 방향·가림) ---------- */
+  const sample0 = CE.sampleProject;
+  CE.sampleProject = function () {
+    const P = sample0();
+    const K = '#1a1c2c', FD = '시험의 탑';
+    // 그림: 레버, 모닥불, 난간(앞 장식), 책장(세로로 긴 그림)
+    P.sprites.push(
+      art('sp_lever', '레버', 'char', { k: K, g: '#8b9bb4', r: '#e43b44', b: '#5a6988' }, [
+        '................', '................', '.........rr.....', '.........rr.....', '........gg......', '........gg......', '.......gg.......', '.......gg.......',
+        '......gg........', '......gg........', '....kkkkkkkk....', '...kbbbbbbbbk...', '...kbbbbbbbbk...', '...kkkkkkkkkk...', '................', '................']),
+      anim('sp_fire2', '모닥불', 'char', { k: K, o: '#ef7d57', y: '#ffcd75', b: '#8f563b' }, [[
+        '................', '................', '................', '.......o........', '......oyo.......', '......oyo.......', '.....oyyyo......', '.....oyyyo......',
+        '....ooyyyoo.....', '....oyyyyyo.....', '.....oyyyo......', '...bb.ooo.bb....', '....bbbbbbb.....', '...bb.....bb....', '................', '................'], [
+        '................', '................', '........o.......', '.......oy.......', '.......oyo......', '......oyyo......', '.....oyyyo......', '.....oyyyyo.....',
+        '....ooyyyoo.....', '....oyyyyyo.....', '.....oyyyo......', '...bb.ooo.bb....', '....bbbbbbb.....', '...bb.....bb....', '................', '................']], 220),
+      gen('t_rail', '난간', 'tile', 16, 16, (x, y) => (y === 8 || y === 9 ? '#b8875a' : y > 9 && y < 15 && x % 5 === 2 ? '#8f563b' : y === 15 ? (x % 5 === 2 ? '#5a3a2a' : 0) : 0)),
+      gen('t_shelf', '책장', 'tile', 16, 32, (x, y) => (x === 0 || x === 15 || y === 0 || y === 31 || y % 8 === 7 ? '#5a3a2a' : y % 8 > 1 && x > 1 && x < 14 ? ['#b13e53', '#3b5dc9', '#38b764', '#ffcd75', '#8b9bb4'][(x + (y >> 3) * 2) % 5] : '#8f563b')));
+    P.tiles.forEach(t => { t.folder = ['tl_grass', 'tl_path', 'tl_water', 'tl_tree', 'tl_flower'].includes(t.id) ? '자연' : '건물'; });
+    P.tiles.push(
+      { id: 'tl_rail', name: '난간', folder: '가구', sprite: 't_rail', color: '#a57a4a', walk: true, tall: 0, pass: 4 },   // 아래쪽 변으로는 못 지나간다. 앞 장식 겹에 칠해 그 칸에 선 캐릭터의 다리를 가린다
+      { id: 'tl_shelf', name: '책장', folder: '가구', sprite: 't_shelf', color: '#7a4a2a', walk: false, tall: 0 });        // 16×32: 위 칸까지 솟아 뒤에 선 캐릭터를 가린다
+    // 카드 폴더 (보상 규칙이 폴더를 본다) + 흡혈·자해 카드
+    const folders = { '깡딜': ['c_slash', 'c_stab', 'c_combo', 'c_arrow', 'c_push', 'c_fire', 'c_spin', 'c_bash', 'c_hook', 'c_wave'], '방어': ['c_guard', 'c_roll', 'c_heal', 'c_shout', 'c_counter'],
+      '흡혈·자해': ['c_bleed', 'c_venom'], '덫·소환': ['c_vine', 'c_trap', 'c_snare', 'c_summon', 'c_rally', 'c_bomb', 'c_rootrap', 'c_ember', 'c_swarm', 'c_sacrifice'] };
+    P.cards.forEach(c => { for (const f in folders) if (folders[f].includes(c.id) && c.folder === '기본') c.folder = f; });
+    const adj = [[0, -1], [1, 0], [0, 1], [-1, 0]], ME = [[0, 0]];
+    const mk = (id, name, rarity, cost, art2, values, text, effects, o) => Object.assign({ id, name, rarity, folder: '흡혈·자해', type: 'attack', cost, art: art2, values, text, effects, reach: adj, area: ME, rotate: true, effect: 'fx_slash', script: '', reward: true, keywords: [], upgrade: {}, maxLv: 3 }, o || {});
+    P.cards.push(
+      mk('c_leech', '피 빨기', 'rare', 1, 'sp_sword', [{ k: '피해', v: 6 }, { k: '회복', v: 3 }], '{피해} 피해를 주고 체력을 {회복} 회복한다', [{ type: 'damage', value: '피해', target: 'foes' }, { type: 'heal', value: '회복', target: 'self' }]),
+      mk('c_reckless', '무모한 일격', 'rare', 1, 'sp_sword', [{ k: '피해', v: 13 }, { k: '대가', v: 3 }], '{피해} 피해. 나도 {대가} 피해를 받는다', [{ type: 'damage', value: '피해', target: 'foes' }, { type: 'damage', value: '대가', target: 'self' }]),
+      mk('c_bloodpact', '피의 계약', 'epic', 0, 'sp_fire', [{ k: '대가', v: 4 }, { k: '에너지', v: 2 }, { k: '장수', v: 1 }], '체력 {대가}을 바쳐 에너지 {에너지}, 카드 {장수}장', [{ type: 'damage', value: '대가', target: 'self' }, { type: 'energy', value: '에너지' }, { type: 'draw', value: '장수' }], { type: 'skill', reach: ME, effect: 'fx_heal' }));
+    P.rewardRules = [
+      { id: 'rw_blood', name: '피의 갈증', if: 'lowKill', n: 20, m: 5, span: 'run', folders: ['흡혈·자해'], mult: 4, sure: true },
+      { id: 'rw_guard', name: '철벽의 길', if: 'guardStyle', n: 40, m: 3, span: 'room', folders: ['방어'], mult: 3, sure: false },
+      { id: 'rw_attack', name: '맹공', if: 'attackStyle', n: 80, m: 3, span: 'room', folders: ['깡딜'], mult: 3, sure: false }];
+    // 카드 디자인 예시: 전설 등급에 금테 디자인
+    P.cardStyles = [Object.assign(CE.cardStyleDefaults(), { id: 'cs_gold', name: '금테 (전설)', bg: '#241a0e', border: '#ffcd75', bw: 3,
+      head: { show: true, color: '#5a3a12', h: 17 }, cost: { show: true, x: 4, y: 4, w: 14, h: 14, bg: '#ffcd75', color: '#3a2406', shape: 'round' },
+      title: { show: true, x: 21, y: 5, w: 59, color: '#fff1c9', align: 'left' }, art: { show: true, x: 5, y: 22, w: 74, h: 36, bg: '#120c06' },
+      text: { show: true, x: 6, y: 61, w: 72, h: 50, color: '#f4e3b8', num: '#ffffff', align: 'left' } })];
+    (P.rarities.find(r => r.id === 'legend') || {}).style = 'cs_gold';
+    // 동료 연계: 평소에는 베기, 주인공이 공격 카드를 쓰면 찌르기로 거든다
+    Object.assign(P.chars.find(c => c.id === 'ch_ally') || {}, { basic: 'c_slash', skill: 'c_stab', skillOn: 'attack', skillPer: 1 });
+
+    // 방 만들기: 13×9, 벽으로 두른 돌바닥. 왼쪽에서 들어와 오른쪽 문(★ 다음 방)으로 나간다
+    const W = 13, H = 9;
+    const room = (id, name, kind, extra, fill) => {
+      const m = { id, name, folder: FD, w: W, h: H, bg: '#0b0c12', bgm: 'bgm_field', cells: [], heights: new Array(W * H).fill(0), deco: new Array(W * H).fill(''), top: new Array(W * H).fill(''), roof: new Array(W * H).fill(''), pass: new Array(W * H).fill(0),
+        objects: [{ type: 'start', x: 1, y: 4 }], clearGoal: false, room: Object.assign({ kind }, extra || {}) };
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m.cells.push(x === 0 || y === 0 || x === W - 1 || y === H - 1 ? 'tl_wall' : 'tl_stone');
+      const door = (y) => m.objects.push({ type: 'portal', x: W - 2, y, toMap: '@next', tx: 1, ty: 1, cond: { t: 'room', k: '' }, lockText: '' });
+      fill(m, door, (x, y, t, layer) => { m[layer || 'cells'][y * W + x] = t; });
+      return m;
+    };
+    const unit = (char, x, y) => ({ type: 'unit', char, x, y });
+    const npc = (x, y, name, sprite, text, acts) => ({ type: 'npc', x, y, name, sprite, dlg: { cast: 'off' }, text, pages: [{ cond: { t: 'none', k: '' }, text, choices: [], acts: acts || [] }] });
+    P.maps.push(
+      room('t_start', '탑 입구', 'start', null, (m, door) => {
+        door(2); door(6);
+        m.objects.push({ type: 'npc', x: 4, y: 3, name: '탑지기', sprite: 'sp_elder', text: '시험의 탑일세.', pages: [{ cond: { t: 'none', k: '' }, choices: [], acts: [], text: '시험의 탑일세. 방을 하나 해결하면 문이 열리고, 고른 문에 따라 다음 방이 달라진다네.\n문 위의 글자를 보게: 전투, 기믹, 휴식… 방 셋을 지나면 탑의 주인이 기다린다네.' },
+          { cond: { t: 'none', k: '' }, choices: [], acts: [], text: '전투 중에 F 를 누르면 탐험 모드가 되네. 카드는 못 쓰지만 레버를 당기거나 열린 문으로 빠져나갈 수 있지.\n다만 한번 바꾸면 한동안 전투 모드로 못 돌아오니, 적을 다 잡을지 기믹을 풀지 잘 고르게.' }].slice(0, 1) },
+          { type: 'npc', x: 4, y: 5, name: '안내판', sprite: '', dlg: { cast: 'off' }, text: '전투 중 F: 탐험 모드 ↔ 전투 모드.\n탐험 모드에서는 카드를 못 쓰는 대신 레버·상자를 누르고 열린 문으로 나갈 수 있다.\n한번 탐험 모드로 바꾸면 10턴 동안 전투 모드로 돌아오지 못한다.' });
+      }),
+      room('t_b1', '슬라임 방', 'battle', null, (m, door) => { door(2); door(6); m.objects.push(unit('ch_slime', 8, 3), unit('ch_slime', 9, 5)); }),
+      room('t_b2', '투석꾼의 방', 'battle', null, (m, door, set) => { door(4); [[5, 2], [5, 3], [5, 5], [5, 6]].forEach(p => set(p[0], p[1], 'tl_wall')); m.objects.push(unit('ch_goblin', 9, 2), unit('ch_goblin', 9, 6), unit('ch_slime', 7, 4)); }),
+      room('t_b3', '독 늪의 방', 'elite', { from: 2 }, (m, door, set) => { door(2); door(6); [[6, 3], [6, 4], [6, 5]].forEach(p => set(p[0], p[1], 'tl_water')); m.objects.push(unit('ch_pslime', 9, 3), unit('ch_pslime', 9, 5), unit('ch_slime', 8, 4)); }),
+      room('t_p1', '레버의 방', 'puzzle', { sw: '탑 레버' }, (m, door, set) => {
+        door(4);
+        // 위쪽 단: 난간(앞 장식 + 아래쪽 변 막힘)으로 막혀 있어 왼쪽 끝 계단 자리로만 오르내린다. 책장은 뒤에 선 캐릭터를 가린다
+        for (let x = 3; x <= 9; x++) set(x, 2, 'tl_rail', 'top');
+        set(10, 1, 'tl_shelf', 'deco'); set(11, 1, 'tl_shelf', 'deco');
+        m.objects.push(npc(9, 1, '레버', 'sp_lever', '레버를 당겼다. 덜컹! 문이 열리는 소리가 났다.', [{ a: 'sw', k: '탑 레버', on: true }, { a: 'remove' }]),
+          unit('ch_slime', 6, 5), unit('ch_slime', 8, 6), unit('ch_goblin', 10, 6));
+      }),
+      room('t_p2', '발판의 방', 'puzzle', { sw: '탑 발판', solve: 'sw', mode: 'explore' }, (m, door) => {
+        door(4);
+        m.objects.push({ type: 'trigger', x: 6, y: 1, name: '', auto: 'step', once: true, dlg: { cast: 'off' }, pages: [{ cond: { t: 'none', k: '' }, text: '발판이 내려앉았다. 문이 열렸다!', choices: [], acts: [{ a: 'sw', k: '탑 발판', on: true }] }] },
+          { type: 'trap', trap: (P.traps[0] || {}).id, x: 6, y: 3 }, { type: 'trap', trap: (P.traps[0] || {}).id, x: 5, y: 2 }, unit('ch_slime', 8, 6),
+          { type: 'npc', x: 2, y: 2, name: '쪽지', sprite: '', dlg: { cast: 'off' }, text: '"위쪽 한가운데 바닥을 밟아라. 적은 잡지 않아도 된다."' });
+      }),
+      room('t_rest', '쉼터', 'rest', null, (m, door) => {
+        door(2); door(6);
+        m.objects.push({ type: 'npc', x: 6, y: 4, name: '모닥불', sprite: 'sp_fire2', dlg: { cast: 'off' }, text: '모닥불이 따뜻하다.', pages: [{ cond: { t: 'none', k: '' }, text: '모닥불 곁에서 쉬어 갈까?', acts: [], choices: [
+          { label: '쉰다 (체력 모두 회복)', acts: [{ a: 'heal' }, { a: 'remove' }] }, { label: '카드를 하나 없앤다', acts: [{ a: 'remove' }, { a: 'removeCard', n: 0 }] }] }] });
+      }),
+      room('t_boss', '탑의 주인', 'boss', { solve: 'kill' }, (m, door) => { door(4); m.objects.push(unit('ch_shaman', 9, 4), unit('ch_goblin', 10, 2), unit('ch_slime', 8, 6)); }));
+    if (!P.traps.length) P.maps.forEach(m => { m.objects = m.objects.filter(o => o.type !== 'trap' || o.trap); });
+    P.stages = [{ id: 'stg_tower', name: '시험의 탑', folder: FD, start: 't_start', boss: 't_boss', length: 3, exit: 'm_forest' }];
+    // 숲에 탑으로 가는 문: 시작 지점 가까운 빈 길 위
+    const forest = P.maps.find(m => m.id === 'm_forest');
+    if (forest) {
+      const free = (x, y) => (P.tiles.find(t => t.id === forest.cells[y * forest.w + x]) || {}).walk !== false && !forest.deco[y * forest.w + x] && !forest.objects.some(o => o.x === x && o.y === y);
+      const spot = [[3, 8], [2, 8], [4, 8], [5, 8], [3, 6], [5, 6]].find(p => free(p[0], p[1]));
+      if (spot) forest.objects.push({ type: 'portal', x: spot[0], y: spot[1], toMap: 't_start', tx: 1, ty: 4 },
+        { type: 'npc', x: spot[0] + 1, y: spot[1] + 1, name: '표지판', sprite: '', dlg: { cast: 'off' }, text: '← 시험의 탑\n방을 하나씩 깨며 올라가는 곳. 문을 고르면 다음 방이 정해진다.' });
+    }
+    return P;
+  };
+
   CE.blankProject = function (name) {
     const s = CE.sampleProject();
     const hero = s.chars[0];
     hero.deck = [];
     return Object.assign(s, {
-      name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [],
+      name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [], stages: [], rewardRules: [], cardStyles: [],
       maps: [{ id: 'm_1', name: '첫 맵', w: 16, h: 10, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(160).fill('tl_grass'), heights: new Array(160).fill(0), deco: new Array(160).fill(''), roof: new Array(160).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
       scripts: [s.scripts[0]], settings: Object.assign(s.settings, { startMap: 'm_1', startGold: 0 }),
       screens: Object.assign(s.screens, { title: Object.assign(s.screens.title, { text: name || '새 게임', sub: '' }) })

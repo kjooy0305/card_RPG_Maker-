@@ -92,18 +92,19 @@
 
   /* ---------- 소리 ---------- */
   const WAVES = [['square', '네모파 (삐-, 8비트 느낌)'], ['triangle', '세모파 (부드러움)'], ['sawtooth', '톱니파 (거침)'], ['sine', '사인파 (맑음)'], ['noise', '잡음 (타격·발걸음)']];
-  const SFX_EVENTS = [['click', '버튼'], ['step', '발걸음'], ['card', '카드 쓰기'], ['hit', '피해'], ['block', '막기'], ['heal', '회복'], ['die', '쓰러짐'], ['trap', '덫'], ['summon', '소환'],
+  const SFX_EVENTS = [['click', '버튼'], ['step', '발걸음'], ['card', '카드 쓰기'], ['hover', '카드에 올림'], ['hit', '피해'], ['block', '막기'], ['heal', '회복'], ['die', '쓰러짐'], ['trap', '덫·설치'], ['warn', '공격 예고'], ['summon', '소환'],
     ['coin', '금·구매'], ['quest', '알림·퀘스트'], ['battle', '전투 시작'], ['door', '맵 이동'], ['win', '승리'], ['lose', '패배']];
-  // 소리 파일(mp3·wav·ogg)을 가져와 합성 소리 대신 쓴다. 프로젝트 안에 함께 저장된다
+  // 소리 파일(mp3·wav·ogg)을 가져와 합성 소리 대신 쓴다. 프로젝트 안에 함께 저장된다. maxMb 가 없으면 용량 제한 없음(배경음)
   function importRow(def, maxMb) {
     const file = h('input', { type: 'file', accept: 'audio/*,.mp3,.wav,.ogg', style: 'display:none', onchange: () => {
       const fl = file.files[0]; if (!fl) return;
-      if (fl.size > maxMb * 1024 * 1024) return U.status('파일이 너무 큽니다 (' + maxMb + 'MB 이하)', 'bad');
+      if (maxMb && fl.size > maxMb * 1024 * 1024) return U.status('파일이 너무 큽니다 (' + maxMb + 'MB 이하)', 'bad');
       const rd = new FileReader();
       rd.onload = () => { def.data = String(rd.result); def.fileName = fl.name; ed.touch(); ed.render(); U.status('소리 파일을 가져왔습니다: ' + fl.name, 'ok'); };
+      rd.onerror = () => U.status('소리 파일을 읽지 못했습니다: ' + fl.name, 'bad');
       rd.readAsDataURL(fl);
     } });
-    return h('div', { className: 'bar', style: 'margin-top:8px' }, U.btn('소리 파일 가져오기', () => file.click(), 'mini'), def.data ? [h('span', { className: 'hint' }, '파일 사용 중: ' + (def.fileName || '') + ' (위 숫자·음표 대신 이 파일이 납니다. 크기 값만 적용)'), U.btn('파일 빼기', () => { delete def.data; delete def.fileName; ed.touch(); ed.render(); }, 'mini')] : h('span', { className: 'hint' }, 'mp3 · wav · ogg, ' + maxMb + 'MB 이하'), file);
+    return h('div', { className: 'bar', style: 'margin-top:8px' }, U.btn('소리 파일 가져오기', () => file.click(), 'mini'), def.data ? [h('span', { className: 'hint' }, '파일 사용 중: ' + (def.fileName || '') + ' (위 숫자·음표 대신 이 파일이 납니다. 크기 값만 적용)'), U.btn('파일 빼기', () => { delete def.data; delete def.fileName; ed.touch(); ed.render(); }, 'mini')] : h('span', { className: 'hint' }, 'mp3 · wav · ogg, ' + (maxMb ? maxMb + 'MB 이하' : '용량 제한 없음 (큰 파일은 저장·내보내기가 그만큼 커집니다)')), file);
   }
   ed.tabs.sound = {
     label: '소리',
@@ -133,23 +134,18 @@
         f.appendChild(h('div', { className: 'hint' }, '소리 파일 없이 숫자 몇 개로 8비트풍 효과음을 만듭니다. 값을 바꾸면 바로 들립니다.'));
         f.appendChild(importRow(sf, 1.5));
       } else if (mu) {
-        mu.tracks = mu.tracks || [''];
-        while (mu.tracks.length < 3) mu.tracks.push('');
-        f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '배경음 편집'), U.btn('▶ 재생', () => { CE.Audio.stopMusic(); CE.Audio.music(P, mu.id); }, 'go'), U.btn('■ 정지', () => CE.Audio.stopMusic()), h('span', { className: 'grow' }), U.btn('삭제', async () => {
+        // 칸을 찍어 만드는 시퀀서 (js/editor/seq.js). 옛 방식(글자) 배경음은 열 때 칸으로 바뀐다
+        const stop = CE.seqEditor(f, mu, P, { nameAttrs: nameDone, fileRow: importRow(mu, 0), onDelete: async () => {
           if (!await U.sure('"' + mu.name + '" 배경음을 지울까요?')) return; CE.Audio.stopMusic(); P.music.splice(P.music.indexOf(mu), 1); s.snd = ''; ed.touch(); ed.render();
-        }, 'bad')));
-        f.appendChild(U.row('이름', U.txt(mu, 'name', { attrs: nameDone })));
-        f.appendChild(U.row('빠르기', U.num(mu, 'bpm', { min: 30, max: 300 }), h('span', { className: 'lbl' }, '가락 소리'), U.sel(mu, 'wave', WAVES.slice(0, 4)), h('span', { className: 'lbl' }, '크기'), U.num(mu, 'vol', { min: 0, max: 1, step: 0.02 })));
-        ['가락', '베이스', '화음'].forEach((label, i) => { f.appendChild(h('div', { className: 'hint' }, label)); f.appendChild(U.txt(mu.tracks, i, { area: true, rows: 3, cls: 'codebox', attrs: { style: 'height:64px;min-height:50px', spellcheck: false } })); });
-        f.appendChild(importRow(mu, 6));
-        f.appendChild(h('div', { className: 'hint' }, '음을 띄어쓰기로 나열합니다. C4 = 4옥타브 도 (C D E F G A B = 도레미파솔라시, #은 반음 올림, b는 내림). "-" 는 앞 음을 이어서, "." 은 쉼. 한 칸이 반 박자이고 끝까지 가면 처음부터 반복합니다. 고친 뒤 ▶ 재생을 다시 누르세요.'));
+        } });
+        ed.cleanup = () => { stop(); CE.Audio.stopMusic(); };
       } else f.appendChild(h('div', { className: 'empty' }, '왼쪽에서 고르거나 +로 새로 만드세요.'));
       main.appendChild(f);
       const side = h('div', { className: 'col side' });
       side.appendChild(h('h3', null, '언제 어떤 효과음을 낼까'));
       SFX_EVENTS.forEach(ev => side.appendChild(h('div', { className: 'row' }, h('label', null, ev[1]), U.pick(P.settings.sfx, ev[0], P.sounds), U.btn('▶', () => CE.Audio.sfx(P, P.settings.sfx[ev[0]]), 'mini'))));
       side.appendChild(h('div', { className: 'hint' }, '카드마다 다른 소리는 이펙트에 소리를 정해 두면 됩니다. 배경음은 "화면·설정" 탭과 맵 정보에서 고릅니다.'));
-      main.appendChild(side);
+      if (!mu) main.appendChild(side); // 배경음을 고쳤을 때는 시퀀서가 넓게 쓰도록 오른쪽 칸을 접는다
     }
   };
 
@@ -340,7 +336,7 @@
       if (cur) { Object.assign(cur, d); if (op.kind === 'sprite') CE.invalidateSprite(cur); } else list.push(d);
       n++;
     }
-    CE.normalize(P); CE.Text.setGlyphs(P.glyphs);
+    CE.normalize(P); CE.Text.setGlyphs(P.glyphs, P.sprites);
     return n;
   }
   const opLabel = (P, op) => (op.op === 'delete' ? '삭제 ' : (P[KINDS[op.kind]] || []).some(x => (op.kind === 'script' ? x.name === (op.data || {}).name : x.id === (op.data || {}).id)) ? '수정 ' : '추가 ') +

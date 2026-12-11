@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
-  const { W: VW, H: VH, TS, HS } = CE.VIEW, DIRS = CE.DIRS;
+  const { W: VW, H: VH, HS } = CE.VIEW, V = CE.VIEW, DIRS = CE.DIRS; // 칸 크기(V.TW × V.TH)는 프로젝트 설정에 따라 바뀐다
   const cellH = CE.mapUtil.cellH;
 
   CE.parts.push(function (X) {
@@ -30,7 +30,8 @@
     // invul = 부술 수 없는 스포너: 누구의 적도 아니어서 아무도 노리지 않는다
     X.hostile = (a, b) => !a.invul && !b.invul && group(a) !== 'N' && group(b) !== 'N' && group(a) !== group(b);
     X.walkable = (x, y) => X.inMap(x, y) && !CE.mapUtil.blocked(P, G.map, x, y);
-    X.canStep = (x, y, fromH, pass) => X.walkable(x, y) && Math.abs(cellH(G.map, x, y) - fromH) <= 1 && (pass === true || !X.unitAt(x, y) || (pass && pass(X.unitAt(x, y))));
+    // fx, fy(떠나는 칸)를 주면 이동 레이어의 "막힌 방향"도 따진다 (난간·절벽 가장자리처럼 칸 사이를 막는 것)
+    X.canStep = (x, y, fromH, pass, fx, fy) => X.walkable(x, y) && Math.abs(cellH(G.map, x, y) - fromH) <= 1 && (fx == null || CE.mapUtil.canCross(P, G.map, fx, fy, x, y)) && (pass === true || !X.unitAt(x, y) || (pass && pass(X.unitAt(x, y))));
     // 너비 우선 탐색: 갈 수 있는 칸과 거리
     X.paths = function (sx, sy, max, pass) {
       const out = new Map(), q = [[sx, sy]];
@@ -40,7 +41,7 @@
         if (cur.d >= max) continue;
         for (const [dx, dy] of DIRS) {
           const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
-          if (out.has(k) || !X.canStep(nx, ny, cellH(G.map, x, y), pass)) continue;
+          if (out.has(k) || !X.canStep(nx, ny, cellH(G.map, x, y), pass, x, y)) continue;
           out.set(k, { d: cur.d + 1, p: cur, x: nx, y: ny }); q.push([nx, ny]);
         }
       }
@@ -111,6 +112,7 @@
       if (c.t === 'clear') return !G.units.some(u => u.alive && u.side === 'enemy' && !u.invul);             // 이 맵의 적을 모두 쓰러뜨렸으면
       if (c.t === 'spawners') return !G.units.some(u => u.alive && u.spawner && !u.invul);                   // 부술 수 있는 스포너를 모두 부쉈으면
       if (c.t === 'gold') return G.gold >= (Number(c.n) || 0);
+      if (c.t === 'room') return X.roomSolved();                                                            // 이 방을 해결했으면: 적을 모두 쓰러뜨렸거나, 방의 기믹 스위치가 켜졌으면
       return true;
     };
     X.setSwitch = (k, on) => { if (!k) return; G.sw[k] = !!on; X.questEvent('sw', k, 0); };
@@ -210,6 +212,7 @@
       G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0; G.pos = {}; G.posSkip = true;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
+      G.run = null; G.track = {}; G.tb = {};
     };
     // heroId: 캐릭터 선택 화면에서 고른 주인공 (주인공 진영 캐릭터가 여럿일 때). 캐릭터마다 덱·카드 규칙·나올 카드 목록이 다르다
     X.newGame = function (heroId) {
@@ -237,7 +240,7 @@
       v: 2, hero: G.player.def.id, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
       party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
-      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos()
+      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos(), run: G.run, track: G.track, tb: G.tb
     });
     X.save = function (quiet) {
       if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
@@ -260,6 +263,7 @@
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
       G.time = d.time || 0; G.seen = d.seen || {};
       G.stock = d.stock || {}; G.spawn = d.spawn || {}; G.opened = d.opened || {}; G.pos = d.pos || {};
+      G.run = d.run || null; G.track = d.track || {}; G.tb = d.tb || {};
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
       X.enterMap(d.map, d.x, d.y, true);
       X.emit('gameLoad', {});
@@ -276,12 +280,14 @@
       if (map.gen && map.gen.live) {
         const saved = first && G.gen[map.id];
         if (saved) Object.assign(map, saved);
-        else { CE.genDungeon(P, map); G.cleared[map.id] = {}; delete G.pos[map.id]; G.gen[map.id] = { cells: map.cells, heights: map.heights, deco: map.deco, roof: map.roof, objects: map.objects }; x = null; y = null; }
+        else { CE.genDungeon(P, map); G.cleared[map.id] = {}; delete G.pos[map.id]; G.gen[map.id] = { cells: map.cells, heights: map.heights, deco: map.deco, roof: map.roof, top: map.top, pass: map.pass, objects: map.objects }; x = null; y = null; }
       }
       // 게임 중에 맵이 바뀌는 일(통로가 열림)이 프로젝트 원본을 건드리지 않도록 칸 정보는 복사본으로 돈다
-      map = Object.assign({}, map, { cells: map.cells.slice(), heights: map.heights.slice(), deco: map.deco.slice(), roof: map.roof.slice() });
+      map = Object.assign({}, map, { region: (map.region || []).slice(), cells: map.cells.slice(), heights: map.heights.slice(), deco: map.deco.slice(), roof: map.roof.slice(), top: (map.top || []).slice(), pass: (map.pass || []).slice() });
+      if (G.battle && X.leaveBattle) X.leaveBattle(); // 전투 중에 문으로 빠져나간 경우의 뒷정리
       G.map = map; G.battle = null; G.trail = []; G.camLock = null; G.shopPick = {};
       G.visited[map.id] = true;
+      X.runEnter(map, first); // 스테이지(방 묶음) 진행: 이 방의 '다음 방' 문들이 어디로 이어질지 정한다
       const gone = G.cleared[map.id] || (G.cleared[map.id] = {}), posOf = G.pos[map.id] || {};
       G.units = []; G.traps = [];
       let start = null;
@@ -320,7 +326,7 @@
       G.units = G.units.filter(u => group(u) !== 'N');
       map.objects.forEach((o, i) => {
         if ((o.type !== 'npc' && o.type !== 'shop') || gone[i] || !X.cond(o.cond) || X.unitAt(o.x, o.y)) return;
-        G.units.push(X.mkUnit({ name: o.name || '???', sprite: o.sprite, hp: 1 }, o.x, o.y, o.type, i));
+        G.units.push(X.mkUnit({ name: o.name || '???', sprite: o.sprite, hp: 1, unit: o.unit, scale: o.scale, foot: o.foot }, o.x, o.y, o.type, i));
       });
       X.checkGates();
     };
@@ -367,7 +373,7 @@
           const u = a.a === 'movePlayer' ? p : me();
           for (let i = 0, n = Math.abs(Number(a.x) || 0) + Math.abs(Number(a.y) || 0); u && i < n; i++) {
             const dx = i < Math.abs(a.x || 0) ? Math.sign(a.x) : 0, dy = dx ? 0 : Math.sign(a.y || 0);
-            if (!X.walkable(u.x + dx, u.y + dy) || X.unitAt(u.x + dx, u.y + dy)) break;
+            if (!X.walkable(u.x + dx, u.y + dy) || X.unitAt(u.x + dx, u.y + dy) || !CE.mapUtil.canCross(P, G.map, u.x, u.y, u.x + dx, u.y + dy)) break;
             u.face = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0; u.x += dx; u.y += dy;
             if (c && u !== p) { c.o.x = u.x; c.o.y = u.y; }
             await X.wait(140);
@@ -376,7 +382,7 @@
         else if (a.a === 'goto') { X.enterMap(a.k, a.x, a.y); return; }
         else if (a.a === 'win') { X.endGame(true); return; }
       }
-      if (G.scene === 'field') X.syncNpcs();
+      if (G.scene === 'field' || G.scene === 'battle') X.syncNpcs(); // 전투 중 탐험 모드에서 기믹(레버·상자)을 건드린 경우도
     };
     async function runObject(o, i, unit) {
       if (X.busy) return;
@@ -426,7 +432,7 @@
       const other = X.unitAt(nx, ny);
       if (other && group(other) === 'N') { X.runEvent(other); return false; }
       if (other && !other.follower) return false;
-      if (!X.canStep(nx, ny, cellH(map, p.x, p.y), true)) return false;
+      if (!X.canStep(nx, ny, cellH(map, p.x, p.y), true, p.x, p.y)) return false;
       const ox = p.x, oy = p.y;
       if (other) { other.x = ox; other.y = oy; } // 동료와 자리 바꾸기
       p.x = nx; p.y = ny; X.sfx('step');
@@ -443,11 +449,7 @@
       if (!p.alive) { X.endGame(false); return false; }
       X.relicFire('step');
       const portal = map.objects.find(o => o.type === 'portal' && o.x === nx && o.y === ny && !(o.hide && !X.cond(o.cond))); // hide: 조건이 될 때까지 없는 문
-      if (portal && CE.byId(P.maps, portal.toMap)) {
-        if (X.cond(portal.cond)) { X.sfx('door'); X.enterMap(portal.toMap, portal.tx, portal.ty); }
-        else X.toast(portal.lockText || '잠겨 있다');
-        return false;
-      }
+      if (portal && X.portalDest(portal)) { X.usePortal(portal); return false; } // 고정된 문 또는 스테이지의 '다음 방' 문 (runtime/rooms.js)
       X.autoEvents('step', nx, ny);
       if (X.busy || G.scene !== 'field') return false;
       G.units.filter(u => u.alive && u.side === 'ally' && !u.follower && u.def.follow && Math.abs(u.x - nx) + Math.abs(u.y - ny) <= 1).forEach(X.recruit);
@@ -501,6 +503,8 @@
       upgrade: (card) => { if (card) card.lv = (card.lv || 0) + 1; },
       summon: (charId, x, y, side) => X.summon(charId, x, y, side === 'enemy' ? { side: 'enemy' } : G.player, 0),
       placeTrap: (trapId, x, y, power) => X.placeTrap(trapId, x, y, G.player, power || 0),
+      // 화면 밖 공격: 칸들을 붉게 예고한 뒤 stages 번째 단계에서 타격한다. o = { cells:[[x,y]], dmg, status, statusN, stages, name, effect, side:'E'(적의 공격)|'P'|'none' }
+      telegraph: (o) => X.telegraph(Object.assign({ free: true }, o, o && o.stages ? { n: Number(o.stages) } : {})),
       gold: () => G.gold, addGold: (n) => X.addGold(n),
       level: () => G.level, addExp: (n) => X.addExp(n),
       addItem: (id, n) => X.addItem(id, n), hasItem: (id) => G.items[id] || 0,
@@ -523,7 +527,7 @@
       if (Math.abs(ddx) + Math.abs(ddy) > 3) { u.vx = u.x; u.vy = u.y; }
       else { u.vx += ddx * 0.3; u.vy += ddy * 0.3; if (Math.abs(ddx) < 0.02) u.vx = u.x; if (Math.abs(ddy) < 0.02) u.vy = u.y; }
       const moving = Math.abs(ddx) + Math.abs(ddy) > 0.06;
-      const sx = Math.round(u.vx * TS - camX), sy = Math.round(u.vy * TS - camY - cellH(G.map, u.x, u.y) * HS);
+      const sx = Math.round(u.vx * V.TW - camX), sy = Math.round(u.vy * V.TH - camY - cellH(G.map, u.x, u.y) * HS);
       const back = u.face === 0; // 위를 볼 때는 뒷모습 그림이 있으면 그것을 쓴다
       const atk = X.sprite(u.def.attackSprite), since = X.now - u.atkT;
       const walkSp = X.sprite(back && u.def.walkBack ? u.def.walkBack : u.def.walkSprite);
@@ -532,23 +536,23 @@
       else if (moving && walkSp) { sp = walkSp; f = Math.floor(X.now / (sp.ms || 110)) % CE.frameCount(sp); }
       let ox = 0, oy = moving && !walkSp ? -Math.abs(Math.sin(X.now / 60)) * 2 : 0;
       if (u.bump && X.now - u.bump.t < 160) { const k = Math.sin((X.now - u.bump.t) / 160 * Math.PI) * 7; ox += DIRS[u.bump.d][0] * k; oy += DIRS[u.bump.d][1] * k; }
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + TS - 5, TS - 12, 4);
-      if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 2, sy + 2, TS - 4, TS - 4); ctx.lineWidth = 1; }
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + V.TH - 5, V.TW - 12, 4);
+      if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 2, sy + 2, V.TW - 4, V.TH - 4); ctx.lineWidth = 1; }
       if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
-      if (sp) { const sc = Math.max(1, Math.floor(TS / Math.max(16, sp.h))); CE.drawSprite(ctx, sp, sx + ox + ((TS - sp.w * sc) >> 1), sy + oy + TS - sp.h * sc - 2, sc, u.face === 3, f); }
+      if (sp) { const b = CE.unitBox(P, u.def, sp); CE.drawSprite(ctx, sp, sx + ox + b.dx, sy + oy + b.dy, b.sc, u.face === 3, f); } // 그림 크기와 상관없이 픽셀 비율 그대로, 발이 칸 바닥에
       else if (u.spawner) CE.drawSpawner(ctx, u.spo.style, u.spo.color, sx, sy, X.now);
       else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : group(u) === 'N' ? '#ffd75e' : '#5bc0de'; ctx.fillRect(sx + 8 + ox, sy + 6 + oy, 16, 22); }
       ctx.globalAlpha = 1;
-      if (X.now - u.flashT < 110) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(sx + 4, sy + 2, TS - 8, TS - 4); }
-      if (group(u) === 'N') { if (u.side === 'shop') T.draw(ctx, '상점', sx + TS / 2, sy - 12, { color: '#ffd75e', align: 'center' }); return; }
+      if (X.now - u.flashT < 110) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(sx + 4, sy + 2, V.TW - 8, V.TH - 4); }
+      if (group(u) === 'N') { if (u.side === 'shop') T.draw(ctx, '상점', sx + V.TW / 2, sy - 12, { color: '#ffd75e', align: 'center' }); return; }
       if (u.spawner) { // 스포너: 다음 적이 나올 때까지 남은 수
         const left = X.spawnLeft(u);
-        if (left != null) { X.panel(sx + 3, sy - 21, 26, 13, 'rgba(20,12,24,.85)'); T.draw(ctx, '+' + left, sx + TS / 2, sy - 21, { color: left <= 1 ? '#ff8d8d' : '#d7a8ff', align: 'center' }); }
-        if (u.invul && B && mouse.tile && mouse.tile.x === u.x && mouse.tile.y === u.y) T.draw(ctx, '부술 수 없다', sx + TS / 2, sy - 34, { color: '#aab0c8', align: 'center' });
+        if (left != null) { X.panel(sx + 3, sy - 21, 26, 13, 'rgba(20,12,24,.85)'); T.draw(ctx, '+' + left, sx + V.TW / 2, sy - 21, { color: left <= 1 ? '#ff8d8d' : '#d7a8ff', align: 'center' }); }
+        if (u.invul && B && mouse.tile && mouse.tile.x === u.x && mouse.tile.y === u.y) T.draw(ctx, '부술 수 없다', sx + V.TW / 2, sy - 34, { color: '#aab0c8', align: 'center' });
       }
       if (!u.invul && (B || u.hp < u.maxHp)) {
-        ctx.fillStyle = '#05060a'; ctx.fillRect(sx + 3, sy - 6, TS - 6, 5);
-        ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(sx + 4, sy - 5, Math.max(0, Math.round((TS - 8) * u.hp / u.maxHp)), 3);
+        ctx.fillStyle = '#05060a'; ctx.fillRect(sx + 3, sy - 6, V.TW - 6, 5);
+        ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(sx + 4, sy - 5, Math.max(0, Math.round((V.TW - 8) * u.hp / u.maxHp)), 3);
         const el = CE.byId(P.elements, u.def.element);
         if (el) { ctx.fillStyle = '#05060a'; ctx.fillRect(sx - 2, sy - 7, 6, 7); ctx.fillStyle = el.color || '#ffffff'; ctx.fillRect(sx - 1, sy - 6, 4, 5); }
       }
@@ -561,60 +565,63 @@
         if (isp) ctx.drawImage(CE.spriteCanvas(isp), ix, sy - 19, 12, 12); else { ctx.fillStyle = '#a66bd6'; ctx.fillRect(ix, sy - 19, 12, 12); }
         T.draw(ctx, String(u.st[id]), ix + 9, sy - 13, { color: '#ffffff' }); ix += 20;
       }
-      if (u.summoned && u.life > 0) T.draw(ctx, u.life + '턴', sx + TS - 2, sy + TS - 12, { color: '#bfe9ff', align: 'right' });
+      if (u.summoned && u.life > 0) T.draw(ctx, u.life + '턴', sx + V.TW - 2, sy + V.TH - 12, { color: '#bfe9ff', align: 'right' });
       // 적이 다음에 할 행동
       const it = u.intent;
-      if (it && S.showIntent !== false && B.turn === 'player' && u.side === 'enemy') {
+      if (it && S.showIntent !== false && (B.turn === 'player' || it.tele) && u.side === 'enemy') {
         const iy = sy - 34 + Math.sin(X.now / 300 + u.uid) * 1.5;
-        X.panel(sx + 4, iy, 24, 13, 'rgba(20,12,12,.85)');
-        const isp = it.def && X.sprite(it.def.art);
-        if (isp) ctx.drawImage(CE.spriteCanvas(isp), sx + 5, iy + 1, 11, 11);
-        T.draw(ctx, it.stun ? '기절' : it.def ? (it.dmg ? String(it.dmg) : '!') : it.go ? '→' : '…', sx + (isp ? 22 : 16), iy, { color: it.dmg ? '#ff8d8d' : '#ffd75e', align: 'center' });
+        // 예고한 공격이면 "피해 · 타격까지 남은 턴"을 붉게, 아직 예고 전이면 다음에 할 행동을 보여 준다
+        const isp = it.def && X.sprite(it.def.art), hot = it.tele && it.left <= 1;
+        const lab = it.stun ? '기절' : it.custom ? it.custom : it.def ? (it.dmg ? String(it.dmg) : '!') + (it.tele ? ' ⏳' + it.left : '') : it.go ? '→' : '…';
+        const bw = Math.max(24, T.measure(lab, {}).w + (isp ? 18 : 8)), bx = sx + V.TW / 2 - bw / 2;
+        X.panel(bx, iy, bw, 13, it.tele ? (hot && Math.floor(X.real / 220) % 2 ? 'rgba(170,20,20,.95)' : 'rgba(110,16,16,.92)') : 'rgba(20,12,12,.85)');
+        if (isp) ctx.drawImage(CE.spriteCanvas(isp), bx + 1, iy + 1, 11, 11);
+        T.draw(ctx, lab, bx + (isp ? 13 : 0) + (bw - (isp ? 13 : 0)) / 2, iy, { color: it.tele ? '#ffffff' : it.dmg ? '#ff8d8d' : '#ffd75e', align: 'center' });
       }
     }
     X.drawWorld = function (areaH) {
       const map = G.map, p = G.player;
       const fx = G.camLock ? G.camLock.x : p.vx, fy = G.camLock ? G.camLock.y : p.vy;
-      const tx = fx * TS + TS / 2 - VW / 2, ty = fy * TS + TS / 2 - areaH / 2;
+      const tx = fx * V.TW + V.TW / 2 - VW / 2, ty = fy * V.TH + V.TH / 2 - areaH / 2;
       const lim = (v, max) => max < 0 ? max / 2 : Math.max(0, Math.min(max, v));
-      const cx = lim(tx, map.w * TS - VW), cy = lim(ty, map.h * TS - areaH);
+      const cx = lim(tx, map.w * V.TW - VW), cy = lim(ty, map.h * V.TH - areaH);
       G.cam.x += (cx - G.cam.x) * (G.camLock ? 0.08 : 0.2); G.cam.y += (cy - G.cam.y) * (G.camLock ? 0.08 : 0.2);
       let camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
       if (X.now < G.shakeT) { camX += X.rand(-2, 2); camY += X.rand(-2, 2); }
       ctx.fillStyle = map.bg || '#0b0c12'; ctx.fillRect(0, 0, VW, VH);
+      if (X.drawBg) X.drawBg(camX, camY, areaH); // 맵 배경 그림 (runtime/assets.js)
       const hi = G.battle && X.battleHi ? X.battleHi() : {};
       const portals = map.objects.filter(o => o.type === 'portal' && !(o.hide && !X.cond(o.cond)));
-      const underRoof = !!CE.mapUtil.layerOf(P, map, 'roof', p.x, p.y);
+      const underRoof = CE.mapUtil.layersOf(map).some(l => l.roof && CE.mapUtil.layerOf(P, map, l.k, p.x, p.y)), doorTags = [];
       CE.drawMap(ctx, P, map, camX, camY, VW, VH, {
         now: X.now, roofAlpha: underRoof ? 0.12 : 1,
         onTile(x, y, sx, sy) {
           const c = hi[x + ',' + y];
-          if (c) { ctx.fillStyle = c; ctx.fillRect(sx + 1, sy + 1, TS - 2, TS - 2); }
-          if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.strokeRect(sx + 0.5, sy + 0.5, TS - 1, TS - 1); }
-          if (portals.some(o => o.x === x && o.y === y)) { const k = (Math.sin(X.now / 250) + 1) * 3; ctx.fillStyle = 'rgba(190,140,255,.75)'; ctx.fillRect(sx + 8 - k / 2, sy + 8 - k / 2, 16 + k, 16 + k); ctx.fillStyle = '#1b1030'; ctx.fillRect(sx + 12, sy + 12, 8, 8); }
+          if (c) { if (X.drawHi) X.drawHi(c, sx, sy); else if (typeof c === 'string') { ctx.fillStyle = c; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); } } // 이동·카드 범위·적 공격 예고 (battle.js)
+          if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.strokeRect(sx + 0.5, sy + 0.5, V.TW - 1, V.TH - 1); }
+          const po = portals.find(o => o.x === x && o.y === y);
+          if (po) { const k = (Math.sin(X.now / 250) + 1) * 3, open = X.cond(po.cond); ctx.fillStyle = open ? 'rgba(190,140,255,.75)' : 'rgba(120,120,140,.6)'; ctx.fillRect(sx + 8 - k / 2, sy + 8 - k / 2, 16 + k, 16 + k); ctx.fillStyle = '#1b1030'; ctx.fillRect(sx + 12, sy + 12, 8, 8); doorTags.push([po, sx, sy, open]); }
           for (const t of G.traps) {
             if (t.x !== x || t.y !== y || !X.trapVisible(t)) continue;
-            const sp = X.sprite(t.def.sprite);
-            if (sp) ctx.drawImage(CE.spriteCanvas(sp, CE.animFrame(sp, X.now)), sx, sy, TS, TS);
-            else { ctx.strokeStyle = t.side === 'P' ? '#7dff8a' : '#ff8d8d'; ctx.strokeRect(sx + 6.5, sy + 6.5, TS - 13, TS - 13); }
-            ctx.fillStyle = t.side === 'P' ? '#59d36a' : t.side === 'E' ? '#e0524c' : '#c0cbdc'; ctx.fillRect(sx + 2, sy + 2, 4, 4);
-            if (t.def.uses > 0) T.draw(ctx, '×' + t.uses, sx + TS - 2, sy + TS - 13, { color: '#ffffff', align: 'right' });
-            if (t.def.hp > 0) T.draw(ctx, '♥' + t.hp, sx + 2, sy + TS - 13, { color: '#ffb3a7' });
+            X.drawStruct(t, sx, sy); // 설치물(덫·포탑·장애물·토템) 그리기는 battle.js
           }
         },
         onRow(y) {
+          if (X.drawEvs) X.drawEvs(y, camX, camY, 0); // 밟고 지나가는 이벤트 (runtime/events.js)
           for (const u of G.units) if (u.alive && u.y === y) drawUnit(u, camX, camY);
+          if (X.drawEvs) X.drawEvs(y, camX, camY, 1); // 머리 위 이벤트 · 말풍선
           for (const a of G.anims) {
             const fr = a.frames, i = Math.floor((X.now - a.t) / a.ms);
             if (i >= fr.length) continue;
-            for (const c of a.cells) if (c[1] === y && X.inMap(c[0], c[1])) ctx.drawImage(fr[i], c[0] * TS - camX, y * TS - camY - cellH(map, c[0], y) * HS, TS, TS);
+            for (const c of a.cells) if (c[1] === y && X.inMap(c[0], c[1])) ctx.drawImage(fr[i], c[0] * V.TW - camX, y * V.TH - camY - cellH(map, c[0], y) * HS, V.TW, V.TH);
           }
         }
       });
       G.anims = G.anims.filter(a => X.now - a.t < a.frames.length * a.ms);
+      doorTags.forEach(d => { const tag = X.doorTag(d[0]); if (tag) { const w = T.measure(tag[0], {}).w + 8; X.panel(d[1] + V.TW / 2 - w / 2, d[2] - 16, w, 14, 'rgba(10,11,18,.85)'); T.draw(ctx, tag[0], d[1] + V.TW / 2, d[2] - 15, { color: d[3] ? tag[1] : '#8e94ab', align: 'center' }); } }); // 다음 방이 어떤 방인지
       for (const f of G.floats) {
         const k = (X.now - f.t) / 900;
-        T.draw(ctx, f.text, f.x * TS - camX + TS / 2, f.y * TS - camY - f.h * HS - 10 - k * 24, { color: f.color, align: 'center', bold: true });
+        T.draw(ctx, f.text, f.x * V.TW - camX + V.TW / 2, f.y * V.TH - camY - f.h * HS - 10 - k * 24, { color: f.color, align: 'center', bold: true });
       }
       G.floats = G.floats.filter(f => X.now - f.t < 900);
       if (G.flash) { const k = 1 - (X.now - G.flash.t) / 180; if (k > 0) { ctx.globalAlpha = k * 0.35; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; } else G.flash = null; }

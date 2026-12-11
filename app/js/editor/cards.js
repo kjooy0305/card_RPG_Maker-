@@ -4,10 +4,10 @@
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const view = { by: 'rarity', q: '', closed: {}, sub: 'card' };
   const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['status', '기믹·상태 부여'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'],
-    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '덫 설치'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
-  const PER = [['', '그대로'], ['summons', '× 내 소환수 수'], ['sac', '× 방금 바친 수'], ['hand', '× 손패 장수'], ['traps', '× 내 덫 수'], ['lost', '× 잃은 체력 5마다']];
+    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '설치 (덫·포탑·장애물·토템)'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
+  const PER = [['', '그대로'], ['summons', '× 내 소환수 수'], ['sac', '× 방금 바친 수'], ['hand', '× 손패 장수'], ['traps', '× 내 설치물 수'], ['lost', '× 잃은 체력 5마다']];
   const TARGETS = {
-    damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두']],
+    damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두'], ['self', '자신 (자해)']],
     heal: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
     block: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
     status: [['foes', '범위 안의 적'], ['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
@@ -58,16 +58,16 @@
   }
 
   function rarityManager() {
-    const P = ed.P, box = h('div', { style: 'width:460px' });
+    const P = ed.P, box = h('div', { style: 'width:600px' });
     const draw = () => {
       box.textContent = '';
-      box.appendChild(h('div', { className: 'hint' }, '등급마다 카드 파일이 "카드/<등급 이름>/" 폴더에 따로 저장됩니다. 확률은 전투 보상에 나올 가중치입니다.'));
+      box.appendChild(h('div', { className: 'hint' }, '등급마다 쓸 카드 디자인을 고를 수 있습니다 (디자인은 카드 탭의 "카드 디자인"에서 만듭니다). 등급마다 카드 파일이 "카드/<등급 이름>/" 폴더에 따로 저장됩니다. 확률은 전투 보상에 나올 가중치입니다.'));
       const t = h('table', { className: 't' });
       P.rarities.forEach((r, i) => {
         const used = P.cards.filter(c => c.rarity === r.id).length;
         t.appendChild(h('tr', null,
           h('td', null, U.col(r, 'color')), h('td', null, U.txt(r, 'name', { cls: ' ' })),
-          h('td', null, '확률 ', U.num(r, 'weight', { min: 0 })), h('td', { style: 'color:var(--dim)' }, used + '장'),
+          h('td', null, '확률 ', U.num(r, 'weight', { min: 0 })), h('td', null, U.pick(r, 'style', P.cardStyles, { none: '(기본 디자인)' })), h('td', { style: 'color:var(--dim)' }, used + '장'),
           h('td', null, U.btn('▲', () => { if (i) { P.rarities.splice(i - 1, 0, P.rarities.splice(i, 1)[0]); ed.touch(); draw(); } }, 'mini'),
             U.btn('삭제', () => { if (used) return U.status('이 등급을 쓰는 카드가 ' + used + '장 있어서 지울 수 없습니다', 'bad'); if (P.rarities.length > 1) { P.rarities.splice(i, 1); ed.touch(); draw(); } }, 'mini bad'))));
       });
@@ -82,6 +82,9 @@
     const colEl = h('div', { className: 'col list' });
     const subBtn = (k, label) => U.btn(label, () => { view.sub = k; ed.render(); }, view.sub === k ? 'on' : '');
     colEl.appendChild(h('div', { className: 'bar' }, subBtn('card', '카드 ' + P.cards.length), subBtn('ench', '인챈트 ' + P.enchants.length), subBtn('recipe', '조합법 ' + P.recipes.length)));
+    colEl.appendChild(h('div', { className: 'bar' }, subBtn('style', '카드 디자인 ' + P.cardStyles.length), subBtn('reward', '보상 규칙 ' + P.rewardRules.length)));
+    if (view.sub === 'style') { CE.cardStyleList(P, colEl); return colEl; }
+    if (view.sub === 'reward') { CE.rewardList(P, colEl); return colEl; }
     if (view.sub === 'ench') {
       colEl.appendChild(h('div', { className: 'bar' }, U.btn('+ 인챈트', () => { const e = { id: CE.uid('en'), name: '새 인챈트', color: '#c77dff', desc: '', key: '', add: 1, cost: 0, max: 0, effects: [], keywords: [] }; P.enchants.push(e); ed.sel.ench = e.id; ed.touch(); ed.render(); }, 'pri')));
       P.enchants.forEach(e => colEl.appendChild(U.item(ed.sel.ench === e.id, () => { ed.sel.ench = e.id; ed.render(); }, h('span', { style: 'color:' + (e.color || '#c77dff') }, '◆'), e.name, h('span', { className: 'sub' }, e.desc || ''))));
@@ -158,6 +161,7 @@
     f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('span', { className: 'lbl' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders', onchange: () => ed.render() } }), folders));
     f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, o), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
       U.chk(c, 'reward', '전투 보상에 나옴', { def: true })));
+    f.appendChild(U.row('디자인', U.pick(c, 'style', P.cardStyles, { none: '(등급·기본 디자인을 따름)', after: upd }), U.btn('디자인 고치기', () => { const st = CE.byId(P.cardStyles, c.style) || CE.byId(P.cardStyles, (CE.byId(P.rarities, c.rarity) || {}).style) || CE.byId(P.cardStyles, P.settings.cardStyle); if (st) ed.sel.cstyle = st.id; view.sub = 'style'; ed.render(); }, 'mini', '이 카드에 쓰이는 디자인(틀)을 고치러 갑니다. 없으면 새로 만드세요')));
     f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' }), P.elements.length ? [h('span', { className: 'lbl' }, '속성'), U.pick(c, 'element', P.elements, { none: '(쓰는 캐릭터의 속성)' })] : null));
     const kw = (k) => h('label', { className: 'chk', title: CE.KEYWORDS[k][1] }, h('input', { type: 'checkbox', checked: c.keywords.includes(k), onchange: (e) => { c.keywords = c.keywords.filter(z => z !== k); if (e.target.checked) c.keywords.push(k); ed.touch(); upd(); } }), CE.KEYWORDS[k][0]);
     f.appendChild(U.row('키워드', Object.keys(CE.KEYWORDS).map(kw), h('span', { className: 'lbl', title: '이번 턴에 이미 다른 카드를 쓴 뒤라면 주 수치에 더해지는 값. 0이면 없음' }, '연계 +'), U.num(c, 'combo', { min: 0, max: 99, after: upd })));
@@ -208,6 +212,7 @@
 
     // 범위
     f.appendChild(h('h3', null, '범위'));
+    if (CE.cardExtraForm) f.appendChild(CE.cardExtraForm(c)); // 예고 단계·화면 밖 공격 (editor/misc.js)
     const g1 = U.cellGrid(c.reach, { color: '#3f8fc0', after: upd }), g2 = U.cellGrid(c.area, { color: '#ff5a5a', after: upd });
     const preset = (cells) => () => { c.reach.length = 0; cells.forEach(p => c.reach.push(p)); g1.refresh(); ed.touch(); upd(); };
     const dia = (r) => { const out = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const d = Math.abs(x) + Math.abs(y); if (d && d <= r) out.push([x, y]); } return out; };
@@ -229,7 +234,8 @@
     const side = h('div', { className: 'col side' }, h('h3', null, '게임에서 보이는 모습'), prev,
       h('h3', null, '범위 미리보기'), mini, h('div', { className: 'hint' }, '파랑: 쓸 수 있는 칸 · 빨강: 위쪽을 겨눴을 때 맞는 범위'),
       h('h3', null, '조합법'), h('div', { className: 'hint' }, inRecipes.length ? inRecipes.join('\n') : '이 카드가 들어간 조합법이 없습니다.'),
-      h('h3', null, '저장 위치'), h('div', { className: 'hint', style: 'word-break:break-all' }, '카드/' + CE.Store.clean((CE.byId(P.rarities, c.rarity) || { name: '등급없음' }).name) + '/' + CE.Store.clean(c.name) + '.json'));
+      h('h3', null, '저장 위치'), h('div', { className: 'hint', style: 'word-break:break-all' }, '카드/' + CE.Store.clean((CE.byId(P.rarities, c.rarity) || { name: '등급없음' }).name) + '/' + (c.folder && c.folder !== '기본' ? U.fnorm(c.folder) + '/' : '') + CE.Store.clean(c.name) + '.json'),
+      h('div', { className: 'hint' }, '폴더는 보상 규칙(깬 방식에 따라 이 폴더의 카드가 더 잘 나옴)과 디자인 한꺼번에 입히기에 쓰입니다.'));
     return [f, side];
   }
 
@@ -289,7 +295,13 @@
     render(main, P) {
       main.appendChild(list(P));
       let parts;
-      if (view.sub === 'ench') {
+      if (view.sub === 'style') {
+        const st = CE.byId(P.cardStyles, ed.sel.cstyle) || P.cardStyles[0];
+        if (st) { ed.sel.cstyle = st.id; parts = CE.cardStyleForm(P, st); }
+      } else if (view.sub === 'reward') {
+        const r = CE.byId(P.rewardRules, ed.sel.reward) || P.rewardRules[0];
+        if (r) { ed.sel.reward = r.id; parts = CE.rewardForm(P, r); }
+      } else if (view.sub === 'ench') {
         const e = CE.byId(P.enchants, ed.sel.ench) || P.enchants[0];
         if (e) { ed.sel.ench = e.id; parts = enchantForm(P, e); }
       } else if (view.sub === 'recipe') parts = recipeForm(P);

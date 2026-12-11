@@ -3,7 +3,8 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const fs = require('fs');
 const path = require('path');
 
-const MANAGED = ['카드', '캐릭터', '맵', '이펙트', '픽셀아트', '글자', '글꼴', '코드']; // 엔진이 관리하는 하위 폴더
+const MANAGED = ['카드', '캐릭터', '맵', '대화', '이미지', '이펙트', '픽셀아트', '글자', '글꼴', '코드'];
+const BIN = /\.(png|jpe?g|gif|webp)$/i; // 이미지는 2진 파일: 화면 쪽과는 { b64 } 로 주고받는다 // 엔진이 관리하는 하위 폴더
 let win = null, dirty = false;
 
 function createWindow() {
@@ -28,7 +29,7 @@ function walk(dir, rel, out) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, ent.name), r = rel ? rel + '/' + ent.name : ent.name;
     if (ent.isDirectory()) walk(full, r, out);
-    else if (/\.(json|js)$/i.test(ent.name)) out.push([r, full]);
+    else if (/\.(json|js|png|jpe?g|gif|webp)$/i.test(ent.name)) out.push([r, full]);
   }
 }
 function readProject(dir) {
@@ -40,7 +41,7 @@ function readProject(dir) {
     const d = path.join(dir, sub);
     if (!fs.existsSync(d)) continue;
     const list = []; walk(d, sub, list);
-    for (const [rel, full] of list) files[rel.normalize('NFC')] = fs.readFileSync(full, 'utf8');
+    for (const [rel, full] of list) files[rel.normalize('NFC')] = BIN.test(full) ? { b64: fs.readFileSync(full).toString('base64') } : fs.readFileSync(full, 'utf8');
   }
   return files;
 }
@@ -54,9 +55,17 @@ function writeProject(dir, files) {
     const full = path.join(dir, ...parts);
     keep.add(full);
     fs.mkdirSync(path.dirname(full), { recursive: true });
+    const v = files[rel];
+    if (v && typeof v === 'object') { // 2진 파일
+      const buf = Buffer.from(String(v.b64 || ''), 'base64');
+      let sameB = false;
+      try { sameB = fs.statSync(full).size === buf.length && fs.readFileSync(full).equals(buf); } catch (e) { /* 새 파일 */ }
+      if (!sameB) fs.writeFileSync(full, buf);
+      continue;
+    }
     let same = false;
-    try { same = fs.readFileSync(full, 'utf8') === files[rel]; } catch (e) { /* 새 파일 */ }
-    if (!same) fs.writeFileSync(full, files[rel], 'utf8');
+    try { same = fs.readFileSync(full, 'utf8') === v; } catch (e) { /* 새 파일 */ }
+    if (!same) fs.writeFileSync(full, v, 'utf8');
   }
   // 엔진이 관리하는 폴더 안에서, 더는 없는 카드·그림 파일만 치운다 (다른 파일은 건드리지 않는다)
   for (const sub of MANAGED) {
