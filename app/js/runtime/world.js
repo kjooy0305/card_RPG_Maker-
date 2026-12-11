@@ -217,7 +217,7 @@
     /* ---------- 새 게임 · 저장 · 불러오기 ---------- */
     const reset = () => {
       G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
-      G.relics = []; G.equip = {}; G.stats = { str: 0, agi: 0, mind: 0, ap: 0 }; G.statPts = 0; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
+      G.relics = []; G.equip = {}; G.stats = { str: 0, agi: 0, mind: 0, ap: 0 }; G.statPts = 0; G.mind = null; G.mindStep = 0; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
       G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0; G.pos = {}; G.posSkip = true;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
@@ -248,7 +248,7 @@
     X.snapshot = () => ({
       v: 2, hero: G.player.def.id, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
-      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, stats: G.stats, statPts: G.statPts, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, stats: G.stats, statPts: G.statPts, mind: G.mind, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
       time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos(), run: G.run, track: G.track, tb: G.tb
     });
     X.save = function (quiet) {
@@ -266,7 +266,7 @@
       G.player = X.mkUnit(def || { name: '주인공', hp: 20 }, 0, 0, 'player');
       G.deck = (d.deck || []).map(unpack).filter(Boolean); G.box = (d.box || []).map(unpack).filter(Boolean);
       G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {};
-      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.stats = Object.assign({ str: 0, agi: 0, mind: 0, ap: 0 }, d.stats || {}); G.statPts = d.statPts || 0; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {}; G.codex = d.codex || {};
+      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.stats = Object.assign({ str: 0, agi: 0, mind: 0, ap: 0 }, d.stats || {}); G.statPts = d.statPts || 0; G.mind = d.mind == null ? null : d.mind; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {}; G.codex = d.codex || {};
       Object.assign(G.vars, d.vars || {});
       G.deck.concat(G.box).forEach(c => { G.codex[c.def.id] = 1; });
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));

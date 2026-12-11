@@ -65,6 +65,7 @@
       f.appendChild(U.row('뒷모습', U.spritePick(cur, 'spriteBack', { cat: 'char' }), h('span', { className: 'lbl' }, '뒷모습 걷기'), U.spritePick(cur, 'walkBack', { cat: 'char' }), h('span', { className: 'hint' }, '위쪽을 볼 때. 비우면 앞모습을 씀 (왼쪽은 자동으로 뒤집음)')));
       f.appendChild(U.row('대화할 때', U.spritePick(cur, 'portrait', { cat: 'portrait' }), h('span', { className: 'hint' }, '대화 화면에 크게 나오는 인물 그림. 비우면 서 있을 때 그림을 키워서 씁니다')));
       // 패시브: 전투가 시작될 때 처음부터 걸려 있는 기믹
+      if (CE.heroForm && cur.side === 'player') f.appendChild(CE.heroForm(cur)); // 주인공의 성격: 정신력이 차고 줄어드는 방식 (editor/misc.js)
       if (CE.bossForm && cur.side === 'enemy') f.appendChild(CE.bossForm(cur)); // 보스 기믹: 번지는 픽셀·웜 (editor/misc.js)
       f.appendChild(h('h3', null, '패시브 기믹 (전투 시작부터 걸려 있음)'));
       cur.passives.forEach((ps, i) => f.appendChild(h('div', { className: 'bar', style: 'margin-bottom:3px' }, U.pick(ps, 'status', P.statuses), ' 수치 ', U.num(ps, 'n', { min: 1 }), U.btn('✕', () => { cur.passives.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
@@ -289,7 +290,7 @@
         h('td', null, U.spritePick(tl, 'front', { cat: 'tile', after: draw })),
         h('td', null, U.col(tl, 'color', { after: draw }), ' ', U.txt(tl, 'color', { cls: ' ', attrs: { style: 'width:74px;font-family:monospace', spellcheck: false, onchange: draw } }),
           P.tiles.some(o => o !== tl && normHex(o.color) && normHex(o.color) === normHex(tl.color)) ? h('span', { style: 'color:var(--bad)', title: '다른 타일과 색이 같습니다' }, ' ⚠겹침') : ''),
-        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true })), h('td', null, dirs(tl)), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })), h('td', null, U.chk(tl, 'edge', '거친 경계', { after: () => CE.clearRough() }), U.chk(tl, 'auto', '이음', { after: draw }),
+        h('td', null, U.chk(tl, 'walk', '걸을 수 있음', { def: true }), U.chk(tl, 'rest', '휴식터', { attrs: { title: '이 타일 근처(2칸)에 있으면 걸을 때마다 정신력이 회복됩니다 (모닥불·침대·제단 등)' } })), h('td', null, dirs(tl)), h('td', null, U.num(tl, 'tall', { min: 0, max: 4 })), h('td', null, U.chk(tl, 'edge', '거친 경계', { after: () => CE.clearRough() }), U.chk(tl, 'auto', '이음', { after: draw }),
           tl.auto && CE.byId(P.sprites, tl.sprite) && !CE.byId(P.sprites, tl.sprite).img && CE.frameCount(CE.byId(P.sprites, tl.sprite)) < 16 ? U.btn('16장면 만들기', () => { makeAutoFrames(CE.byId(P.sprites, tl.sprite)); ed.touch(); draw(); U.status('이음 장면 16개를 만들었습니다. 픽셀아트 탭에서 장면마다 손볼 수 있습니다 (장면 번호 = 위1 + 오른쪽2 + 아래4 + 왼쪽8, 1부터 세면 +1)', 'ok'); }, 'mini', '지금 그림으로 이웃 모양 16가지를 자동으로 만듭니다: 같은 타일이 없는 쪽에 테두리가 생깁니다') : ''),
         h('td', null, U.btn('삭제', () => {
           if (P.tiles.length < 2) return;

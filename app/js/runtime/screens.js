@@ -127,6 +127,7 @@
     X.fieldHud = function () {
       const p = G.player, lv = Number(S.expBase) > 0;
       const segs = [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, { t: '  금 ', color: '#ffd75e' }, { t: String(G.gold) }, { t: '  덱 ' + G.deck.length, color: '#aab0c8' }];
+      if (X.mindMax() > 0) segs.push({ t: '  정신력 ', color: '#d7a8ff' }, { t: X.mind() + '/' + X.mindMax() + (X.nearRest() && X.mind() < X.mindMax() ? ' ↑' : '') });
       if (lv) segs.push({ t: '  Lv ' + G.level, color: '#7dff8a' }, { t: ' ' + G.exp + '/' + X.expNeed(), color: '#5d6278' });
       X.panel(4, 4, T.measure(segs, {}).w + 12, 18);
       T.draw(ctx, segs, 9, 7, {});

@@ -28,6 +28,27 @@
     const stepOf = (u) => Math.max(0, u.def.step == null ? 1 : Number(u.def.step)); // 걸음마다 방식에서 한 번에 움직이는 칸
     // 자동 전투 단추는 처음에는 잠겨 있고, "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻으면 열린다 (설정에서 처음부터 열 수도 있다)
     X.autoOk = () => S.autoBattle === true || !!X.opts.auto || G.relics.concat(Object.values(G.equip), Object.keys(G.items)).some(id => (CE.byId(P.items, id) || {}).auto);
+    /* 정신력: 전투가 끝나도 채워지지 않고 이어진다. 회복은 ① 정신력 회복 카드(효과 "정신력 회복") ② 전투 밖에서 걸을 때 천천히 ③ 휴식터 타일 근처에서 빨리.
+       주인공의 성격에 따라 다르다 — 캐릭터 값: mind(기본 최대치) · mindRegen(전투 밖 몇 걸음마다 +1, 0이면 저절로 안 참) · mindRest(휴식터 근처에서 걸음마다 +N)
+       · mindFight(전투가 시작될 때 잃는 양) · mindKill(적을 쓰러뜨릴 때 얻는 양, 음수면 잃음) */
+    X.mind = () => { if (G.mind == null) G.mind = X.mindMax(); return Math.min(G.mind, X.mindMax()); };
+    X.addMind = function (n, quiet) {
+      n = Number(n) || 0; if (!n) return;
+      const v = Math.max(0, Math.min(X.mindMax(), X.mind() + n)), d = v - X.mind();
+      G.mind = v;
+      if (d && !quiet && G.player) X.float(G.player, '정신력 ' + (d > 0 ? '+' : '') + d, '#d7a8ff');
+      if (d) X.emit('mind', { value: v, change: d });
+    };
+    const nearRest = () => { const p = G.player, r = Number(S.restRange) > 0 ? Number(S.restRange) : 2; for (let y = p.y - r; y <= p.y + r; y++) for (let x = p.x - r; x <= p.x + r; x++) { if (!X.inMap(x, y) || Math.abs(x - p.x) + Math.abs(y - p.y) > r) continue; const d = CE.mapUtil.layerOf(P, G.map, 'deco', x, y); if (CE.mapUtil.tileOf(P, G.map, x, y).rest || (d && d.rest)) return true; } return false; };
+    X.nearRest = nearRest;
+    X.on('step', () => {
+      if (G.battle || !G.player || X.mind() >= X.mindMax()) return;
+      const d = G.player.def; G.mindStep = (G.mindStep || 0) + 1;
+      if (nearRest()) X.addMind(d.mindRest == null ? 1 : Number(d.mindRest));
+      else { const every = d.mindRegen == null ? 8 : Number(d.mindRegen); if (every > 0 && G.mindStep % every === 0) X.addMind(1); }
+    });
+    X.on('battleStart', () => { const n = Number(G.player.def.mindFight) || 0; if (n) X.addMind(-n); });
+    X.on('unitDied', (e) => { const n = Number(G.player && G.player.def.mindKill) || 0; if (n && G.battle && e.unit && e.unit.side === 'enemy') X.addMind(n); });
     // 설치물 회수 확률(%): 기본 50 + 민첩 1마다 10
     X.recoverChance = () => Math.max(5, Math.min(95, (S.recoverBase == null ? 50 : Number(S.recoverBase)) + ((G.stats && G.stats.agi) || 0) * 10));
     const stagesOf = (def) => !TG.on ? 1 : Math.max(1, Math.min(9, Number(def && def.windup) > 0 ? Number(def.windup) : Number(TG.stages) || 3));
@@ -450,6 +471,7 @@
         else if (e.type === 'status') tg.forEach(t => X.addStatus(t, e.status, n));
         else if (e.type === 'draw') { if (u === G.player) X.drawCards(n); }
         else if (e.type === 'energy') { if (u === G.player && B) B.energy += n; }
+        else if (e.type === 'mind') { if (u === G.player) X.addMind(n); } // 정신력 회복 (음수 수치면 잃는다)
         else if (e.type === 'move') { if (X.walkable(c.tx, c.ty) && !X.unitAt(c.tx, c.ty)) { u.x = c.tx; u.y = c.ty; X.fire(u, 'move'); X.stepOn(u); } }
         else if (e.type === 'push') tg.forEach(t => shove(u, t, n, 1));
         else if (e.type === 'pull') tg.forEach(t => shove(u, t, Math.min(n, Math.max(0, man(u, t) - 1)), -1));
@@ -476,7 +498,7 @@
       const hasFar = (u) => deckOf(u).some(e => (CE.byId(P.cards, e.card) || {}).far); // 화면 밖에서 쏘는 적은 멀리 있어도 낀다
       const parts = G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
       for (let grew = true; grew;) { grew = false; G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !parts.includes(u) && parts.some(q => q.side === 'enemy' && man(q, u) <= 2)) { parts.push(u); grew = true; } }); }
-      const B = G.battle = { tele: [], acted: false, moved: false, energyMax: 0, mind: X.mindMax ? X.mindMax() : 0, mindMax: X.mindMax ? X.mindMax() : 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
+      const B = G.battle = { tele: [], acted: false, moved: false, energyMax: 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };
       G.deck.forEach(c => { c.bonus = {}; });
       parts.forEach(u => { u.st = {}; u.block = 0; X.givePassives(u); });
@@ -626,7 +648,7 @@
       const cost = CE.instCost(P, inst);
       const mcost = isP ? Number(def.mind) || 0 : 0;
       if (isP && B.energy < cost) { X.toast('행동력이 부족하다'); return false; }
-      if (mcost > B.mind) { X.toast('정신력이 부족하다'); return false; }
+      if (mcost > X.mind()) { X.toast('정신력이 부족하다'); return false; }
       if (!(o && o.cells) && !canTarget(def, u, tx, ty)) { X.toast('그곳에는 쓸 수 없다'); return false; }
       const ev = X.emit('beforeCardPlay', { unit: u, card: inst, def, x: tx, y: ty, cancel: null });
       if (ev.cancel) { if (isP) X.toast(ev.cancel, '#ff9a9a'); return false; }
@@ -635,7 +657,7 @@
         const isStruct = isP && S.consumeStructs !== false && def.effects.some(e => e.type === 'trap'), had = G.traps.slice(); // 설치 카드는 소모품: 설치물에 붙어 있다가 회수되면 돌아온다
         const pk = CE.primaryKey(def), combo = isP && def.combo && B.played > 0 && pk ? Number(def.combo) : 0;
         if (isP) {
-          B.energy -= cost; B.mind -= mcost; B.sel = null; B.acted = true;
+          B.energy -= cost; X.addMind(-mcost); B.sel = null; B.acted = true;
           const i = B.hand.indexOf(inst); if (i >= 0) B.hand.splice(i, 1);
           if (!isStruct) (CE.instKeywords(P, inst).has('exhaust') ? B.exhaust : B.discard).push(inst);
           if (combo) X.float(u, '연계!', '#ffb86b');
@@ -1014,11 +1036,12 @@
         ctx.fillStyle = has ? '#58c7ff' : '#4a4d5c'; ctx.beginPath(); ctx.arc(ex, ey, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.arc(ex, ey - 6, 17, Math.PI * 1.9, Math.PI * 1.1, true); ctx.fill();
         T.draw(ctx, B.energy + '/' + Math.max(B.energyMax || 0, 0), ex, ey - 8, { align: 'center', size: 14, color: has ? '#ffffff' : '#9aa0b8', shadow: '#05202e', fitW: 36 });
         T.draw(ctx, '행동력', ex, ey + 23, { align: 'center', size: 10, color: '#8fd3ff', shadow: '#000000' });
-        if (B.mindMax > 0) { // 정신력: 정신력을 쓰는 카드가 있는 게임에서만 의미가 있다. 행동력 위에 작게
+        const mMax = X.mindMax(), mNow = X.mind();
+        if (mMax > 0) { // 정신력: 정신력을 쓰는 카드가 있는 게임에서만 의미가 있다. 행동력 위에 작게
           const my = ey - 38;
           ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, my, 13, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = B.mind > 0 ? '#7a4fb0' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, my, 11.5, 0, Math.PI * 2); ctx.fill();
-          T.draw(ctx, B.mind + '/' + B.mindMax, ex, my - 6, { align: 'center', size: 10, color: '#ffffff', fitW: 21 });
+          ctx.fillStyle = mNow > 0 ? '#7a4fb0' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, my, 11.5, 0, Math.PI * 2); ctx.fill();
+          T.draw(ctx, mNow + '/' + mMax, ex, my - 6, { align: 'center', size: 10, color: '#ffffff', fitW: 21 });
           T.draw(ctx, '정신력', ex, my - 25, { align: 'center', size: 9, color: '#d7a8ff', shadow: '#000000' });
         }
       }

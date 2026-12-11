@@ -174,6 +174,13 @@
     U.row('예고 단계', U.num(c, 'windup', { min: 0, max: 9, blank: true, ph: '기본' }), h('span', { className: 'hint' }, '적이 이 카드를 쓸 때 몇 단계째에 타격하나. 비우면 "화면·설정"의 값(기본 3), 1이면 예고 없이 바로. 큰 기술일수록 길게')),
     U.row('정신력 소모', U.num(c, 'mind', { min: 0, max: 20, blank: true, ph: '0' }), h('span', { className: 'hint' }, '행동력과 함께 정신력도 이만큼 든다 (정신력 스탯으로 최대치가 늘어난다)')),
     U.row('화면 밖 공격', U.chk(c, 'far', '거리와 상관없이 상대가 선 칸을 노린다 (멀리 있는 적·보스의 포격)'), h('span', { className: 'hint' }, '아래 "쓸 수 있는 칸"은 무시됩니다. 맞는 범위는 그대로')));
+  // 캐릭터 탭(주인공)에 끼워 넣는 칸: 성격 — 정신력이 어떻게 차고 줄어드나
+  CE.heroForm = (c) => h('div', null, h('h3', null, '성격 (정신력)'),
+    U.row('성격', U.txt(c, 'trait', { ph: '예: 소심함 — 싸움이 시작되면 움츠러든다' })),
+    U.row('정신력', '기본 최대', U.num(c, 'mind', { min: 0, max: 99, blank: true, ph: '3' }), h('span', { className: 'lbl' }, '걷는 칸 수'), U.num(c, 'step', { min: 0, max: 6, blank: true, ph: '1' }), h('span', { className: 'hint' }, '"걸음마다" 전투에서 한 번에 움직이는 칸')),
+    U.row('저절로 회복', U.num(c, 'mindRegen', { min: 0, max: 99, blank: true, ph: '8' }), '걸음마다 +1 (전투 밖, 0 = 저절로 안 참)', h('span', { className: 'lbl' }, '휴식터 근처'), U.num(c, 'mindRest', { min: 0, max: 20, blank: true, ph: '1' }), '씩 (걸음마다)'),
+    U.row('전투 시작', U.num(c, 'mindFight', { min: -20, max: 20, blank: true, ph: '0' }), '잃음', h('span', { className: 'lbl' }, '적을 쓰러뜨리면'), U.num(c, 'mindKill', { min: -20, max: 20, blank: true, ph: '0' }), '얻음 (음수면 잃음)'),
+    h('div', { className: 'hint' }, '정신력은 전투가 끝나도 채워지지 않습니다. 회복은 "정신력 회복" 효과 카드, 전투 밖에서 걷기, 휴식터 타일(맵 디자인 → 타일 종류 관리의 "휴식터") 근처에서만 됩니다. 주인공마다 이 값을 다르게 줘서 성격과 페널티를 만듭니다.'));
   // 캐릭터 탭(적)에 끼워 넣는 칸: 보스 기믹 (runtime/boss.js)
   CE.bossForm = (c) => {
     const box = h('div', null, h('h3', null, '보스 기믹'));
@@ -298,7 +305,7 @@
       const STS = S.stats = Object.assign({ on: true, points: 2, str: 1, agi: 2, ap: 1, mind: 2, mindBase: 3 }, S.stats || {});
       f.appendChild(U.row('스탯', U.chk(STS, 'on', '레벨이 오르면 스탯 점수를 준다'), h('span', { className: 'lbl' }, '레벨당'), U.num(STS, 'points', { min: 0, max: 10 }), '점'));
       f.appendChild(U.row('1점의 효과', '힘 = 피해 +', U.num(STS, 'str', { min: 0, max: 10, attrs: { style: 'width:52px' } }), ' · 민첩', U.num(STS, 'agi', { min: 1, max: 10, attrs: { style: 'width:52px' } }), '점마다 이동 +1칸 · 행동력 = 최대 +', U.num(STS, 'ap', { min: 0, max: 5, attrs: { style: 'width:52px' } })));
-      f.appendChild(U.row('정신력', '기본', U.num(STS, 'mindBase', { min: 0, max: 30, attrs: { style: 'width:52px' } }), ' · 1점마다 최대 +', U.num(STS, 'mind', { min: 0, max: 10, attrs: { style: 'width:52px' } }), h('span', { className: 'hint' }, '카드의 "정신력 소모"에 쓰인다. 전투를 시작할 때 가득 찬다')));
+      f.appendChild(U.row('정신력', '기본', U.num(STS, 'mindBase', { min: 0, max: 30, attrs: { style: 'width:52px' } }), ' · 1점마다 최대 +', U.num(STS, 'mind', { min: 0, max: 10, attrs: { style: 'width:52px' } }), h('span', { className: 'hint' }, '카드의 "정신력 소모"에 쓰인다. 전투가 끝나도 채워지지 않고, 회복 방식은 주인공의 성격(캐릭터 탭)에 따른다')));
       f.appendChild(U.row('설치 카드', U.chk(S, 'consumeStructs', '소모품 — 설치물에 붙어 있다가 회수해야 돌아온다', { def: true }), h('span', { className: 'lbl' }, '회수 확률'), U.num(S, 'recoverBase', { min: 0, max: 100, blank: true, ph: '50' }), '% + 민첩 1점마다 10%'));
       f.appendChild(U.row('자동 전투', U.chk(S, 'autoBattle', '처음부터 쓸 수 있다 (끄면 "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻어야 열림)')));
       f.appendChild(U.row('전투 범위', U.num(S, 'battleRange', { min: 2, max: 20, blank: true, ph: '6' }), h('span', { className: 'hint' }, '전투가 시작될 때 이 칸 수 안의 적만 싸움에 낀다 (멀리 있는 적은 다가오면 합류)')));
