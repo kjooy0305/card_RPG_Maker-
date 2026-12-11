@@ -35,7 +35,7 @@
       f.appendChild(U.row('진영', U.sel(cur, 'side', SIDES, { after: () => ed.render() })));
       const rng = (k, o) => ['~', U.num(cur, k + 'Max', Object.assign({ blank: true, ph: '고정', attrs: { style: 'width:56px', title: '비워 두면 앞의 값으로 고정. 넣으면 앞의 값부터 이 값 사이에서 마리마다 다르게 정해집니다' } }, o))]; // 스탯 범위의 "최대" 칸
       f.appendChild(U.row('체력', U.num(cur, 'hp', { min: 1, attrs: nameDone }), cur.side !== 'player' ? rng('hp', { min: 1 }) : '', h('span', { className: 'lbl' }, '턴당 이동'), U.num(cur, 'move', { min: 0, max: 12 }),
-        h('span', { className: 'lbl' }, '턴당 에너지'), U.num(cur, 'energy', { min: 0, max: 10 })));
+        h('span', { className: 'lbl' }, '턴당 행동력'), U.num(cur, 'energy', { min: 0, max: 10 })));
       if (cur.side === 'enemy') f.appendChild(U.row('인식 거리', U.num(cur, 'aggro', { min: 1, max: 20 }), h('span', { className: 'lbl' }, '쓰러뜨리면 금'), U.num(cur, 'gold', { min: 0 }), rng('gold', { min: 0 }), h('span', { className: 'lbl' }, '경험치'), U.num(cur, 'exp', { min: 0 }), rng('exp', { min: 0 })));
       if (cur.side !== 'player') {
         f.appendChild(U.row('추가 피해', U.num(cur, 'atk', { min: -20, max: 99 }), rng('atk', { min: -20, max: 99 }), h('span', { className: 'lbl' }, '턴 시작 방어'), U.num(cur, 'guard', { min: 0, max: 99 }), rng('guard', { min: 0, max: 99 })));
@@ -107,7 +107,7 @@
       if (cur.side !== 'player') {
         cur.rules = cur.rules || [];
         f.appendChild(h('h3', null, '행동 규칙 (이럴 때 → 이렇게)'));
-        f.appendChild(h('div', { className: 'hint' }, '턴마다 위에서부터 보아 처음 맞는 규칙 하나를 따릅니다. 맞는 규칙이 없으면 위의 "행동 방식"대로 움직입니다. "이 카드를 쓴다"는 에너지가 모자라면 건너뜁니다. 대사는 그 규칙을 따를 때 머리 위에 뜹니다.'));
+        f.appendChild(h('div', { className: 'hint' }, '턴마다 위에서부터 보아 처음 맞는 규칙 하나를 따릅니다. 맞는 규칙이 없으면 위의 "행동 방식"대로 움직입니다. "이 카드를 쓴다"는 행동력이 모자라면 건너뜁니다. 대사는 그 규칙을 따를 때 머리 위에 뜹니다.'));
         cur.rules.forEach((r, i) => {
           const NEED_N = ['hpLE', 'hpGE', 'distLE', 'distGE', 'every', 'roundEQ', 'roundGE', 'alliesLE', 'foeHpLE', 'chance'];
           const row = h('div', { className: 'bar', style: 'margin-bottom:3px' }, (i + 1) + '. ', U.sel(r, 'if', CE.RULE_IFS, { after: () => ed.render() }));
@@ -123,7 +123,7 @@
         f.appendChild(U.btn('+ 규칙', () => { cur.rules.push({ if: 'hpLE', n: 50, k: '', do: 'ai', card: '', ai: 'flee', text: '' }); ed.touch(); ed.render(); }, 'mini'));
       }
       f.appendChild(h('h3', null, cur.side === 'player' ? '시작 덱' : '쓰는 카드'));
-      f.appendChild(h('div', { className: 'hint' }, cur.side === 'player' ? '전투에서 이 덱에서 손패를 뽑습니다. 나오는 순서는 위 "카드 규칙"에서 정합니다.' : '에너지가 되는 만큼, 가장 효과가 큰 카드를 골라 씁니다. 다음에 쓸 카드는 전투 중 머리 위에 미리 보입니다.'));
+      f.appendChild(h('div', { className: 'hint' }, cur.side === 'player' ? '전투에서 이 덱에서 손패를 뽑습니다. 나오는 순서는 위 "카드 규칙"에서 정합니다.' : '행동력이 되는 만큼, 가장 효과가 큰 카드를 골라 씁니다. 다음에 쓸 카드는 전투 중 머리 위에 미리 보입니다.'));
       const t = h('table', { className: 't', style: 'width:auto' });
       cur.deck.forEach((d, i) => {
         const cd = CE.byId(P.cards, d.card), r = cd && CE.byId(P.rarities, cd.rarity);

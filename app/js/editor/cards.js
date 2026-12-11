@@ -4,7 +4,7 @@
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const view = { by: 'rarity', q: '', closed: {}, sub: 'card' };
   const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['status', '기믹·상태 부여'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'],
-    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '에너지 얻기'], ['trap', '설치 (덫·포탑·장애물·토템)'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
+    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '행동력 얻기'], ['trap', '설치 (덫·포탑·장애물·토템)'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
   const PER = [['', '그대로'], ['summons', '× 내 소환수 수'], ['sac', '× 방금 바친 수'], ['hand', '× 손패 장수'], ['traps', '× 내 설치물 수'], ['lost', '× 잃은 체력 5마다']];
   const TARGETS = {
     damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두'], ['self', '자신 (자해)']],

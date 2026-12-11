@@ -11,7 +11,7 @@
 
     /* ---------- 적 행동 규칙 ---------- */
     // 캐릭터의 rules = [{ if, n, k, do, card, ai, text }]. 위에서부터 보아 처음 맞는 규칙을 돌려준다 (X.plan 이 쓴다).
-    // "카드를 쓴다" 규칙은 에너지가 모자라면 건너뛰므로, 그 카드를 쓰고 난 뒤에는 아래 규칙이나 기본 행동으로 넘어간다.
+    // "카드를 쓴다" 규칙은 행동력이 모자라면 건너뛰므로, 그 카드를 쓰고 난 뒤에는 아래 규칙이나 기본 행동으로 넘어간다.
     X.pickRule = function (u, energy, foes) {
       const rules = u.def.rules;
       if (!rules || !rules.length) return null;

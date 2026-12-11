@@ -516,7 +516,7 @@
     P.cards.push(
       mk('c_leech', '피 빨기', 'rare', 1, 'sp_sword', [{ k: '피해', v: 6 }, { k: '회복', v: 3 }], '{피해} 피해를 주고 체력을 {회복} 회복한다', [{ type: 'damage', value: '피해', target: 'foes' }, { type: 'heal', value: '회복', target: 'self' }]),
       mk('c_reckless', '무모한 일격', 'rare', 1, 'sp_sword', [{ k: '피해', v: 13 }, { k: '대가', v: 3 }], '{피해} 피해. 나도 {대가} 피해를 받는다', [{ type: 'damage', value: '피해', target: 'foes' }, { type: 'damage', value: '대가', target: 'self' }]),
-      mk('c_bloodpact', '피의 계약', 'epic', 0, 'sp_fire', [{ k: '대가', v: 4 }, { k: '에너지', v: 2 }, { k: '장수', v: 1 }], '체력 {대가}을 바쳐 에너지 {에너지}, 카드 {장수}장', [{ type: 'damage', value: '대가', target: 'self' }, { type: 'energy', value: '에너지' }, { type: 'draw', value: '장수' }], { type: 'skill', reach: ME, effect: 'fx_heal' }));
+      mk('c_bloodpact', '피의 계약', 'epic', 0, 'sp_fire', [{ k: '대가', v: 4 }, { k: '행동력', v: 2 }, { k: '장수', v: 1 }], '체력 {대가}을 바쳐 행동력 {행동력}, 카드 {장수}장', [{ type: 'damage', value: '대가', target: 'self' }, { type: 'energy', value: '행동력' }, { type: 'draw', value: '장수' }], { type: 'skill', reach: ME, effect: 'fx_heal' }));
     P.rewardRules = [
       { id: 'rw_blood', name: '피의 갈증', if: 'lowKill', n: 20, m: 5, span: 'run', folders: ['흡혈·자해'], mult: 4, sure: true },
       { id: 'rw_guard', name: '철벽의 길', if: 'guardStyle', n: 40, m: 3, span: 'room', folders: ['방어'], mult: 3, sure: false },

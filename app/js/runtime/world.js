@@ -62,8 +62,16 @@
       };
       G.relics.forEach(add);
       Object.keys(G.equip).forEach(slot => add(G.equip[slot]));
+      // 스탯: 힘 = 주는 피해, 민첩 = 한 번에 움직이는 칸(2마다 +1)·설치물 회수 확률, 행동력 = 최대 행동력, 정신력 = 최대 정신력(X.mindMax)
+      const st = G.stats || {}, k = X.statRule();
+      b.dmg += (st.str || 0) * k.str; b.move += Math.floor((st.agi || 0) / k.agi); b.energy += (st.ap || 0) * k.ap;
       return b;
     };
+    // 스탯 규칙(settings.stats): on · points(레벨마다 받는 점수) · str(힘 1당 피해) · agi(민첩 몇 점마다 이동 +1칸) · ap(행동력 1당 최대 행동력) · mind(정신력 1당 최대 정신력) · mindBase
+    X.statRule = () => Object.assign({ on: true, points: 2, str: 1, agi: 2, ap: 1, mind: 2, mindBase: 3 }, S.stats || {});
+    X.STATS = [['str', '힘', '주는 피해가 늘어난다'], ['agi', '민첩', '한 번에 움직이는 칸이 늘고, 설치물을 회수할 확률이 오른다'], ['mind', '정신력', '정신력을 쓰는 카드를 더 많이 쓸 수 있다'], ['ap', '행동력', '카드를 쓰는 데 드는 행동력의 최대치가 늘어난다']];
+    X.mindMax = () => { const k = X.statRule(); return Math.max(0, (G.player && G.player.def.mind != null ? Number(G.player.def.mind) : k.mindBase) + ((G.stats && G.stats.mind) || 0) * k.mind); };
+    X.addStat = function (key) { if (!(G.statPts > 0) || !X.STATS.some(s => s[0] === key)) return false; G.statPts--; G.stats[key] = (G.stats[key] || 0) + 1; X.sfx('quest'); X.emit('statUp', { stat: key, value: G.stats[key] }); return true; };
     X.recalcHp = function () {
       const p = G.player; if (!p) return;
       const max = Math.max(1, (p.def.hp || 10) + (G.level - 1) * (Number(S.lvHp) || 0) + X.bonus().maxHp), d = max - p.maxHp;
@@ -76,7 +84,8 @@
       while (G.exp >= X.expNeed()) {
         G.exp -= X.expNeed(); G.level++;
         X.recalcHp(); G.player.hp = G.player.maxHp;
-        X.toast('레벨 ' + G.level + '! 최대 체력 +' + (Number(S.lvHp) || 0) + ', 체력 회복', '#7dff8a'); X.sfx('quest');
+        const sp = X.statRule().on ? Number(X.statRule().points) || 0 : 0; G.statPts = (G.statPts || 0) + sp;
+        X.toast('레벨 ' + G.level + '! 최대 체력 +' + (Number(S.lvHp) || 0) + ', 체력 회복' + (sp ? ' · 스탯 점수 +' + sp + ' (메뉴 → 스탯)' : ''), '#7dff8a'); X.sfx('quest');
         X.emit('levelUp', { level: G.level });
       }
     };
@@ -208,7 +217,7 @@
     /* ---------- 새 게임 · 저장 · 불러오기 ---------- */
     const reset = () => {
       G.deck = []; G.box = []; G.gold = Number(S.startGold) || 0; G.items = {}; G.sw = {}; G.quests = {}; G.party = []; G.known = {}; G.cleared = {}; G.end = null;
-      G.relics = []; G.equip = {}; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
+      G.relics = []; G.equip = {}; G.stats = { str: 0, agi: 0, mind: 0, ap: 0 }; G.statPts = 0; G.level = 1; G.exp = 0; G.visited = {}; G.fade = null; G.camLock = null; G.gen = {}; G.codex = {}; G.retry = null;
       G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0; G.pos = {}; G.posSkip = true;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
@@ -227,8 +236,8 @@
       X.enterMap(S.startMap, null, null, true);
       X.emit('gameStart', {});
     };
-    const pack = (c) => ({ id: c.def.id, lv: c.lv, ench: c.ench, plus: c.plus });
-    const unpack = (o) => { const d = CE.byId(P.cards, o.id); return d ? X.mkCard(d, { lv: o.lv || 0, ench: (o.ench || []).filter(id => CE.byId(P.enchants, id)), plus: o.plus || {} }) : null; };
+    const pack = (c) => ({ id: c.def.id, lv: c.lv, ench: c.ench, plus: c.plus, wear: c.wear || undefined }); // wear = 설치 카드가 닳은 정도
+    const unpack = (o) => { const d = CE.byId(P.cards, o.id); return d ? X.mkCard(d, { lv: o.lv || 0, ench: (o.ench || []).filter(id => CE.byId(P.enchants, id)), plus: o.plus || {}, wear: o.wear || null }) : null; };
     // 돌아다니는 적(roam)이 지금 서 있는 칸을 맵마다 기억한다 → 맵을 나갔다 오거나 저장을 이어 해도 그 자리에 있다
     X.keepPos = function () {
       if (!G.map) return G.pos;
@@ -239,7 +248,7 @@
     X.snapshot = () => ({
       v: 2, hero: G.player.def.id, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
-      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
+      party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, stats: G.stats, statPts: G.statPts, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
       time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos(), run: G.run, track: G.track, tb: G.tb
     });
     X.save = function (quiet) {
@@ -257,7 +266,7 @@
       G.player = X.mkUnit(def || { name: '주인공', hp: 20 }, 0, 0, 'player');
       G.deck = (d.deck || []).map(unpack).filter(Boolean); G.box = (d.box || []).map(unpack).filter(Boolean);
       G.gold = d.gold || 0; G.items = d.items || {}; G.sw = d.sw || {}; G.quests = d.quests || {}; G.cleared = d.cleared || {}; G.known = d.known || {};
-      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {}; G.codex = d.codex || {};
+      G.relics = (d.relics || []).filter(id => CE.byId(P.items, id)); G.equip = d.equip || {}; G.stats = Object.assign({ str: 0, agi: 0, mind: 0, ap: 0 }, d.stats || {}); G.statPts = d.statPts || 0; G.level = d.level || 1; G.exp = d.exp || 0; G.visited = d.visited || {}; G.gen = d.gen || {}; G.codex = d.codex || {};
       Object.assign(G.vars, d.vars || {});
       G.deck.concat(G.box).forEach(c => { G.codex[c.def.id] = 1; });
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));

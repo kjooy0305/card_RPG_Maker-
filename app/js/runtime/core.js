@@ -56,10 +56,10 @@
   CE.ROAM_NAMES = { '': '가만히 서 있음', wander: '어슬렁거림', paceH: '좌우로 왔다 갔다', paceV: '위아래로 왔다 갔다', chase: '주인공을 쫓아옴' };
   // 아티팩트(유물·장비)의 발동 효과: "언제(when) → 무엇(do)"
   CE.TRIG_WHENS = [['battleStart', '전투가 시작될 때'], ['turnStart', '내 턴이 시작될 때'], ['turnEnd', '내 턴이 끝날 때'], ['play', '카드를 쓸 때'], ['kill', '적이 쓰러질 때'], ['hurt', '피해를 받을 때'], ['win', '전투에서 이겼을 때'], ['step', '탐험 중 걸을 때']];
-  CE.TRIG_DOS = [['heal', '체력 회복'], ['block', '방어 얻기'], ['energy', '에너지 얻기'], ['draw', '카드 뽑기'], ['dmgAll', '모든 적에게 피해'], ['dmgRand', '무작위 적 하나에게 피해'], ['status', '내게 기믹'], ['statusFoes', '모든 적에게 기믹'], ['gold', '금 얻기'], ['exp', '경험치 얻기']];
+  CE.TRIG_DOS = [['heal', '체력 회복'], ['block', '방어 얻기'], ['energy', '행동력 얻기'], ['draw', '카드 뽑기'], ['dmgAll', '모든 적에게 피해'], ['dmgRand', '무작위 적 하나에게 피해'], ['status', '내게 기믹'], ['statusFoes', '모든 적에게 기믹'], ['gold', '금 얻기'], ['exp', '경험치 얻기']];
   CE.trigText = function (P, t) {
     const w = (CE.TRIG_WHENS.find(x => x[0] === t.when) || ['', '?'])[1], st = CE.byId(P.statuses, t.status), n = Number(t.n) || 1, ev = Number(t.every) || 1;
-    const d = { heal: '체력 ' + n + ' 회복', block: '방어 ' + n, energy: '에너지 +' + n, draw: '카드 ' + n + '장 뽑기', dmgAll: '모든 적에게 ' + n + ' 피해', dmgRand: '무작위 적에게 ' + n + ' 피해',
+    const d = { heal: '체력 ' + n + ' 회복', block: '방어 ' + n, energy: '행동력 +' + n, draw: '카드 ' + n + '장 뽑기', dmgAll: '모든 적에게 ' + n + ' 피해', dmgRand: '무작위 적에게 ' + n + ' 피해',
       status: (st ? st.name : '기믹') + ' ' + n, statusFoes: '모든 적에게 ' + (st ? st.name : '기믹') + ' ' + n, gold: '금 +' + n, exp: '경험치 +' + n }[t.do] || '?';
     return w + (ev > 1 ? ' (' + ev + '번째마다)' : '') + ' ' + d;
   };
@@ -562,7 +562,7 @@
     const G = {
       P, scene: 'title', map: null, units: [], traps: [], player: null, deck: [], box: [], cam: { x: 0, y: 0 }, battle: null,
       gold: 0, items: {}, sw: {}, quests: {}, party: [], known: {}, trail: [], relics: [], equip: {}, level: 1, exp: 0, visited: {}, codex: {}, diff: S.defaultDiff | 0, retry: null, fade: null, camLock: null,
-      stock: {}, spawn: {}, opened: {}, shopPick: {},
+      stock: {}, spawn: {}, opened: {}, shopPick: {}, stats: { str: 0, agi: 0, mind: 0, ap: 0 }, statPts: 0,
       time: 0, seen: {}, stage: null,
       dialog: null, dialogQ: [], toasts: [], floats: [], anims: [], flash: null, shakeT: 0, cleared: {}, vars: {}, end: null, reward: null
     };

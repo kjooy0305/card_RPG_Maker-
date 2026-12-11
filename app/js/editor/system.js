@@ -8,7 +8,7 @@
   /* ---------- 아이템 · 퀘스트 ---------- */
   const ITEM_KINDS = [['heal', '회복약 (체력 회복)'], ['enchant', '인챈트 주문서 (카드에 붙임)'], ['card', '카드 꾸러미 (카드 1장 얻음)'], ['key', '열쇠·재료 (조건 확인용)'], ['code', '코드 실행'],
     ['relic', '아티팩트·유물 (얻으면 계속 효과)'], ['equip', '장비 (칸에 껴야 효과)'], ['pack', '카드 팩 (열면 무작위 카드 여러 장)']];
-  const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 에너지'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어'], ['shop', '상점 할인 %']];
+  const BONUS = [['maxHp', '최대 체력'], ['energy', '턴당 행동력'], ['move', '턴당 이동'], ['hand', '손패 장수'], ['dmg', '주는 피해'], ['block', '턴 시작 방어'], ['shop', '상점 할인 %']];
   const GOALS = [['kill', '적 처치'], ['item', '아이템 모으기'], ['sw', '스위치가 켜지면'], ['spawner', '스포너 부수기'], ['none', '직접 완료 (이벤트 명령으로)']];
   ed.tabs.items = {
     label: '아이템·퀘스트',
@@ -53,7 +53,8 @@
             f.appendChild(r);
           });
           f.appendChild(U.btn('+ 발동 효과', () => { it.trigs.push({ when: 'battleStart', every: 1, do: 'block', n: 3, status: '' }); ed.touch(); ed.render(); }, 'mini'));
-          f.appendChild(h('div', { className: 'hint' }, '예: 적이 쓰러질 때 → 체력 회복 2 · 카드를 쓸 때 3번째마다 → 에너지 1 · 내 턴이 끝날 때 → 방어 2 · 전투에서 이겼을 때 → 금 5. 지금 설명: ' + (CE.bonusText(P, it) || '(효과 없음)')));
+          f.appendChild(h('div', { className: 'hint' }, '예: 적이 쓰러질 때 → 체력 회복 2 · 카드를 쓸 때 3번째마다 → 행동력 1 · 내 턴이 끝날 때 → 방어 2 · 전투에서 이겼을 때 → 금 5. 지금 설명: ' + (CE.bonusText(P, it) || '(효과 없음)')));
+          f.appendChild(h('div', { className: 'row' }, U.chk(it, 'auto', '자동 전투를 연다 (가지고 있으면 전투 메뉴에 "자동 전투"가 생긴다)')));
           if (it.kind === 'relic') f.appendChild(h('div', { className: 'row' }, U.chk(it, 'pool', '"아티팩트 고르기"(이벤트 명령·정예 적 보상)에 나온다', { def: true }), ' 나올 비중 ', U.num(it, 'weight', { min: 0, max: 100, blank: true, ph: '10', attrs: { style: 'width:52px', title: '클수록 자주 나옵니다. 귀한 아티팩트는 1~3 정도로' } })));
           f.appendChild(h('div', { className: 'hint' }, it.kind === 'relic' ? '아티팩트(유물)는 얻는 순간부터 계속 적용되고 가방에 들어가지 않습니다. 상점·이벤트·퀘스트 보상·"아티팩트 고르기"로 줍니다.' : '장비는 게임 메뉴의 "장비·유물"에서 칸에 낍니다. 칸은 무기·방어구·장신구 세 가지입니다.'));
         }
@@ -231,7 +232,7 @@
       f.appendChild(CE.simPanel(P));
       f.appendChild(h('h3', null, '캐릭터'));
       const t2 = h('table', { className: 't grid', style: 'width:auto' });
-      t2.appendChild(h('tr', null, ['이름', '진영', '체력', '이동', '에너지', '금', '행동 방식', '카드'].map(x => h('th', null, x))));
+      t2.appendChild(h('tr', null, ['이름', '진영', '체력', '이동', '행동력', '금', '행동 방식', '카드'].map(x => h('th', null, x))));
       P.chars.forEach(c => t2.appendChild(h('tr', null, h('td', null, c.name), h('td', { className: 'hint' }, { player: '주인공', ally: '아군', enemy: '적', summon: '소환수' }[c.side] || ''),
         h('td', null, U.num(c, 'hp', { min: 1 })), h('td', null, U.num(c, 'move', { min: 0, max: 12 })), h('td', null, U.num(c, 'energy', { min: 0, max: 10 })),
         h('td', null, c.side === 'enemy' ? U.num(c, 'gold', { min: 0 }) : ''), h('td', null, c.side === 'player' ? '' : U.sel(c, 'ai', Object.entries(CE.AI_NAMES).map(a => [a[0], a[1].split(' (')[0]]))),
@@ -249,7 +250,7 @@
       if (hero) {
         const dk = hero.deck.flatMap(d => { const c = CE.byId(P.cards, d.card); return c ? new Array(d.n || 1).fill(c) : []; });
         side.appendChild(h('h3', null, '주인공 시작 덱'));
-        side.appendChild(h('div', { className: 'hint' }, dk.length + '장 · 평균 코스트 ' + (dk.length ? (dk.reduce((a, c) => a + (c.cost || 0), 0) / dk.length).toFixed(2) : '-') + ' · 턴당 에너지 ' + hero.energy + ' · 손패 ' + P.settings.handSize + '장'));
+        side.appendChild(h('div', { className: 'hint' }, dk.length + '장 · 평균 코스트 ' + (dk.length ? (dk.reduce((a, c) => a + (c.cost || 0), 0) / dk.length).toFixed(2) : '-') + ' · 턴당 행동력 ' + hero.energy + ' · 손패 ' + P.settings.handSize + '장'));
         side.appendChild(h('div', { className: 'hint' }, Object.entries(CE.TYPE_NAMES).map(([k, v]) => v + ' ' + dk.filter(c => c.type === k).length).join(' · ')));
       }
       side.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '제목 칸을 누르면 그 기준으로 줄을 세웁니다. 이름을 누르면 카드 편집으로 갑니다. 여기서 고친 숫자는 바로 반영됩니다.'));

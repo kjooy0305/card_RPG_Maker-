@@ -88,7 +88,7 @@
       if (B !== lastB) { lastB = B; prev = []; ghosts = []; D = null; }
       const k = F.anim === false ? 1 : 1 - Math.exp(-dt * speed() / 75);
       const fan = F.hand !== 'flat';
-      const gap = Math.min(CW + 4, (VW - 150 - CW) / Math.max(1, n - 1)); // 왼쪽에 에너지 표시 자리를 비워 둔다
+      const gap = Math.min(CW + 4, (VW - 150 - CW) / Math.max(1, n - 1)); // 왼쪽에 행동력 표시 자리를 비워 둔다
 
       // 끌던 카드가 손에서 없어졌거나 내 차례가 아니면 끌기를 그만둔다
       if (D && (!mine || B.auto || hand.indexOf(D.inst) < 0)) { if (B.sel === D.inst) B.sel = null; D = null; }
@@ -164,7 +164,7 @@
         X.zone(x - l, HY - up, l + w, VH - HY + up, () => {
           if (!mine || B.auto) return;
           const v = vis.get(c);
-          if (B.energy < CE.instCost(P, c)) { if (v) v.shake = X.real; X.toast('에너지가 부족하다'); return; }
+          if (B.energy < CE.instCost(P, c)) { if (v) v.shake = X.real; X.toast('행동력이 부족하다'); return; }
           D = { inst: c, sx: mouse.x, sy: mouse.y, ox: v ? clamp(mouse.x - v.x, -CW / 2, CW / 2) : 0, oy: v ? clamp(mouse.y - v.y, -CH / 2, CH / 2) : 0, moved: false };
         });
       }

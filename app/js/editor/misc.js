@@ -12,7 +12,7 @@
   const KINDS = [['attack', '공격'], ['buff', '강화·회복'], ['etc', '기타']];
   const ST_KINDS = [['trigger', '직접 정하기 (언제 → 무엇)'], ['dot', '지속 피해 (턴 시작에 수치만큼 피해)'], ['stun', '기절 (행동 불가)'], ['power', '힘 (주는 피해 증가)'], ['vuln', '취약 (받는 피해 증가)'], ['root', '속박 (이동 불가)'], ['mark', '표시만 (코드에서 활용)']];
   const WHEN = [['turnStart', '자기 턴이 시작될 때'], ['turnEnd', '자기 턴이 끝날 때'], ['move', '한 칸 움직일 때마다'], ['attack', '공격이 맞을 때마다'], ['hurt', '피해를 받을 때마다'], ['play', '카드를 쓸 때마다'], ['kill', '적을 쓰러뜨릴 때'], ['death', '자신이 쓰러질 때'], ['expire', '이 기믹이 사라질 때'], ['summon', '소환수를 부를 때']];
-  const DO = [['hurtSelf', '자신이 피해를 받는다'], ['hurtFoe', '상대(맞은 적 / 때린 적)에게 피해'], ['heal', '체력 회복'], ['block', '방어 얻기'], ['draw', '카드 뽑기 (주인공만)'], ['energy', '에너지 얻기 (주인공만)'],
+  const DO = [['hurtSelf', '자신이 피해를 받는다'], ['hurtFoe', '상대(맞은 적 / 때린 적)에게 피해'], ['heal', '체력 회복'], ['block', '방어 얻기'], ['draw', '카드 뽑기 (주인공만)'], ['energy', '행동력 얻기 (주인공만)'],
     ['burst', '주변 한 칸 모두에게 피해 (폭발)'], ['spread', '옆의 같은 편에게 번진다'], ['give', '자신에게 다른 기믹을 건다'], ['giveFoe', '상대에게 다른 기믹을 건다']];
   const ST_COND = [['none', '항상'], ['hpLow', '체력이 절반 이하일 때만'], ['hpHigh', '체력이 절반보다 많을 때만'], ['noBlock', '방어가 없을 때만'], ['high', '높은 곳(2층 이상)에 있을 때만'], ['tile', '특정 타일 위에 있을 때만']];
   const DECAY = [['turn', '턴이 끝날 때마다 1 줄어든다'], ['use', '발동할 때마다 1 줄어든다'], ['none', '전투가 끝날 때까지 유지']];
@@ -172,6 +172,7 @@
   // 카드 탭에 끼워 넣는 칸: 적이 이 카드를 쓸 때의 예고 단계, 화면 밖 공격
   CE.cardExtraForm = (c) => h('div', null,
     U.row('예고 단계', U.num(c, 'windup', { min: 0, max: 9, blank: true, ph: '기본' }), h('span', { className: 'hint' }, '적이 이 카드를 쓸 때 몇 단계째에 타격하나. 비우면 "화면·설정"의 값(기본 3), 1이면 예고 없이 바로. 큰 기술일수록 길게')),
+    U.row('정신력 소모', U.num(c, 'mind', { min: 0, max: 20, blank: true, ph: '0' }), h('span', { className: 'hint' }, '행동력과 함께 정신력도 이만큼 든다 (정신력 스탯으로 최대치가 늘어난다)')),
     U.row('화면 밖 공격', U.chk(c, 'far', '거리와 상관없이 상대가 선 칸을 노린다 (멀리 있는 적·보스의 포격)'), h('span', { className: 'hint' }, '아래 "쓸 수 있는 칸"은 무시됩니다. 맞는 범위는 그대로')));
   // 캐릭터 탭(적)에 끼워 넣는 칸: 보스 기믹 (runtime/boss.js)
   CE.bossForm = (c) => {
@@ -213,6 +214,7 @@
       { id: 'ch_creep', name: '번지는 픽셀', side: 'enemy', sprite: 'sp_creep', hp: 26, move: 0, energy: 1, aggro: 5, ai: 'guard', gold: 40, exp: 30, deck: JSON.parse(JSON.stringify(bite)), gimmick: 'creep', gEvery: 1, gMax: 10, gHp: 5, gDmg: 3, desc: '한 칸짜리 몬스터. 옆 칸으로 점점 번진다. 본체를 쓰러뜨리면 모두 사라진다.' },
       { id: 'ch_worm', name: '모래 웜', side: 'enemy', sprite: 'sp_worm', hp: 45, move: 2, energy: 1, aggro: 5, ai: 'rush', gold: 60, exp: 40, deck: JSON.parse(JSON.stringify(bite)), gimmick: 'worm', gLen: 4, gSeg: 50, gBurrow: 3, gDmg: 6, desc: '긴 몸통이 머리를 따라온다. 마디를 여럿 맞히면 본체가 크게 다친다. 3턴마다 땅속에서 솟구친다.' },
       { id: 'ch_mortar', name: '포격수', side: 'enemy', sprite: (P.chars.find(c => c.id === 'ch_goblin') || {}).sprite || '', hp: 8, move: 0, energy: 1, aggro: 3, ai: 'guard', gold: 15, exp: 10, deck: [{ card: 'e_mortar', n: 1 }], desc: '화면 밖에서 포격한다. 붉은 칸을 보고 피하자.' });
+    P.items.push({ id: 'it_auto', name: '태엽 장치', kind: 'relic', icon: '', desc: '몸이 알아서 움직인다. 전투 메뉴에 "자동 전투"가 열린다.', bonus: {}, trigs: [], pool: true, auto: true, price: 60 });
     const hero = P.chars.find(c => c.side === 'player');
     if (hero && hero.deck && !hero.deck.some(e => e.card === 'c_turret')) hero.deck.push({ card: 'c_turret', n: 1 });
     // 보스 시험장
@@ -287,9 +289,18 @@
       void was;
       // 적 공격 예고 · 이동 규칙 (runtime/battle.js 의 settings.telegraph)
       f.appendChild(h('h3', null, '적 공격 예고 · 이동 규칙'));
-      const TGS = S.telegraph = Object.assign({ on: true, stages: 3, move: 'only' }, S.telegraph || {});
+      const TGS = S.telegraph = Object.assign({ on: true, stages: 3, move: 'tick', foeEvery: 1 }, S.telegraph || {});
       f.appendChild(U.row('공격 예고', U.chk(TGS, 'on', '적의 공격을 맞을 칸에 붉은 테두리로 미리 보여 준다'), h('span', { className: 'lbl' }, '단계'), U.num(TGS, 'stages', { min: 2, max: 6 }), h('span', { className: 'hint' }, '3이면 연한 붉은색 → 짙은 붉은색 → 3단계에서 타격 (예고하고 2턴 뒤)')));
-      f.appendChild(U.row('이동 규칙', U.sel(TGS, 'move', [['only', '이동도 한 턴 — 이동과 카드 중 하나만 (이동하면 턴이 끝남)'], ['end', '카드를 쓴 뒤 이동할 수 있지만, 이동하면 턴이 끝남'], ['free', '자유롭게 (이동하고 카드도 씀)']])));
+      f.appendChild(U.row('이동 규칙', U.sel(TGS, 'move', [['tick', '걸음마다 — 한 칸 걷기·카드 한 장·기다리기마다 적도 한 번씩 행동 (걸으면 행동력 +1)'], ['only', '이동도 한 턴 — 이동과 카드 중 하나만 (이동하면 턴이 끝남)'], ['end', '카드를 쓴 뒤 이동할 수 있지만, 이동하면 턴이 끝남'], ['free', '자유롭게 (이동하고 카드도 씀)']])));
+      f.appendChild(U.row('적의 빠르기', U.num(TGS, 'foeEvery', { min: 1, max: 5 }), h('span', { className: 'hint' }, '"걸음마다" 규칙에서 적이 내 행동 몇 번마다 한 번 움직이나 (1 = 매번, 2 = 두 번에 한 번)')));
+      // 스탯 (레벨업 때 나눠 주는 점수)
+      f.appendChild(h('h3', null, '스탯 · 설치물 · 자동 전투'));
+      const STS = S.stats = Object.assign({ on: true, points: 2, str: 1, agi: 2, ap: 1, mind: 2, mindBase: 3 }, S.stats || {});
+      f.appendChild(U.row('스탯', U.chk(STS, 'on', '레벨이 오르면 스탯 점수를 준다'), h('span', { className: 'lbl' }, '레벨당'), U.num(STS, 'points', { min: 0, max: 10 }), '점'));
+      f.appendChild(U.row('1점의 효과', '힘 = 피해 +', U.num(STS, 'str', { min: 0, max: 10, attrs: { style: 'width:52px' } }), ' · 민첩', U.num(STS, 'agi', { min: 1, max: 10, attrs: { style: 'width:52px' } }), '점마다 이동 +1칸 · 행동력 = 최대 +', U.num(STS, 'ap', { min: 0, max: 5, attrs: { style: 'width:52px' } })));
+      f.appendChild(U.row('정신력', '기본', U.num(STS, 'mindBase', { min: 0, max: 30, attrs: { style: 'width:52px' } }), ' · 1점마다 최대 +', U.num(STS, 'mind', { min: 0, max: 10, attrs: { style: 'width:52px' } }), h('span', { className: 'hint' }, '카드의 "정신력 소모"에 쓰인다. 전투를 시작할 때 가득 찬다')));
+      f.appendChild(U.row('설치 카드', U.chk(S, 'consumeStructs', '소모품 — 설치물에 붙어 있다가 회수해야 돌아온다', { def: true }), h('span', { className: 'lbl' }, '회수 확률'), U.num(S, 'recoverBase', { min: 0, max: 100, blank: true, ph: '50' }), '% + 민첩 1점마다 10%'));
+      f.appendChild(U.row('자동 전투', U.chk(S, 'autoBattle', '처음부터 쓸 수 있다 (끄면 "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻어야 열림)')));
       f.appendChild(U.row('전투 범위', U.num(S, 'battleRange', { min: 2, max: 20, blank: true, ph: '6' }), h('span', { className: 'hint' }, '전투가 시작될 때 이 칸 수 안의 적만 싸움에 낀다 (멀리 있는 적은 다가오면 합류)')));
       f.appendChild(h('div', { className: 'hint' }, '예고된 칸은 그 사이에 벗어나면 맞지 않습니다. 적을 기절시키면 예고한 공격이 끊깁니다. 카드마다 "예고 단계"를 따로 줄 수 있습니다(카드 탭).'));
       f.appendChild(U.row('속성 배율', '강할 때 ×', U.num(S, 'elemStrong', { min: 1, max: 5, step: 0.1 }), '약할 때 ×', U.num(S, 'elemWeak', { min: 0, max: 1, step: 0.1 })));
@@ -355,7 +366,7 @@
     ['player()', '주인공. .hp .maxHp .block .x .y .st'], ["units('enemy')", "맵 위 캐릭터들. 'enemy' · 'ally' · 'player'"], ['enemies()', '살아 있는 적들'], ['summons()', '살아 있는 소환수들'],
     ['hand()', '손패. 카드 하나는 { def, lv, ench, bonus }'], ['deck()', '전체 덱'], ['battle()', '지금 전투 (없으면 null)'],
     ['damage(유닛, 3)', '피해 주기'], ['heal(유닛, 3)', '회복'], ['block(유닛, 3)', '방어 주기'], ["addStatus(유닛, 'st_burn', 2)", '기믹·상태 걸기'],
-    ['draw(1)', '카드 뽑기'], ['gainEnergy(1)', '에너지 얻기'], ["giveCard('카드id')", '카드 얻기'], ["card('카드id')", '카드 정의 찾기'],
+    ['draw(1)', '카드 뽑기'], ['gainEnergy(1)', '행동력 얻기'], ["giveCard('카드id')", '카드 얻기'], ["card('카드id')", '카드 정의 찾기'],
     ["enchant(카드, 'en_fire')", '카드에 인챈트 붙이기'], ['upgrade(카드)', '카드 강화 +1'], ["summon('ch_spirit', x, y)", '소환수 부르기'], ["placeTrap('tr_spike', x, y, 5)", '설치물(덫·포탑 등) 놓기'], ["telegraph({ cells: [[x, y]], dmg: 5, stages: 3 })", '화면 밖 공격: 칸을 예고한 뒤 타격'],
     ['level()', '주인공 레벨'], ['addExp(10)', '경험치 얻기'], ["addRelic('it_id')", '아티팩트(유물) 얻기'], ['relicPick(3)', '아티팩트 3개 중 하나 고르기 화면'], ["spawn('ch_slime', x, y)", '그 칸에 적 내보내기'], ["setTile(x, y, 'tl_path')", '맵의 한 칸을 다른 타일로 바꾸기 (길 열기·막기)'], ['gold()', '가진 금'], ['addGold(10)', '금 얻기 (음수면 잃기)'], ["addItem('it_potion', 1)", '아이템 얻기'], ["hasItem('it_key')", '가진 개수'],
     ["setSwitch('이름', true)", '스위치 켜고 끄기'], ["getSwitch('이름')", '스위치 확인'], ["startQuest('q_id')", '퀘스트 시작'], ["completeQuest('q_id')", '퀘스트 완료'],

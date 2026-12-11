@@ -15,8 +15,21 @@
     const aiOf = (u) => u.aiOver || u.def.ai || 'rush';
     // 공격 예고(settings.telegraph): on = 적의 공격을 미리 칸에 표시 · stages = 몇 단계째에 타격(3이면 연한 붉은색 → 짙은 붉은색 → 타격)
     // move = 이동 규칙: only(이동과 카드 중 하나만 — 이동하면 그 턴이 끝난다) | end(카드를 쓴 뒤에도 이동할 수 있지만 이동하면 턴이 끝난다) | free(예전처럼 자유롭게)
-    const TG = S.telegraph = Object.assign({ on: true, stages: 3, move: 'only' }, S.telegraph || {});
-    const moveRule = () => TG.move || 'only';
+    //        tick(기본: 걸음마다 — 한 칸 걷기·카드 한 장·기다리기가 모두 "한 번"이고, 그때마다 적도 한 번씩 행동한다. 걷거나 기다리면 행동력 1 회복, 손패는 다 쓰면 새로 뽑는다)
+    const TG = S.telegraph = Object.assign({ on: true, stages: 3, move: 'tick', foeEvery: 1 }, S.telegraph || {});
+    const moveRule = () => TG.move || 'tick';
+    const tick = () => moveRule() === 'tick' && !(G.battle && G.battle.mode === 'explore');
+    // 걸음마다 방식에서는 적 차례가 자주 오므로 연출을 짧게 한다
+    const wait0 = X.wait;
+    X.wait = (ms) => wait0(G.battle && G.battle.turn === 'ai' && tick() ? ms * 0.4 : ms);
+    // 길 찾기: 우리 편 설치물(포탑·바리케이드)은 우리 편이 지나갈 수 있다 (passSide = 지금 길을 찾는 쪽)
+    let passSide = null;
+    const pathsFor = (u, x, y, n) => { passSide = group(u); try { return X.paths(x, y, n); } finally { passSide = null; } };
+    const stepOf = (u) => Math.max(0, u.def.step == null ? 1 : Number(u.def.step)); // 걸음마다 방식에서 한 번에 움직이는 칸
+    // 자동 전투 단추는 처음에는 잠겨 있고, "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻으면 열린다 (설정에서 처음부터 열 수도 있다)
+    X.autoOk = () => S.autoBattle === true || !!X.opts.auto || G.relics.concat(Object.values(G.equip), Object.keys(G.items)).some(id => (CE.byId(P.items, id) || {}).auto);
+    // 설치물 회수 확률(%): 기본 50 + 민첩 1마다 10
+    X.recoverChance = () => Math.max(5, Math.min(95, (S.recoverBase == null ? 50 : Number(S.recoverBase)) + ((G.stats && G.stats.agi) || 0) * 10));
     const stagesOf = (def) => !TG.on ? 1 : Math.max(1, Math.min(9, Number(def && def.windup) > 0 ? Number(def.windup) : Number(TG.stages) || 3));
     X.moveRule = moveRule;
 
@@ -174,7 +187,7 @@
         if (p.heal) X.heal(u, Number(p.heal));
         if (p.ai) u.aiOver = p.ai;
         if (p.deck && p.deck.length) u.deckOver = p.deck;
-        if (p.summon) { const n = [...X.paths(u.x, u.y, 2).values()].find(q => q.d > 0); if (n) X.summon(p.summon, n.x, n.y, u, 0); }
+        if (p.summon) { const n = [...pathsFor(u, u.x, u.y, 2).values()].find(q => q.d > 0); if (n) X.summon(p.summon, n.x, n.y, u, 0); }
         X.emit('phase', { unit: u, phase: p, index: i });
       });
     };
@@ -194,7 +207,7 @@
     X.trapVisible = (t) => !t.def.hidden || t.side === 'P' || t.seen || kindOf(t) !== 'trap';
     // 포탑·장애물이 선 칸은 지나갈 수 없다
     const walk0 = X.walkable;
-    X.walkable = (x, y) => walk0(x, y) && !G.traps.some(t => t.x === x && t.y === y && solid(t));
+    X.walkable = (x, y) => walk0(x, y) && !G.traps.some(t => t.x === x && t.y === y && solid(t) && t.side !== passSide);
     function removeTrap(t) {
       G.traps = G.traps.filter(o => o !== t);
       if (t.obj != null) G.cleared[G.map.id][t.obj] = true;
@@ -279,8 +292,23 @@
     X.disarmable = () => G.traps.filter(t => kindOf(t) === 'trap' && t.side !== 'P' && X.trapVisible(t) && man(t, G.player) === 1);
     X.disarm = function (t) {
       const B = G.battle;
-      if (B) { if (B.energy < 1) return X.toast('에너지가 부족하다'); B.energy--; }
+      if (B) { if (B.energy < 1) return X.toast('행동력이 부족하다'); B.energy--; }
       removeTrap(t); tfloat(t, t.def.name + ' 해제', '#7dff8a'); X.sfx('click'); X.emit('trapDisarmed', { trap: t });
+    };
+    // 내가 카드로 세운 설치물 회수: 옆(또는 같은) 칸에서 행동력 1. 성공하면 그 카드가 손으로 돌아오고(닳은 만큼 닳은 채), 실패하면 설치물만 부서진다
+    X.retrievable = () => G.traps.filter(t => t.side === 'P' && t.card && man(t, G.player) <= 1);
+    const worn = (t) => (t.hp0 > 0 && t.hp < t.hp0) || (t.def.uses > 0 && t.uses < t.def.uses);
+    const keepWear = (t) => { if (worn(t)) t.card.wear = { hp: t.hp, uses: t.uses }; };
+    X.retrieve = function (t) {
+      const B = G.battle; if (!B || !t || !t.card) return;
+      if (B.energy < 1) return X.toast('행동력이 부족하다');
+      B.energy--;
+      const ok = X.rand(1, 100) <= X.recoverChance();
+      removeTrap(t);
+      if (ok) { keepWear(t); B.hand.push(t.card); tfloat(t, '회수 성공', '#7dff8a'); X.sfx('card'); }
+      else { tfloat(t, '회수 실패 — 부서졌다', '#ff8d8d'); X.sfx('die'); }
+      X.blog('설치물 회수 ' + (ok ? '성공' : '실패') + ': ' + t.def.name + ' (확률 ' + X.recoverChance() + '%)');
+      refreshMove();
     };
     // 공격 범위에 든 상대 설치물은 내구도가 깎인다
     function hitTraps(src, cells, n) {
@@ -448,7 +476,7 @@
       const hasFar = (u) => deckOf(u).some(e => (CE.byId(P.cards, e.card) || {}).far); // 화면 밖에서 쏘는 적은 멀리 있어도 낀다
       const parts = G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
       for (let grew = true; grew;) { grew = false; G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !parts.includes(u) && parts.some(q => q.side === 'enemy' && man(q, u) <= 2)) { parts.push(u); grew = true; } }); }
-      const B = G.battle = { tele: [], acted: false, moved: false, energyMax: 0, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
+      const B = G.battle = { tele: [], acted: false, moved: false, energyMax: 0, mind: X.mindMax ? X.mindMax() : 0, mindMax: X.mindMax ? X.mindMax() : 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };
       G.deck.forEach(c => { c.bonus = {}; });
       parts.forEach(u => { u.st = {}; u.block = 0; X.givePassives(u); });
@@ -487,24 +515,30 @@
     };
     // 이동 규칙이 only 면 카드를 쓴 턴에는 움직일 수 없다
     const canMove = (B) => B.movePts > 0 && !(moveRule() === 'only' && B.acted);
-    function refreshMove() { const B = G.battle; if (B) B.moveSet = canMove(B) ? X.paths(G.player.x, G.player.y, B.movePts) : new Map(); }
+    function refreshMove() { const B = G.battle; if (B) B.moveSet = canMove(B) ? pathsFor(G.player, G.player.x, G.player.y, B.movePts) : new Map(); }
     X.refreshMove = refreshMove; X.moveRule = moveRule;
     function playerTurn() {
       const B = G.battle, p = G.player, bo = X.bonus();
       B.turn = 'player'; B.round++; B.sel = null; B.played = 0; B.itemsUsed = 0; B.bag = false; B.acted = false; B.moved = false;
       const stunned = tickStart(p);
       if (X.checkEnd()) return;
-      B.energy = B.energyMax = (p.def.energy || 3) + bo.energy;
-      B.movePts = X.stacks(p, 'root') > 0 ? 0 : (p.def.move || 3) + bo.move;
+      const tk = tick();
+      if (tk && B.round > 1) { // 걸음마다: 행동력은 다시 채워지지 않고, 걷거나 기다린 뒤에만 1 회복한다 (카드를 쓴 뒤에는 회복 없음)
+        B.energyMax = (p.def.energy || 3) + bo.energy;
+        B.energy = Math.min(B.energyMax, B.energy + (B.gain == null ? 1 : B.gain));
+      } else B.energy = B.energyMax = (p.def.energy || 3) + bo.energy;
+      B.gain = null;
+      B.movePts = X.stacks(p, 'root') > 0 ? 0 : tk ? stepOf(p) + bo.move : (p.def.move || 3) + bo.move;
       B.units.forEach(u => { u.skillN = 0; }); // 동료 연계 스킬: 턴마다 다시
       // 탐험 모드(rooms.js): 카드를 뽑지 않고 더 멀리 움직인다. 전투 모드로 돌아갈 수 있을 때까지 남은 턴이 줄어든다
       if (B.mode === 'explore') { if (B.modeLock > 0) B.modeLock--; if (B.movePts > 0) B.movePts += Math.max(0, Number(S.exploreMove) || 0); }
+      else if (tk && B.round > 1) { if (!B.hand.length) X.drawCards(X.rule('handSize', 5) + bo.hand); } // 손패를 다 쓰면 새로 뽑는다
       else X.drawCards(Math.max(0, X.rule('handSize', 5) + bo.hand - B.hand.length));
       X.emit('turnStart', { unit: p, battle: B });
       X.relicFire('turnStart');
       if (X.checkEnd()) return;
       refreshMove(); X.refreshIntents();
-      if (stunned) { X.toast('기절! 턴을 넘긴다'); X.endTurn(); }
+      if (stunned) { X.toast('기절! 턴을 넘긴다'); B.gain = 0; X.endTurn(); }
       else if (B.auto) X.autoTurn();
     }
     X.endTurn = async function () {
@@ -515,14 +549,18 @@
         B.turn = 'ai'; B.sel = null; B.bag = false;
         X.emit('turnEnd', { unit: G.player, battle: B });
         X.relicFire('turnEnd');
-        const keep = B.hand.filter(c => CE.instKeywords(P, c).has('retain'));
-        B.discard.push(...B.hand.filter(c => !keep.includes(c))); B.hand = keep;
+        const tk = tick();
+        if (!tk) { // 걸음마다 방식에서는 손패를 버리지 않는다
+          const keep = B.hand.filter(c => CE.instKeywords(P, c).has('retain'));
+          B.discard.push(...B.hand.filter(c => !keep.includes(c))); B.hand = keep;
+        }
         tickEnd(G.player);
         if (X.checkEnd()) return;
         if (await structsTurn(B, true)) return; // 우리 편 포탑·토템
         for (const side of ['ally', 'enemy']) {
           for (const u of B.units.filter(u => u.side === side)) {
             if (!u.alive || G.battle !== B) continue;
+            if (tk && side === 'enemy' && Number(TG.foeEvery) > 1 && B.round % Number(TG.foeEvery)) continue; // 적이 몇 걸음마다 한 번 행동하나
             await aiTurn(u);
             if (X.checkEnd()) return;
           }
@@ -533,7 +571,7 @@
         G.traps.slice().forEach(t => { if (t.def.turns > 0 && --t.turns <= 0) removeTrap(t); });
         // 전투 밖에 있던 적이 가까이 왔으면 끼어든다
         G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !u.invul && !B.units.includes(u) && man(u, G.player) <= (Number(u.def.aggro) || 4)) joinBattle(u); });
-        if (Number(S.maxRounds) > 0 && B.round >= Number(S.maxRounds)) { G.battle = null; G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {}, lost: true, timeout: true }; X.endGame(false); return; }
+        if (Number(S.maxRounds) > 0 && B.round >= Number(S.maxRounds) * (tk ? 5 : 1)) { G.battle = null; G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {}, lost: true, timeout: true }; X.endGame(false); return; }
         again = G.battle === B;
       } finally { X.lock--; }
       if (again) playerTurn();
@@ -545,6 +583,10 @@
       X.emit('battleEnd', { battle: B, win: true });
       G.battle = null;
       G.units = G.units.filter(u => !u.summoned);
+      // 카드로 세운 설치물: 남아 있는 것은 회수 확률을 굴려 덱으로 돌아온다 (전투에서 닳았으면 닳은 채로). 부서진 것은 돌아오지 않는다
+      const back = [];
+      G.traps.forEach(t => { if (!t.card) return; const ok = X.opts.fast || X.rand(1, 100) <= X.recoverChance(); if (ok) { keepWear(t); G.deck.push(t.card); } back.push(t.def.name + (ok ? ' ○' : ' ✕')); });
+      if (back.length) X.toast('설치물 회수: ' + back.join(' · '), '#8fd3ff');
       G.traps = G.traps.filter(t => t.obj != null);
       G.units.forEach(u => { u.block = 0; u.st = {}; u.intent = null; });
       G.party.forEach(f => { if (!f.alive) { f.alive = true; f.hp = 1; f.x = f.vx = G.player.x; f.y = f.vy = G.player.y; if (!G.units.includes(f)) G.units.push(f); } });
@@ -582,17 +624,20 @@
     X.playCard = async function (u, inst, tx, ty, o) {
       const B = G.battle, def = inst.def, isP = u === G.player;
       const cost = CE.instCost(P, inst);
-      if (isP && B.energy < cost) { X.toast('에너지가 부족하다'); return false; }
+      const mcost = isP ? Number(def.mind) || 0 : 0;
+      if (isP && B.energy < cost) { X.toast('행동력이 부족하다'); return false; }
+      if (mcost > B.mind) { X.toast('정신력이 부족하다'); return false; }
       if (!(o && o.cells) && !canTarget(def, u, tx, ty)) { X.toast('그곳에는 쓸 수 없다'); return false; }
       const ev = X.emit('beforeCardPlay', { unit: u, card: inst, def, x: tx, y: ty, cancel: null });
       if (ev.cancel) { if (isP) X.toast(ev.cancel, '#ff9a9a'); return false; }
       X.lock++;
       try {
+        const isStruct = isP && S.consumeStructs !== false && def.effects.some(e => e.type === 'trap'), had = G.traps.slice(); // 설치 카드는 소모품: 설치물에 붙어 있다가 회수되면 돌아온다
         const pk = CE.primaryKey(def), combo = isP && def.combo && B.played > 0 && pk ? Number(def.combo) : 0;
         if (isP) {
-          B.energy -= cost; B.sel = null; B.acted = true;
+          B.energy -= cost; B.mind -= mcost; B.sel = null; B.acted = true;
           const i = B.hand.indexOf(inst); if (i >= 0) B.hand.splice(i, 1);
-          (CE.instKeywords(P, inst).has('exhaust') ? B.exhaust : B.discard).push(inst);
+          if (!isStruct) (CE.instKeywords(P, inst).has('exhaust') ? B.exhaust : B.discard).push(inst);
           if (combo) X.float(u, '연계!', '#ffb86b');
           B.stats = B.stats || {}; (B.stats[def.id] = B.stats[def.id] || { n: 0 }).n++;
         } else if (!X.opts.fast) X.toast(u.name + ': ' + def.name, u.side === 'enemy' ? '#ffb3b3' : '#b3e5ff');
@@ -606,6 +651,11 @@
         const val = (k) => CE.cardValue(def, k, bonus);
         const c = { src: u, tx, ty, cells, val: (e) => val(e.value), element: def.element || u.def.element || '' };
         X.runEffects(def.effects, c);
+        if (isStruct) {
+          const made = G.traps.filter(t => !had.includes(t));
+          if (made.length) { const t = made[0], w = inst.wear; t.card = inst; if (w) { if (t.hp0 > 0 && w.hp > 0) t.hp = Math.min(t.hp0, w.hp); if (t.def.uses > 0 && w.uses > 0) t.uses = w.uses; } const di = G.deck.indexOf(inst); if (di >= 0) G.deck.splice(di, 1); }
+          else B.discard.push(inst); // 놓을 자리가 없어 설치하지 못했으면 버린 더미로
+        }
         (inst.ench || []).forEach(id => { const en = CE.byId(P.enchants, id); if (en && u.alive) X.runEffects(en.effects, { src: u, tx, ty, cells, val: (e) => Number(e.n) || 0, element: c.element }); });
         if (def.script && def.script.trim() && u.alive) {
           X.runCode('카드 스크립트 ' + def.name, def.script, { ctx: { card: inst, def, caster: u, x: tx, y: ty, cells, targets: cells.map(p => X.unitAt(p[0], p[1])).filter(Boolean), value: val }, api: X.api, game: G, log: X.log });
@@ -617,7 +667,7 @@
         if (isP && u.alive && G.battle === B) await X.assist(def, tx, ty); // 동료가 연계 스킬로 거든다
         await X.wait(160);
       } finally { X.lock--; }
-      if (isP && !X.checkEnd()) { refreshMove(); X.refreshIntents(); }
+      if (isP && !X.checkEnd()) { if (tick() && !(o && o.noTick)) { B.gain = 0; X.endTurn(); } else { refreshMove(); X.refreshIntents(); } } // 걸음마다: 카드 한 장도 적이 한 번 행동한다
       return true;
     };
     X.walk = async function (u, steps) {
@@ -699,7 +749,7 @@
       if (focus && focus.alive) foes = [focus];
       if (X.stacks(u, 'root') > 0) movePts = 0;
       const cards = forced ? [forced] : deckOf(u).map(e => CE.byId(P.cards, e.card)).filter(Boolean);
-      const reach = movePts > 0 && ai !== 'guard' ? X.paths(u.x, u.y, movePts) : new Map([[u.x + ',' + u.y, { d: 0, p: null, x: u.x, y: u.y }]]);
+      const reach = movePts > 0 && ai !== 'guard' ? pathsFor(u, u.x, u.y, movePts) : new Map([[u.x + ',' + u.y, { d: 0, p: null, x: u.x, y: u.y }]]);
       const dist = (n) => Math.min(...foes.map(f => Math.abs(n.x - f.x) + Math.abs(n.y - f.y)));
       const scared = (ai === 'flee' && u.hp * 2 <= u.maxHp) || !!(rule && rule.do === 'flee');
       const noCard = scared || !!(rule && rule.do === 'approach');
@@ -746,8 +796,9 @@
         else { X.float(u, '힘을 모은다', '#ff8d8d'); await X.wait(140); }
         done(); await X.wait(100); return;
       }
-      let energy = u.def.energy || 2, movePts = u.def.move == null ? 2 : u.def.move;
-      for (let act2 = 0; act2 < 3 && u.alive && G.player.alive && G.battle === B; act2++) {
+      const tk = tick();
+      let energy = u.def.energy || 2, movePts = tk ? stepOf(u) : (u.def.move == null ? 2 : u.def.move);
+      for (let act2 = 0; act2 < (tk ? 1 : 3) && u.alive && G.player.alive && G.battle === B; act2++) {
         const pl = X.plan(u, energy, movePts);
         if (!pl) break;
         if (pl.rule && pl.rule.text && u.saidR !== B.round) { u.saidR = B.round; X.float(u, pl.rule.text, '#ffd75e'); X.blog(u.name + ': "' + pl.rule.text + '"'); if (!X.opts.fast) await X.wait(350); }
@@ -771,7 +822,7 @@
           const foes = G.units.filter(t => t.alive && X.hostile(u, t));
           if (!foes.length) break;
           let far = null, fd = -1;
-          for (const n of X.paths(u.x, u.y, movePts).values()) { const d = Math.min(...foes.map(f => Math.abs(n.x - f.x) + Math.abs(n.y - f.y))); if (d > fd) { fd = d; far = n; } }
+          for (const n of pathsFor(u, u.x, u.y, movePts).values()) { const d = Math.min(...foes.map(f => Math.abs(n.x - f.x) + Math.abs(n.y - f.y))); if (d > fd) { fd = d; far = n; } }
           if (far && far.d) await X.walk(u, X.pathTo(far));
           movePts = 0;
         }
@@ -789,7 +840,7 @@
         const tl = B.tele.find(t => t.src === u && !t.free);
         if (tl) { u.intent = { def: tl.def, dmg: dmgOf(tl.def), tele: true, left: tl.n - tl.stage, cells: tl.cells }; continue; } // 이미 예고한 공격: 타격까지 남은 턴
         if (X.bossIntent && X.bossIntent(u)) continue;
-        const pl = X.plan(u, u.def.energy || 2, u.def.move == null ? 2 : u.def.move);
+        const pl = X.plan(u, u.def.energy || 2, tick() ? stepOf(u) : (u.def.move == null ? 2 : u.def.move));
         if (!pl || pl.wait) u.intent = {};
         else if (!pl.def) u.intent = { go: true };
         else {
@@ -814,8 +865,8 @@
       for (let step = 0; step < 12 && !moved && G.battle === B && B.turn === 'player' && p.alive && (B.auto || X.opts.auto); step++) {
         const foes = foesNow();
         if (!foes.length) break;
-        const all = canMove(B) ? X.paths(p.x, p.y, B.movePts) : here();
-        if (rule === 'only' && canMove(B) && hot(p.x, p.y)) { // 이동과 카드 중 하나만 고를 수 있으면, 맞기 직전에는 피하는 데 턴을 쓴다
+        const all = canMove(B) ? pathsFor(p, p.x, p.y, B.movePts) : here();
+        if ((rule === 'only' || rule === 'tick') && canMove(B) && hot(p.x, p.y)) { // 이동과 카드 중 하나만 고를 수 있으면, 맞기 직전에는 피하는 데 턴을 쓴다
           const s = safeSpot(all, foes);
           if (s) { await go(s); if (X.checkEnd()) return; moved = true; break; }
         }
@@ -841,12 +892,13 @@
           break;
         }
         if (best.node.d) { await go(best.node); if (X.checkEnd()) return; refreshMove(); }
-        if (!(await X.playCard(p, best.inst, best.tx, best.ty))) break;
+        if (!(await X.playCard(p, best.inst, best.tx, best.ty, { noTick: true }))) break;
         if (!G.battle) return;
+        if (rule === 'tick') { B.gain = 0; moved = true; break; } // 걸음마다: 카드 한 장 = 한 번
       }
       // 카드를 다 쓴 뒤에도 곧 맞을 칸 위에 서 있으면 비킨다 (이동이 가능한 규칙일 때)
       if (!moved && G.battle === B && B.turn === 'player' && p.alive && canMove(B) && hot(p.x, p.y)) {
-        const s = safeSpot(X.paths(p.x, p.y, B.movePts), foesNow().length ? foesNow() : [p]);
+        const s = safeSpot(pathsFor(p, p.x, p.y, B.movePts), foesNow().length ? foesNow() : [p]);
         if (s) { await go(s); if (X.checkEnd()) return; }
       }
       if (G.battle === B && B.turn === 'player' && (B.auto || X.opts.auto)) X.endTurn();
@@ -953,15 +1005,22 @@
       T.draw(ctx, [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, p.block ? { t: '  방어 ' + p.block, color: '#8fd3ff' } : null, { t: '  ' + B.round + '턴', color: '#aab0c8' }, { t: '  남은 적 ' + foesLeft.length, color: '#ffb3b3' }], 9, 7, { fitW: 160 });
       X.panel(4, 26, 170, 18);
       const rule = moveRule(), mv = canMove(B);
-      T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
-      // 에너지: 손패 왼쪽 가운데에 "남은 에너지 / 전체 에너지"
+      T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
+      // 행동력: 손패 왼쪽 가운데에 "남은 행동력 / 전체 행동력"
       {
         const ex = 26, ey = hy + CH / 2 - 4, has = B.energy > 0;
         ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = has ? '#1d6fa5' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, ey, 20, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = has ? '#58c7ff' : '#4a4d5c'; ctx.beginPath(); ctx.arc(ex, ey, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.arc(ex, ey - 6, 17, Math.PI * 1.9, Math.PI * 1.1, true); ctx.fill();
         T.draw(ctx, B.energy + '/' + Math.max(B.energyMax || 0, 0), ex, ey - 8, { align: 'center', size: 14, color: has ? '#ffffff' : '#9aa0b8', shadow: '#05202e', fitW: 36 });
-        T.draw(ctx, '에너지', ex, ey + 23, { align: 'center', size: 10, color: '#8fd3ff', shadow: '#000000' });
+        T.draw(ctx, '행동력', ex, ey + 23, { align: 'center', size: 10, color: '#8fd3ff', shadow: '#000000' });
+        if (B.mindMax > 0) { // 정신력: 정신력을 쓰는 카드가 있는 게임에서만 의미가 있다. 행동력 위에 작게
+          const my = ey - 38;
+          ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, my, 13, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = B.mind > 0 ? '#7a4fb0' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, my, 11.5, 0, Math.PI * 2); ctx.fill();
+          T.draw(ctx, B.mind + '/' + B.mindMax, ex, my - 6, { align: 'center', size: 10, color: '#ffffff', fitW: 21 });
+          T.draw(ctx, '정신력', ex, my - 25, { align: 'center', size: 9, color: '#d7a8ff', shadow: '#000000' });
+        }
       }
       // 화면 밖에 있는 적과, 화면 밖에 떨어질 공격 예고를 가장자리 화살표로 알려 준다
       const inView = (s) => s[0] > -V.TW && s[0] < VW && s[1] > 30 && s[1] < hy - 20;
@@ -976,18 +1035,29 @@
         T.draw(ctx, txt, s[0] + V.TW / 2, s[1] - 49, { align: 'center', size: 11, color: kill ? '#ffe27a' : '#ff9a9a' });
       });
       // 오른쪽 버튼 줄
+      // 큰 단추 하나(기다리기/턴 종료)와 "메뉴" 하나만 늘 보이고, 나머지는 메뉴 안에 넣어 맵을 가리지 않는다. 지금 할 수 있는 일(덫 해제·설치물 회수)만 따로 뜬다
       let by = hy - 26;
-      X.button(VW - 84, by, 78, 20, mine ? '턴 종료 (E)' : '상대 턴…', X.endTurn, { off: !mine }); by -= 21;
+      const tk = tick();
+      X.button(VW - 84, by, 78, 20, mine ? (tk ? '기다리기 (E)' : '턴 종료 (E)') : '상대 차례…', X.endTurn, { off: !mine }); by -= 21;
       const small = (label, fn, o) => { X.button(VW - 84, by, 78, 17, label, fn, o); by -= 19; };
-      if (X.modeOn && X.modeOn()) small(B.mode === 'explore' ? (B.modeLock > 0 ? '전투 ' + B.modeLock + '턴 뒤' : '전투 모드 (F)') : '탐험 모드 (F)', () => X.setMode(B.mode === 'explore' ? 'battle' : 'explore'), { off: !mine || (B.mode === 'explore' && B.modeLock > 0), on: B.mode === 'explore', color: '#8fd3ff' });
-      small('예상 위험 (Q)', () => { B.danger = !B.danger; }, { on: B.danger, color: '#ff9a5a' });
-      small('기록', () => { B.showLog = !B.showLog; }, { on: B.showLog, color: '#c8cce0' });
-      small(B.auto ? '자동 끄기' : '자동 전투', () => { B.auto = !B.auto; if (B.auto) X.autoTurn(); }, { on: B.auto, color: '#8fd3ff' });
+      small(B.menu ? '메뉴 닫기' : '메뉴 (M)', () => { B.menu = !B.menu; }, { on: B.menu, color: '#c8cce0' });
       const its = battleItems(), left = (S.battleItems == null ? 1 : Number(S.battleItems)) - B.itemsUsed;
-      if (its.length && Number(S.battleItems) !== 0) small('가방 (' + Math.max(0, left) + ')', () => { B.bag = !B.bag; }, { off: !mine || left <= 0, color: '#7dff8a' });
-      if (B.redraws > 0) small('다시 뽑기 (' + B.redraws + ')', X.redraw, { off: !mine, color: '#c8cce0' });
-      const dis = X.disarmable();
+      const dis = X.disarmable(), ret = X.retrievable();
       if (dis.length) small('덫 해제 (1)', () => X.disarm(dis[0]), { off: !mine || B.energy < 1, color: '#ffb86b' });
+      if (ret.length) small('회수 ' + X.recoverChance() + '% (1)', () => X.retrieve(ret[0]), { off: !mine || B.energy < 1, color: '#7dff8a' });
+      if (B.auto) small('자동 끄기', () => { B.auto = false; }, { on: true, color: '#8fd3ff' });
+      if (B.menu) {
+        const rows = [];
+        if (X.modeOn && X.modeOn()) rows.push([B.mode === 'explore' ? (B.modeLock > 0 ? '전투 모드 ' + B.modeLock + '턴 뒤' : '전투 모드로 (F)') : '탐험 모드로 (F)', () => X.setMode(B.mode === 'explore' ? 'battle' : 'explore'), { off: !mine || (B.mode === 'explore' && B.modeLock > 0), on: B.mode === 'explore', color: '#8fd3ff' }]);
+        rows.push(['예상 위험 보기 (Q)', () => { B.danger = !B.danger; }, { on: B.danger, color: '#ff9a5a' }]);
+        rows.push(['전투 기록', () => { B.showLog = !B.showLog; }, { on: B.showLog, color: '#c8cce0' }]);
+        if (its.length && Number(S.battleItems) !== 0) rows.push(['가방 (' + Math.max(0, left) + ')', () => { B.bag = !B.bag; B.menu = false; }, { off: !mine || left <= 0, color: '#7dff8a' }]);
+        if (B.redraws > 0) rows.push(['손패 다시 뽑기 (' + B.redraws + ') (R)', () => { X.redraw(); B.menu = false; }, { off: !mine, color: '#c8cce0' }]);
+        if (X.autoOk()) rows.push([B.auto ? '자동 전투 끄기' : '자동 전투', () => { B.auto = !B.auto; B.menu = false; if (B.auto) X.autoTurn(); }, { on: B.auto, color: '#8fd3ff' }]);
+        const mw = 128, mx = VW - 88 - mw, my = hy - 10 - rows.length * 20;
+        X.panel(mx - 4, my - 4, mw + 8, rows.length * 20 + 6, 'rgba(10,11,18,.94)');
+        rows.forEach((r, i) => X.button(mx, my + i * 20, mw, 17, r[0], r[1], r[2]));
+      }
       T.draw(ctx, '뽑을 ' + B.draw.length + ' · 버린 ' + B.discard.length + (B.exhaust.length ? ' · 소멸 ' + B.exhaust.length : ''), VW - 8, 7, { color: '#aab0c8', align: 'right' });
       // 순서대로(또는 싼 카드부터) 나오는 캐릭터는 다음에 나올 카드가 정해져 있으므로 미리 보여 준다
       if (B.drawRule && B.drawRule !== 'shuffle' && B.draw.length) T.draw(ctx, '다음: ' + B.draw.slice(-3).reverse().map(c => c.def.name).join(' → '), VW - 8, 21, { color: '#8fd3ff', align: 'right' });
@@ -1069,11 +1139,12 @@
       key(k) {
         const B = G.battle;
         if (!B || B.turn !== 'player' || X.lock) return;
-        if (k === 'e' || k === 'E') X.endTurn();
+        if (k === 'e' || k === 'E' || (k === ' ' && tick())) X.endTurn();
+        else if (k === 'm' || k === 'M') B.menu = !B.menu;
         else if (k === 'q' || k === 'Q') B.danger = !B.danger;
         else if ((k === 'f' || k === 'F') && X.setMode) X.setMode(B.mode === 'explore' ? 'battle' : 'explore');
         else if (k === 'r' || k === 'R') X.redraw();
-        else if (k === 'Escape') { B.sel = null; B.bag = false; }
+        else if (k === 'Escape') { B.sel = null; B.bag = false; B.menu = false; }
         else if (/^[1-9]$/.test(k) && B.hand[k - 1] && !B.auto) B.sel = B.sel === B.hand[k - 1] ? null : B.hand[k - 1];
       }
     };

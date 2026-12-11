@@ -6,7 +6,7 @@
   const SLOTS = [['weapon', '무기'], ['armor', '방어구'], ['acc', '장신구']];
   CE.SLOTS = SLOTS;
   CE.bonusText = function (P, it) {
-    const o = it.bonus || {}, L = { maxHp: '최대 체력', energy: '에너지', move: '이동', hand: '손패', dmg: '주는 피해', block: '턴 시작 방어', shop: '상점 할인 %' }, out = [];
+    const o = it.bonus || {}, L = { maxHp: '최대 체력', energy: '행동력', move: '이동', hand: '손패', dmg: '주는 피해', block: '턴 시작 방어', shop: '상점 할인 %' }, out = [];
     for (const k in L) if (Number(o[k])) out.push(L[k] + (o[k] > 0 ? ' +' : ' ') + o[k]);
     const st = CE.byId(P.statuses, it.status); if (st) out.push('전투 시작 시 ' + st.name + ' ' + (it.n || 1));
     (it.trigs || []).forEach(t => out.push(CE.trigText(P, t))); // 아티팩트 발동 효과
@@ -47,7 +47,7 @@
           if (sp) { const sc = Math.max(1, Math.floor(72 / Math.max(sp.w, sp.h))); CE.drawSprite(ctx, sp, x + ((w - sp.w * sc) >> 1), y + 8 + ((72 - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, X.now)); }
           T.draw(ctx, (i + 1) + '. ' + c.name, x + w / 2, y + 86, { color: UI.accent, align: 'center', bold: true });
           const n = (c.deck || []).reduce((a, d) => a + (d.n || 1), 0), rule = { order: '덱 순서대로', cost: '싼 카드부터' }[c.drawRule] || '섞어서';
-          [['체력 ' + c.hp + ' · 에너지 ' + (c.energy || 3), '#ffb3a7'], ['이동 ' + (c.move || 3) + ' · 덱 ' + n + '/' + val(c, 'deckMax', 30) + '장', '#ffffff'],
+          [['체력 ' + c.hp + ' · 행동력 ' + (c.energy || 3), '#ffb3a7'], ['이동 ' + (c.move || 3) + ' · 덱 ' + n + '/' + val(c, 'deckMax', 30) + '장', '#ffffff'],
             ['손패 ' + val(c, 'handSize', 5) + '장 (최대 ' + val(c, 'handMax', 10) + ')', '#ffffff'], ['순서: ' + rule, '#8fd3ff'], ['나올 카드: ' + ((c.pool || []).length ? c.pool.length + '종' : '전체'), '#aab0c8']]
             .forEach((ln, j) => T.draw(ctx, ln[0], x + 8, y + 106 + j * 15, { color: ln[1], maxW: w - 12, maxLines: 1 }));
           const names = (c.deck || []).map(d => (CE.byId(P.cards, d.card) || {}).name).filter(Boolean).slice(0, 4).join(', ');
@@ -150,7 +150,7 @@
       music: () => G.map.bgm || S.fieldBgm,
       draw() {
         X.drawWorld(VH); X.dim(0.7);
-        const items = [['덱 편집', () => X.openDeck()], ['가방', () => { G.scene = 'bag'; }], ['장비·아티팩트', () => { G.scene = 'gear'; }], ['퀘스트', () => { G.scene = 'quests'; }]];
+        const items = [['덱 편집', () => X.openDeck()], ['스탯' + (G.statPts > 0 ? ' (+' + G.statPts + ')' : ''), () => { G.scene = 'stats'; }], ['가방', () => { G.scene = 'bag'; }], ['장비·아티팩트', () => { G.scene = 'gear'; }], ['퀘스트', () => { G.scene = 'quests'; }]];
         if (waypoints().length) items.push(['빠른 이동', () => { G.scene = 'travel'; }]);
         items.push(['도감', () => { G.scene = 'codex'; }]);
         items.push(['저장하기', () => X.save()], ['제목으로', () => { G.scene = 'title'; }], ['닫기', back]);
@@ -160,6 +160,29 @@
         items.forEach((it, i) => X.button(VW / 2 - 60, top + 30 + i * 27, 120, 22, it[0], it[1], i >= items.length - 2 ? { color: '#aab0c8' } : null));
       },
       key(k) { if (k === 'Escape' || k === 'm') back(); }
+    };
+
+    /* ---------- 스탯: 레벨이 오를 때 받은 점수를 나눠 준다 ---------- */
+    X.scenes.stats = {
+      music: () => G.map.bgm || S.fieldBgm,
+      draw() {
+        X.drawWorld(VH); X.dim(0.72);
+        const k = X.statRule(), bo = X.bonus(), p = G.player, x0 = VW / 2 - 170, y0 = 40;
+        X.panel(x0, y0, 340, 236);
+        T.draw(ctx, '스탯', VW / 2, y0 + 8, { color: UI.accent, align: 'center', size: 14 });
+        T.draw(ctx, [{ t: 'Lv ' + G.level, color: '#7dff8a' }, { t: '   남은 점수 ' }, { t: String(G.statPts || 0), color: G.statPts > 0 ? '#ffd75e' : '#8e94ab' }, { t: '   (레벨이 오를 때마다 +' + k.points + ')', color: '#8e94ab' }], VW / 2, y0 + 30, { align: 'center' });
+        const now = { str: '주는 피해 +' + bo.dmg, agi: '한 번에 ' + ((p.def.step == null ? 1 : p.def.step) + bo.move) + '칸 · 설치물 회수 ' + X.recoverChance() + '%', mind: '최대 정신력 ' + X.mindMax(), ap: '최대 행동력 ' + ((p.def.energy || 3) + bo.energy) };
+        X.STATS.forEach((s, i) => {
+          const y = y0 + 54 + i * 40;
+          X.panel(x0 + 10, y, 320, 34, '#1d2030');
+          T.draw(ctx, [{ t: s[1] + '  ', color: '#ffffff' }, { t: String(G.stats[s[0]] || 0), color: '#ffd75e' }], x0 + 18, y + 4, { size: 13 });
+          T.draw(ctx, now[s[0]], x0 + 110, y + 4, { color: '#8fd3ff', fitW: 170 });
+          T.draw(ctx, s[2], x0 + 18, y + 19, { color: '#8e94ab', size: 10, fitW: 262 });
+          X.button(x0 + 292, y + 6, 30, 22, '+1', () => X.addStat(s[0]), { off: !(G.statPts > 0), color: '#7dff8a' });
+        });
+        X.button(VW / 2 - 40, y0 + 208, 80, 20, '닫기', () => { G.scene = 'menu'; }, { color: '#aab0c8' });
+      },
+      key(k) { if (k === 'Escape') G.scene = 'menu'; else if (/^[1-4]$/.test(k)) X.addStat(X.STATS[k - 1][0]); }
     };
 
     /* ---------- 덱: 넣고 빼기 · 강화 · 진화 · 합성 · 인챈트 · 카드 없애기 ---------- */
@@ -386,7 +409,7 @@
           T.draw(ctx, it.name, 360, y, { color: '#ffffff' });
           T.draw(ctx, CE.bonusText(P, it) || it.desc || '', 360, y + 12, { color: '#8e94ab', maxW: VW - 372, maxLines: 1 });
         });
-        const b = X.bonus(), sum = [b.maxHp && '최대 체력 +' + b.maxHp, b.energy && '에너지 +' + b.energy, b.move && '이동 +' + b.move, b.hand && '손패 +' + b.hand, b.dmg && '피해 +' + b.dmg, b.block && '방어 +' + b.block].filter(Boolean).join(' · ');
+        const b = X.bonus(), sum = [b.maxHp && '최대 체력 +' + b.maxHp, b.energy && '행동력 +' + b.energy, b.move && '이동 +' + b.move, b.hand && '손패 +' + b.hand, b.dmg && '피해 +' + b.dmg, b.block && '방어 +' + b.block].filter(Boolean).join(' · ');
         T.draw(ctx, '합계: ' + (sum || '없음'), 330, 328, { color: '#7dff8a', maxW: VW - 342 });
       }
     };
