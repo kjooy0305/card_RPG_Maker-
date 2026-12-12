@@ -6,7 +6,7 @@
   const HIDE = { card: ['maps', 'events'] };
   const tabsNow = () => ORDER.filter(k => ed.tabs[k] && !((ed.P && HIDE[ed.P.settings.mode]) || []).includes(k));
   const MODES = [['full', '모드: 전체 (맵 + 카드)'], ['card', '모드: 카드 게임만']];
-  const ORDER = ['cards', 'chars', 'duels', 'maps', 'events', 'dialogs', 'assets', 'art', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
+  const ORDER = ['story', 'cards', 'chars', 'duels', 'maps', 'events', 'dialogs', 'assets', 'art', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
