@@ -7,7 +7,7 @@
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
-  const { W: VW, H: VH, CH } = CE.VIEW;
+  const { W: VW, H: VH } = CE.VIEW;
 
   // 그 폴더(아래 폴더 포함)에 들어 있나
   CE.inFolder = (item, folder) => !!folder && ((item.folder || '') === folder || (item.folder || '').indexOf(folder + '/') === 0);
@@ -107,7 +107,7 @@
     };
 
     /* ---------- ② 탐험 모드 / 전투 모드 ---------- */
-    X.modeOn = () => S.modes !== false;
+    X.modeOn = () => S.modes !== false && !(G.battle && G.battle.duel); // 카드 대전에는 탐험 모드가 없다
     X.setMode = function (m) {
       const B = G.battle;
       if (!B || B.turn !== 'player' || X.lock || !X.modeOn() || (B.mode || 'battle') === m) return false;

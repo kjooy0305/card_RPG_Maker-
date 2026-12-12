@@ -173,7 +173,8 @@
   CE.cardExtraForm = (c) => h('div', null,
     U.row('예고 단계', U.num(c, 'windup', { min: 0, max: 9, blank: true, ph: '기본' }), h('span', { className: 'hint' }, '적이 이 카드를 쓸 때 몇 단계째에 타격하나. 비우면 "화면·설정"의 값(기본 3), 1이면 예고 없이 바로. 큰 기술일수록 길게')),
     U.row('정신력 소모', U.num(c, 'mind', { min: 0, max: 20, blank: true, ph: '0' }), h('span', { className: 'hint' }, '행동력과 함께 정신력도 이만큼 든다 (정신력 스탯으로 최대치가 늘어난다)')),
-    U.row('화면 밖 공격', U.chk(c, 'far', '거리와 상관없이 상대가 선 칸을 노린다 (멀리 있는 적·보스의 포격)'), h('span', { className: 'hint' }, '아래 "쓸 수 있는 칸"은 무시됩니다. 맞는 범위는 그대로')));
+    U.row('화면 밖 공격', U.chk(c, 'far', '거리와 상관없이 상대가 선 칸을 노린다 (멀리 있는 적·보스의 포격)'), h('span', { className: 'hint' }, '아래 "쓸 수 있는 칸"은 무시됩니다. 맞는 범위는 그대로')),
+    U.row('대전에서의 범위', U.sel(c, 'duel', [['', '자동 (맞는 범위가 3칸 이상이면 그쪽 모두)'], ['one', '고른 대상 하나'], ['all', '그쪽 모두']]), h('span', { className: 'hint' }, '맵 없는 카드 대전에서는 칸 모양 대신 이것으로 정합니다')));
   // 캐릭터 탭(주인공)에 끼워 넣는 칸: 성격 — 정신력이 어떻게 차고 줄어드나
   CE.heroForm = (c) => h('div', null, h('h3', null, '성격 (정신력)'),
     U.row('성격', U.txt(c, 'trait', { ph: '예: 소심함 — 싸움이 시작되면 움츠러든다' })),

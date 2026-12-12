@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
-  const { W: VW, H: VH, CW, CH, HS } = CE.VIEW, V = CE.VIEW; // 칸 크기는 V.TW × V.TH (설정에 따라 바뀜)
+  const { W: VW, H: VH, HS } = CE.VIEW, V = CE.VIEW; // 칸 크기는 V.TW × V.TH, 카드 크기는 V.CW × V.CH (설정에 따라 바뀜)
   const cellH = CE.mapUtil.cellH;
 
   CE.parts.push(function (X) {
@@ -10,6 +10,29 @@
     const group = X.group;
     let trapN = 1, fireDepth = 0;
     const man = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    /* 카드 대전(runtime/duel.js): 맵·이동 없이 마주 보고 카드만 낸다. 사거리는 따지지 않고 대상만 고른다.
+       겨눌 수 있는 곳 = 상대를 노리는 카드는 살아 있는 상대, 우리 편을 돕는 카드는 우리 편, 자신에게 쓰는 카드는 자기 자리, 소환·설치는 자기 쪽 빈 자리.
+       맞는 범위 = 범위가 3칸 이상인 카드(또는 카드의 "대전에서: 그쪽 모두")는 그쪽 모두, 아니면 고른 대상 하나. 이동·밀기·당기기 효과는 건너뛴다. */
+    const inDuel = () => !!(G.battle && G.battle.duel);
+    const TARGETED = ['damage', 'status', 'push', 'pull', 'heal', 'block', 'cleanse'];
+    const tgtOf = (e) => e.target || DEF_TARGET[e.type] || 'foes';
+    const duelWide = (def) => def.duel === 'all' || (def.duel !== 'one' && (def.area || []).length >= 3);
+    function duelCells(def, u) {
+      const eff = def.effects || [], live = G.battle.units.filter(o => o.alive && group(o) !== 'N' && !o.invul);
+      if (eff.some(e => e.type === 'summon' || e.type === 'trap')) return X.duelFree ? X.duelFree(group(u)) : [];
+      if (eff.some(e => TARGETED.includes(e.type) && ['foes', 'all'].includes(tgtOf(e)))) return live.filter(o => X.hostile(u, o)).map(o => [o.x, o.y]);
+      if (eff.some(e => TARGETED.includes(e.type) && tgtOf(e) === 'allies')) return live.filter(o => !X.hostile(u, o)).map(o => [o.x, o.y]);
+      return [[u.x, u.y]];
+    }
+    function duelArea(def, tx, ty) {
+      const t = X.unitAt(tx, ty);
+      if (!t || !duelWide(def)) return [[tx, ty]];
+      return G.battle.units.filter(o => o.alive && group(o) === group(t)).map(o => [o.x, o.y]);
+    }
+    const areaOf = (def, ux, uy, tx, ty, face) => inDuel() ? duelArea(def, tx, ty) : CE.cardArea(def, ux, uy, tx, ty, face);
+    const relOf = (def, u, nx, ny, foes) => inDuel() ? duelCells(def, u).map(c => [c[0] - nx, c[1] - ny]) : def.far ? foes.map(f => [f.x - nx, f.y - ny]) : reachOf(def);
+    X.inDuel = inDuel; X.duelWide = duelWide;
+    X.handH = () => Math.round(V.CH * X.cs('hand')); X.handW = () => Math.round(V.CW * X.cs('hand')); // 손패에서 보이는 카드 크기
     // 동료(캐릭터의 basic·skill): 자기 차례에는 일반 공격(basic)만 쓰고, 연계 스킬(skill)은 주인공이 카드를 낼 때만 나간다 (X.assist)
     const deckOf = (u) => u.deckOver || (u.def.basic && CE.byId(P.cards, u.def.basic) ? [{ card: u.def.basic }] : u.def.skill ? (u.def.deck || []).filter(e => e.card !== u.def.skill) : u.def.deck) || [];
     const aiOf = (u) => u.aiOver || u.def.ai || 'rush';
@@ -17,7 +40,8 @@
     // move = 이동 규칙: only(이동과 카드 중 하나만 — 이동하면 그 턴이 끝난다) | end(카드를 쓴 뒤에도 이동할 수 있지만 이동하면 턴이 끝난다) | free(예전처럼 자유롭게)
     //        tick(기본: 걸음마다 — 한 칸 걷기·카드 한 장·기다리기가 모두 "한 번"이고, 그때마다 적도 한 번씩 행동한다. 걷거나 기다리면 행동력 1 회복, 손패는 다 쓰면 새로 뽑는다)
     const TG = S.telegraph = Object.assign({ on: true, stages: 3, move: 'tick', foeEvery: 1 }, S.telegraph || {});
-    const moveRule = () => TG.move || 'tick';
+    // 카드 대전(duel)은 따로 정한다 — settings.duelRule: turn(기본: 턴제 — 내 턴에 행동력만큼 카드를 내고 턴을 넘기면 상대 차례, 다음 턴에 행동력·손패가 새로 찬다) | same(맵 전투의 이동 규칙을 그대로)
+    const moveRule = () => (G.battle && G.battle.duel && S.duelRule !== 'same') ? 'free' : (TG.move || 'tick');
     const tick = () => moveRule() === 'tick' && !(G.battle && G.battle.mode === 'explore');
     // 걸음마다 방식에서는 적 차례가 자주 오므로 연출을 짧게 한다
     const wait0 = X.wait;
@@ -464,6 +488,7 @@
     X.runEffects = function (list, c) {
       const u = c.src, B = G.battle;
       for (const e of list || []) {
+        if (inDuel() && (e.type === 'move' || e.type === 'push' || e.type === 'pull')) continue; // 카드 대전에는 자리 이동이 없다
         const n = c.val(e) * perCount(e, u, c), tg = targetsOf(e, u, c.cells);
         if (e.type === 'damage') { tg.forEach(t => { X.dealDamage(u, t, n, { element: c.element }); X.fire(u, 'attack', { other: t }); }); hitTraps(u, c.cells, n); }
         else if (e.type === 'heal') tg.forEach(t => X.heal(t, n));
@@ -496,9 +521,9 @@
       // 화면 밖 멀리 있는 적까지 끼면 "다 잡았는데 전투가 안 끝나는" 것처럼 보이므로 끼우지 않는다 (다가오면 그때 합류한다)
       const BR = Number(S.battleRange) > 0 ? Number(S.battleRange) : 6;
       const hasFar = (u) => deckOf(u).some(e => (CE.byId(P.cards, e.card) || {}).far); // 화면 밖에서 쏘는 적은 멀리 있어도 낀다
-      const parts = G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
+      const parts = G.duel ? G.units.filter(u => u.alive && group(u) !== 'N') : G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
       for (let grew = true; grew;) { grew = false; G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !parts.includes(u) && parts.some(q => q.side === 'enemy' && man(q, u) <= 2)) { parts.push(u); grew = true; } }); }
-      const B = G.battle = { tele: [], acted: false, moved: false, energyMax: 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
+      const B = G.battle = { duel: !!G.duel, tele: [], acted: false, moved: false, energyMax: 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };
       G.deck.forEach(c => { c.bonus = {}; });
       parts.forEach(u => { u.st = {}; u.block = 0; X.givePassives(u); });
@@ -550,7 +575,7 @@
         B.energy = Math.min(B.energyMax, B.energy + (B.gain == null ? 1 : B.gain));
       } else B.energy = B.energyMax = (p.def.energy || 3) + bo.energy;
       B.gain = null;
-      B.movePts = X.stacks(p, 'root') > 0 ? 0 : tk ? stepOf(p) + bo.move : (p.def.move || 3) + bo.move;
+      B.movePts = B.duel || X.stacks(p, 'root') > 0 ? 0 : tk ? stepOf(p) + bo.move : (p.def.move || 3) + bo.move;
       B.units.forEach(u => { u.skillN = 0; }); // 동료 연계 스킬: 턴마다 다시
       // 탐험 모드(rooms.js): 카드를 뽑지 않고 더 멀리 움직인다. 전투 모드로 돌아갈 수 있을 때까지 남은 턴이 줄어든다
       if (B.mode === 'explore') { if (B.modeLock > 0) B.modeLock--; if (B.movePts > 0) B.movePts += Math.max(0, Number(S.exploreMove) || 0); }
@@ -634,7 +659,7 @@
     const reachOf = (def) => (def.reach && def.reach.length ? def.reach : [[0, 0]]);
     // far(화면 밖 공격) 카드는 거리와 상관없이 어느 칸이든 겨눌 수 있다
     const farCells = (ux, uy) => { const out = []; for (let y = Math.max(0, uy - 7); y <= Math.min(G.map.h - 1, uy + 7); y++) for (let x = Math.max(0, ux - 11); x <= Math.min(G.map.w - 1, ux + 11); x++) out.push([x, y]); return out; };
-    const reachCells = (def, ux, uy) => def.far ? farCells(ux, uy) : reachOf(def).map(c => [ux + c[0], uy + c[1]]).filter(c => X.inMap(c[0], c[1]));
+    const reachCells = (def, ux, uy) => inDuel() ? duelCells(def, X.unitAt(ux, uy) || G.player) : def.far ? farCells(ux, uy) : reachOf(def).map(c => [ux + c[0], uy + c[1]]).filter(c => X.inMap(c[0], c[1]));
     const needsFree = (def) => (def.effects || []).some(e => e.type === 'move' || e.type === 'summon');
     function canTarget(def, u, tx, ty) {
       if (!needsFree(def)) return true;
@@ -664,7 +689,7 @@
           B.stats = B.stats || {}; (B.stats[def.id] = B.stats[def.id] || { n: 0 }).n++;
         } else if (!X.opts.fast) X.toast(u.name + ': ' + def.name, u.side === 'enemy' ? '#ffb3b3' : '#b3e5ff');
         X.sfx('card'); X.blog('▶ ' + u.name + ': ' + def.name);
-        const cells = (o && o.cells) || CE.cardArea(def, u.x, u.y, tx, ty, u.face);
+        const cells = (o && o.cells) || areaOf(def, u.x, u.y, tx, ty, u.face);
         if (tx !== u.x || ty !== u.y) { u.face = Math.abs(tx - u.x) > Math.abs(ty - u.y) ? (tx > u.x ? 1 : 3) : (ty > u.y ? 2 : 0); u.bump = { t: X.now, d: u.face }; }
         if (def.type === 'attack') u.atkT = X.now;
         await X.wait(X.playEffect(def.effect, cells));
@@ -716,12 +741,12 @@
           const sd = CE.byId(P.cards, u.def.skill);
           if (!sd || (u.def.skillOn && u.def.skillOn !== pdef.type) || (u.skillN || 0) >= (Number(u.def.skillPer) || 1) || X.stacks(u, 'stun') > 0) continue;
           let best = null;
-          for (const c of reachOf(sd)) {
+          for (const c of (inDuel() ? relOf(sd, u, u.x, u.y, []) : reachOf(sd))) {
             const ax = u.x + c[0], ay = u.y + c[1];
             if (!X.inMap(ax, ay) || !canTarget(sd, u, ax, ay)) continue;
             let sc = score(u, sd, u.x, u.y, ax, ay);
             if (sc <= 0.5) continue;
-            if (CE.cardArea(sd, u.x, u.y, ax, ay, u.face).some(q => q[0] === tx && q[1] === ty)) sc += 2; // 주인공이 겨눈 곳을 함께 치는 쪽을 고른다
+            if (areaOf(sd, u.x, u.y, ax, ay, u.face).some(q => q[0] === tx && q[1] === ty)) sc += 2; // 주인공이 겨눈 곳을 함께 치는 쪽을 고른다
             if (!best || sc > best.s) best = { s: sc, ax, ay };
           }
           if (!best) continue;
@@ -733,7 +758,7 @@
       } finally { B.assisting = false; }
     };
     function score(u, def, ux, uy, tx, ty, bonus) {
-      const cells = CE.cardArea(def, ux, uy, tx, ty, u.face);
+      const cells = areaOf(def, ux, uy, tx, ty, u.face);
       const others = cells.map(c => X.unitAt(c[0], c[1])).filter(t => t && t !== u && group(t) !== 'N');
       const foes = others.filter(t => X.hostile(u, t)), pals = others.filter(t => !X.hostile(u, t));
       const foeNear = (x, y, r) => G.units.some(t => t.alive && X.hostile(u, t) && Math.abs(t.x - x) + Math.abs(t.y - y) <= r);
@@ -781,12 +806,12 @@
       if (!noCard) for (const node of reach.values()) for (const def of cards) {
         if ((def.cost || 0) > energy || def.effects.some(e => e.type === 'move')) continue;
         if (def.far && node.d) continue; // 화면 밖 공격은 제자리에서 쏜다
-        for (const c of (def.far ? foes.map(f => [f.x - node.x, f.y - node.y]) : reachOf(def))) {
+        for (const c of relOf(def, u, node.x, node.y, foes)) {
           const tx = node.x + c[0], ty = node.y + c[1];
           if (!X.inMap(tx, ty) || (needsFree(def) && (!X.walkable(tx, ty) || X.unitAt(tx, ty) || (tx === node.x && ty === node.y)))) continue;
           let s = score(u, def, node.x, node.y, tx, ty);
           if (s <= minScore) continue;
-          if (prey && CE.cardArea(def, node.x, node.y, tx, ty, u.face).some(c => c[0] === prey.x && c[1] === prey.y)) s += 5;
+          if (prey && areaOf(def, node.x, node.y, tx, ty, u.face).some(c => c[0] === prey.x && c[1] === prey.y)) s += 5;
           s += (ai === 'ranged' ? dist(node) * 0.05 - node.d * 0.001 : -node.d * 0.01) - danger(node);
           if (!best || s > best.s) best = { s, def, node, tx, ty, rule };
         }
@@ -819,7 +844,7 @@
         done(); await X.wait(100); return;
       }
       const tk = tick();
-      let energy = u.def.energy || 2, movePts = tk ? stepOf(u) : (u.def.move == null ? 2 : u.def.move);
+      let energy = u.def.energy || 2, movePts = B.duel ? 0 : tk ? stepOf(u) : (u.def.move == null ? 2 : u.def.move);
       for (let act2 = 0; act2 < (tk ? 1 : 3) && u.alive && G.player.alive && G.battle === B; act2++) {
         const pl = X.plan(u, energy, movePts);
         if (!pl) break;
@@ -833,7 +858,7 @@
         const N = u.side === 'enemy' && hostileCard(pl.def) ? stagesOf(pl.def) : 1;
         if (N > 1) {
           if (pl.tx !== u.x || pl.ty !== u.y) u.face = Math.abs(pl.tx - u.x) > Math.abs(pl.ty - u.y) ? (pl.tx > u.x ? 1 : 3) : (pl.ty > u.y ? 2 : 0);
-          X.telegraph({ src: u, def: pl.def, tx: pl.tx, ty: pl.ty, cells: CE.cardArea(pl.def, u.x, u.y, pl.tx, pl.ty, u.face), n: N, name: pl.def.name });
+          X.telegraph({ src: u, def: pl.def, tx: pl.tx, ty: pl.ty, cells: areaOf(pl.def, u.x, u.y, pl.tx, pl.ty, u.face), n: N, name: pl.def.name });
           X.float(u, pl.def.name + ' 준비', '#ff8d8d'); X.blog(u.name + ': ' + pl.def.name + ' 예고 (' + (N - 1) + '턴 뒤 타격)');
           await X.wait(240);
           break;
@@ -862,12 +887,12 @@
         const tl = B.tele.find(t => t.src === u && !t.free);
         if (tl) { u.intent = { def: tl.def, dmg: dmgOf(tl.def), tele: true, left: tl.n - tl.stage, cells: tl.cells }; continue; } // 이미 예고한 공격: 타격까지 남은 턴
         if (X.bossIntent && X.bossIntent(u)) continue;
-        const pl = X.plan(u, u.def.energy || 2, tick() ? stepOf(u) : (u.def.move == null ? 2 : u.def.move));
+        const pl = X.plan(u, u.def.energy || 2, B.duel ? 0 : tick() ? stepOf(u) : (u.def.move == null ? 2 : u.def.move));
         if (!pl || pl.wait) u.intent = {};
         else if (!pl.def) u.intent = { go: true };
         else {
           const de = pl.def.effects.find(e => e.type === 'damage');
-          u.intent = { def: pl.def, dmg: de ? CE.cardValue(pl.def, de.value) + X.stacks(u, 'power') + (u.atk || 0) : 0, cells: CE.cardArea(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
+          u.intent = { def: pl.def, dmg: de ? CE.cardValue(pl.def, de.value) + X.stacks(u, 'power') + (u.atk || 0) : 0, cells: areaOf(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
         }
       }
     };
@@ -898,7 +923,7 @@
           const def = inst.def;
           if (CE.instCost(P, inst) > B.energy || def.effects.some(e => e.type === 'move')) continue;
           const bonus = CE.instBonus(P, inst);
-          for (const c of (def.far ? foes.map(f => [f.x - node.x, f.y - node.y]) : reachOf(def))) {
+          for (const c of relOf(def, p, node.x, node.y, foes)) {
             const tx = node.x + c[0], ty = node.y + c[1];
             if (!X.inMap(tx, ty) || (needsFree(def) && (!X.walkable(tx, ty) || X.unitAt(tx, ty) || (tx === node.x && ty === node.y)))) continue;
             const s = score(p, def, node.x, node.y, tx, ty, bonus) / Math.max(0.6, CE.instCost(P, inst)) - node.d * 0.02 - (X.trapAt(node.x, node.y) && X.trapAt(node.x, node.y).side !== 'P' ? 3 : 0) - (node.d && hot(node.x, node.y) ? 3 : 0);
@@ -939,7 +964,7 @@
       const rc = reachCells(card.def, p.x, p.y);
       let aim = t && !soft && rc.some(c => c[0] === t.x && c[1] === t.y) ? t : null;
       if (!aim && rc.length === 1) aim = { x: rc[0][0], y: rc[0][1] }; // 자신에게 쓰는 카드는 겨눌 곳이 하나뿐이다
-      return { card, rc, soft, aim, area: aim ? CE.cardArea(card.def, p.x, p.y, aim.x, aim.y, p.face).filter(c => X.inMap(c[0], c[1])) : null };
+      return { card, rc, soft, aim, area: aim ? areaOf(card.def, p.x, p.y, aim.x, aim.y, p.face).filter(c => X.inMap(c[0], c[1])) : null };
     }
     X.battleHi = function () {
       const B = G.battle, p = G.player, hi = {}, t = mouse.tile;
@@ -1008,7 +1033,7 @@
       });
       return out;
     }
-    const scrOf = (x, y) => [x * V.TW - Math.round(G.cam.x), y * V.TH - Math.round(G.cam.y) - cellH(G.map, x, y) * HS];
+    const scrOf = (x, y) => inDuel() && X.duelPos ? X.duelPos(x, y) : [x * V.TW - Math.round(G.cam.x), y * V.TH - Math.round(G.cam.y) - cellH(G.map, x, y) * HS];
     // 화면 밖에 있는 것을 가리키는 가장자리 화살표
     function edgeArrow(wx, wy, col, label, bottom) {
       const x = Math.max(12, Math.min(VW - 12, wx)), y = Math.max(52, Math.min(bottom, wy)), a = Math.atan2(wy - y, wx - x);
@@ -1021,16 +1046,17 @@
     const battleItems = () => Object.keys(G.items).map(id => CE.byId(P.items, id)).filter(it => it && (it.kind === 'heal' || it.kind === 'code'));
     function battleHud() {
       const p = G.player, B = G.battle;
-      const hy = VH - CH - 6, mine = B.turn === 'player' && !X.lock;
+      const hh = X.handH(), hw = X.handW(), hs = X.cs('hand'), hy = VH - hh - 6, mine = B.turn === 'player' && !X.lock;
       const foesLeft = B.units.filter(u => u.alive && u.side === 'enemy' && !u.invul);
       X.panel(4, 4, 170, 18);
       T.draw(ctx, [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, p.block ? { t: '  방어 ' + p.block, color: '#8fd3ff' } : null, { t: '  ' + B.round + '턴', color: '#aab0c8' }, { t: '  남은 적 ' + foesLeft.length, color: '#ffb3b3' }], 9, 7, { fitW: 160 });
       X.panel(4, 26, 170, 18);
       const rule = moveRule(), mv = canMove(B);
-      T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
+      if (B.duel) T.draw(ctx, [{ t: '카드 대전', color: '#ffd75e' }, { t: rule === 'tick' ? '  카드마다 상대도 행동 · 기다리면 행동력 +1' : '  턴제 · 다 냈으면 턴 종료', color: '#aab0c8' }], 9, 29, { fitW: 160 });
+      else T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
       // 행동력: 손패 왼쪽 가운데에 "남은 행동력 / 전체 행동력"
       {
-        const ex = 26, ey = hy + CH / 2 - 4, has = B.energy > 0;
+        const ex = 26, ey = Math.min(VH - 36, hy + hh / 2 - 4), has = B.energy > 0;
         ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = has ? '#1d6fa5' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, ey, 20, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = has ? '#58c7ff' : '#4a4d5c'; ctx.beginPath(); ctx.arc(ex, ey, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.arc(ex, ey - 6, 17, Math.PI * 1.9, Math.PI * 1.1, true); ctx.fill();
@@ -1089,13 +1115,13 @@
       let hover = -1;
       if (S.feel.on !== false && X.drawHand) { X.drawHand(mine); hover = X.handBusy() ? 0 : -1; }
       else {
-        const n = B.hand.length, gap = Math.min(CW + 6, (VW - 150 - CW) / Math.max(1, n - 1));
-        const x0 = Math.round((VW - 90 - (gap * (n - 1) + CW)) / 2) + 22;
-        if (!G.dialog && !B.bag) for (let i = 0; i < n; i++) { const x = x0 + i * gap; if (mouse.y >= hy - 12 && mouse.x >= x && mouse.x < x + (i === n - 1 ? CW : gap)) hover = i; }
+        const n = B.hand.length, gap = Math.min(hw + 6, (VW - 150 - hw) / Math.max(1, n - 1));
+        const x0 = Math.round((VW - 90 - (gap * (n - 1) + hw)) / 2) + 22;
+        if (!G.dialog && !B.bag) for (let i = 0; i < n; i++) { const x = x0 + i * gap; if (mouse.y >= hy - 12 && mouse.x >= x && mouse.x < x + (i === n - 1 ? hw : gap)) hover = i; }
         const one = (i) => {
           const c = B.hand[i], x = x0 + i * gap, up = (i === hover || B.sel === c) ? 14 : 0;
-          CE.drawCard(ctx, P, c.def, x, hy - up, { inst: c, now: X.now, selected: B.sel === c, disabled: !mine || B.energy < CE.instCost(P, c) });
-          X.zone(x, hy - up, i === n - 1 ? CW : gap, CH + up, () => { if (mine && !B.auto) { B.sel = B.sel === c ? null : c; X.sfx('click'); } });
+          X.card(c.def, x, hy - up, { inst: c, now: X.now, selected: B.sel === c, disabled: !mine || B.energy < CE.instCost(P, c) }, hs);
+          X.zone(x, hy - up, i === n - 1 ? hw : gap, hh + up, () => { if (mine && !B.auto) { B.sel = B.sel === c ? null : c; X.sfx('click'); } });
         };
         for (let i = 0; i < n; i++) if (i !== hover) one(i);
         if (hover >= 0) { one(hover); X.cardTip(B.hand[hover].def, B.hand[hover], x0 + hover * gap - 60, hy - 20); }
@@ -1131,7 +1157,8 @@
         const B = G.battle;
         // 안전장치: 어떤 경로로든 적이 모두 쓰러졌는데 전투가 남아 있으면 여기서 끝낸다
         if (B && B.turn === 'player' && !X.lock && X.checkEnd()) return;
-        X.drawWorld(VH - 110); if (G.battle) battleHud();
+        if (B && B.duel && X.duelDraw) X.duelDraw(); else X.drawWorld(VH - Math.max(110, X.handH() - 6)); // 카드 대전은 맵 대신 마주 선 모습을 그린다 (duel.js)
+        if (G.battle) battleHud();
       },
       cancel() { if (G.battle) { G.battle.sel = null; G.battle.bag = false; } },
       click(t) {

@@ -4,11 +4,12 @@
 (function (g) {
   'use strict';
   const CE = g.CE;
-  const { W: VW, H: VH, CW, CH } = CE.VIEW;
+  const { W: VW, H: VH } = CE.VIEW, V = CE.VIEW;
 
   CE.parts.push(function (X) {
     const { P, S, G, ctx, mouse } = X;
     const T = CE.Text, F = S.feel;
+    const HSC = X.cs('hand'), CW = Math.round(V.CW * HSC), CH = Math.round(V.CH * HSC); // 손패에서 보이는 카드 크기 = 카드 크기 × 손패 배율 (settings.card)
     const HY = VH - CH - 6;                       // 손패 윗줄
     const CX = (VW - 90) / 2 + 22;                // 손패 가운데
     const DRAW = { x: VW - 62, y: VH - 34 }, DISC = { x: VW - 24, y: VH - 34 }; // 뽑을 더미 · 버린 더미
@@ -18,7 +19,9 @@
     let prev = [], ghosts = [], D = null, lastT = 0, lastB = null, pulse = { draw: 0, disc: 0 }, hoverI = -1, lastHover = null;
 
     const speed = () => Math.max(0.3, Number(F.speed) || 1);
-    const selfOnly = (def) => !(def.reach || []).some(c => c[0] || c[1]);
+    // 카드 대전에서는 사거리 대신 대상을 고르므로: 겨눌 곳이 자기 자리뿐이면 "자신에게 쓰는 카드", 겨눌 곳이 하나뿐이면 어디에 놓아도 그 대상에게 쓴다
+    const duelOne = (def) => { if (!(X.inDuel && X.inDuel())) return null; const p = G.player, rc = X.reachCells(def, p.x, p.y); return rc.length === 1 ? rc[0] : null; };
+    const selfOnly = (def) => X.inDuel && X.inDuel() ? (() => { const p = G.player, o = duelOne(def); return !!o && o[0] === p.x && o[1] === p.y; })() : !(def.reach || []).some(c => c[0] || c[1]);
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
     // 카드 낼 때를 표시해 둔다 (버림과 구분해서 다르게 날아가게)
@@ -34,12 +37,12 @@
       const x = v.x + (sh ? Math.sin((X.real - v.shake) / 22) * 5 * sh : 0);
       ctx.save();
       ctx.globalAlpha = clamp(v.a, 0, 1);
-      if (Math.abs(v.r) < 0.004 && Math.abs(v.s - 1) < 0.01) CE.drawCard(ctx, P, inst.def, Math.round(x - CW / 2), Math.round(v.y - CH / 2), o);
+      if (Math.abs(v.r) < 0.004 && Math.abs(v.s * HSC - 1) < 0.01) CE.drawCard(ctx, P, inst.def, Math.round(x - V.CW / 2), Math.round(v.y - V.CH / 2), o);
       else { // 기울거나 커진 카드: 화면 배율만큼 크게 또렷이 그려 둔 그림을 부드럽게 돌려 붙인다 (그대로 돌리면 글자가 뭉개진다)
-        const k = Math.max(2, X.K || 1), img = CE.cardImage(P, inst.def, o, k);
-        ctx.translate(x, v.y); ctx.rotate(v.r); ctx.scale(v.s, v.s);
+        const k = Math.max(2, Math.ceil((X.K || 1) * Math.max(1, HSC))), img = CE.cardImage(P, inst.def, o, k);
+        ctx.translate(x, v.y); ctx.rotate(v.r); ctx.scale(v.s * HSC, v.s * HSC);
         ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, -CW / 2 - 2, -CH / 2 - 2, img.width / k, img.height / k);
+        ctx.drawImage(img, -V.CW / 2 - 2, -V.CH / 2 - 2, img.width / k, img.height / k);
         ctx.imageSmoothingEnabled = false;
       }
       ctx.restore();
@@ -78,6 +81,7 @@
 
     function aimOk(inst) {
       const p = G.player, t = mouse.tile;
+      if (mouse.y < LINE && duelOne(inst.def)) return true;
       return !!(t && mouse.y < LINE && X.reachCells(inst.def, p.x, p.y).some(c => c[0] === t.x && c[1] === t.y) && X.canTarget(inst.def, p, t.x, t.y));
     }
 
@@ -174,8 +178,8 @@
       const aimC = dragging ? (mouse.y < LINE && !selfOnly(D.inst.def) ? D.inst : null) : (B.sel && mine && mouse.y < LINE && hand.indexOf(B.sel) >= 0 ? B.sel : null);
       if (aimC && F.arrow !== false) { const v = vis.get(aimC); if (v) arrow(v.x, v.y - CH * v.s / 2 + 6, mouse.x, mouse.y, aimOk(aimC)); }
       if (dragging && selfOnly(D.inst.def) && mouse.y < LINE) T.draw(ctx, '놓으면 사용', VW / 2, 50, { color: '#ffe27a', align: 'center' });
-      else if (dragging) T.draw(ctx, mouse.y < LINE ? '쓸 칸 위에서 놓기' : '위로 끌어 올리면 사용 · 내려놓으면 취소', VW / 2, 50, { color: '#ffffff', align: 'center' });
-      else if (B.sel && mine) T.draw(ctx, '파란 테두리 = 쓸 수 있는 칸 · 주황 = 맞는 범위 · 취소: 우클릭/Esc', VW / 2, 50, { color: '#ffffff', align: 'center', shadow: '#000000' });
+      else if (dragging) T.draw(ctx, mouse.y < LINE ? (B.duel ? '대상 위에서 놓기' : '쓸 칸 위에서 놓기') : '위로 끌어 올리면 사용 · 내려놓으면 취소', VW / 2, 50, { color: '#ffffff', align: 'center' });
+      else if (B.sel && mine) T.draw(ctx, B.duel ? '파란 테두리 = 고를 수 있는 대상 · 주황 = 맞는 대상 · 취소: 우클릭/Esc' : '파란 테두리 = 쓸 수 있는 칸 · 주황 = 맞는 범위 · 취소: 우클릭/Esc', VW / 2, B.duel ? 25 : 50, { color: '#ffffff', align: 'center', shadow: '#000000', size: B.duel ? 10 : 0 });
 
       // 낸 카드·버린 카드가 날아간다
       ghosts = ghosts.filter(gh => {
@@ -209,6 +213,7 @@
       if (mouse.y >= LINE) return;                                                                     // 손패로 도로 내려놓음 = 취소
       if (selfOnly(c.def)) X.playCard(p, c, p.x, p.y);
       else if (mouse.tile && X.reachCells(c.def, p.x, p.y).some(q => q[0] === mouse.tile.x && q[1] === mouse.tile.y)) X.playCard(p, c, mouse.tile.x, mouse.tile.y);
+      else if (duelOne(c.def)) { const o = duelOne(c.def); X.playCard(p, c, o[0], o[1]); }
     };
     const cancel0 = sc.cancel;
     sc.cancel = function () { D = null; if (cancel0) cancel0.call(sc); };

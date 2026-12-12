@@ -527,6 +527,23 @@
       title: { show: true, x: 21, y: 5, w: 59, color: '#fff1c9', align: 'left' }, art: { show: true, x: 5, y: 22, w: 74, h: 36, bg: '#120c06' },
       text: { show: true, x: 6, y: 61, w: 72, h: 50, color: '#f4e3b8', num: '#ffffff', align: 'left' } })];
     (P.rarities.find(r => r.id === 'legend') || {}).style = 'cs_gold';
+    // 등급마다 틀을 하나씩 둔다 → 카드 탭 "카드 디자인"에서 어느 등급이든 바로 고칠 수 있다 (전설만 금테로 꾸며 둔 예시)
+    CE.setCard(null);
+    P.rarities.forEach(r => { if (!r.style) { const st = Object.assign(CE.cardStyleDefaults(), { id: 'cs_' + r.id, name: r.name + ' 틀' }); P.cardStyles.push(st); r.style = st.id; } });
+    // 카드 대전(맵 없이 마주 보고 카드만)과 진행(갈림길). 제목 화면의 "카드 대전" 단추로 들어간다
+    P.duels = [
+      { id: 'du_slime', name: '슬라임 무리', foes: ['ch_slime', 'ch_slime'], allies: [], rank: '', bg: '', color: '#16202a', bgm: '', reward: 'card', gold: 5 },
+      { id: 'du_poison', name: '독 늪의 슬라임', foes: ['ch_pslime', 'ch_slime'], allies: [], rank: '', bg: '', color: '#182416', bgm: '', reward: 'card', gold: 8 },
+      { id: 'du_goblin', name: '고블린 패거리', foes: ['ch_goblin', 'ch_shaman'], allies: [], rank: 'elite', bg: '', color: '#261c16', bgm: '', reward: 'card', gold: 15 },
+      { id: 'du_boss', name: '왕슬라임', foes: ['ch_boss'], allies: [], rank: 'boss', bg: '', color: '#241626', bgm: '', reward: 'card', gold: 30 }];
+    P.runs = [{ id: 'rn_trial', name: '시험의 길', title: true, label: '카드 대전', start: 'nd_1', bgm: '', nodes: [
+      { id: 'nd_1', name: '첫 상대', kind: 'duel', pool: ['du_slime'], next: ['nd_2a', 'nd_2b'], goods: [] },
+      { id: 'nd_2a', name: '늪길', kind: 'duel', pool: ['du_poison'], next: ['nd_3'], goods: [] },
+      { id: 'nd_2b', name: '산적길', kind: 'duel', pool: ['du_goblin'], next: ['nd_3'], goods: [] },
+      { id: 'nd_3', name: '모닥불', kind: 'rest', heal: 40, pool: [], next: ['nd_4', 'nd_5'], goods: [] },
+      { id: 'nd_4', name: '떠돌이 상인', kind: 'shop', pool: [], next: ['nd_5'], healPrice: 15, removePrice: 20, goods: P.cards.filter(c => c.reward !== false).slice(0, 3).map(c => ({ kind: 'card', id: c.id, price: 30, stock: 1 })) },
+      { id: 'nd_5', name: '연습 상대', kind: 'pick', pool: ['du_slime', 'du_poison', 'du_goblin'], next: ['nd_6'], goods: [] },
+      { id: 'nd_6', name: '왕슬라임', kind: 'duel', pool: ['du_boss'], next: [], goods: [] }] }];
     // 동료 연계: 평소에는 베기, 주인공이 공격 카드를 쓰면 찌르기로 거든다
     Object.assign(P.chars.find(c => c.id === 'ch_ally') || {}, { basic: 'c_slash', skill: 'c_stab', skillOn: 'attack', skillPer: 1 });
 
@@ -590,7 +607,7 @@
     const hero = s.chars[0];
     hero.deck = [];
     return Object.assign(s, {
-      name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [], stages: [], rewardRules: [], cardStyles: [],
+      name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [], stages: [], rewardRules: [], cardStyles: [], duels: [], runs: [],
       maps: [{ id: 'm_1', name: '첫 맵', w: 16, h: 10, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(160).fill('tl_grass'), heights: new Array(160).fill(0), deco: new Array(160).fill(''), roof: new Array(160).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
       scripts: [s.scripts[0]], settings: Object.assign(s.settings, { startMap: 'm_1', startGold: 0 }),
       screens: Object.assign(s.screens, { title: Object.assign(s.screens.title, { text: name || '새 게임', sub: '' }) })

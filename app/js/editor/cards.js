@@ -82,8 +82,9 @@
     const colEl = h('div', { className: 'col list' });
     const subBtn = (k, label) => U.btn(label, () => { view.sub = k; ed.render(); }, view.sub === k ? 'on' : '');
     colEl.appendChild(h('div', { className: 'bar' }, subBtn('card', '카드 ' + P.cards.length), subBtn('ench', '인챈트 ' + P.enchants.length), subBtn('recipe', '조합법 ' + P.recipes.length)));
-    colEl.appendChild(h('div', { className: 'bar' }, subBtn('style', '카드 디자인 ' + P.cardStyles.length), subBtn('reward', '보상 규칙 ' + P.rewardRules.length)));
+    colEl.appendChild(h('div', { className: 'bar' }, subBtn('style', '카드 디자인 ' + P.cardStyles.length), subBtn('size', '카드 크기·화면'), subBtn('reward', '보상 규칙 ' + P.rewardRules.length)));
     if (view.sub === 'style') { CE.cardStyleList(P, colEl); return colEl; }
+    if (view.sub === 'size') { CE.cardSizeList(P, colEl); return colEl; }
     if (view.sub === 'reward') { CE.rewardList(P, colEl); return colEl; }
     if (view.sub === 'ench') {
       colEl.appendChild(h('div', { className: 'bar' }, U.btn('+ 인챈트', () => { const e = { id: CE.uid('en'), name: '새 인챈트', color: '#c77dff', desc: '', key: '', add: 1, cost: 0, max: 0, effects: [], keywords: [] }; P.enchants.push(e); ed.sel.ench = e.id; ed.touch(); ed.render(); }, 'pri')));
@@ -290,12 +291,14 @@
       h('h3', null, '어디서 합성하나'), h('div', { className: 'hint' }, '기본은 게임 메뉴의 덱 화면입니다. "화면·설정" 탭에서 "대장간에서만"을 켜면, NPC 이벤트의 "대장간 열기" 명령으로만 강화·합성·인챈트를 할 수 있습니다.'))];
   }
 
+  CE.cardSubView = (k) => { view.sub = k; ed.tab = 'cards'; ed.render(); }; // 다른 화면에서 카드 탭의 하위 화면으로 건너가기
   ed.tabs.cards = {
     label: '카드',
     render(main, P) {
       main.appendChild(list(P));
       let parts;
-      if (view.sub === 'style') {
+      if (view.sub === 'size') parts = CE.cardSizeForm(P);
+      else if (view.sub === 'style') {
         const st = CE.byId(P.cardStyles, ed.sel.cstyle) || P.cardStyles[0];
         if (st) { ed.sel.cstyle = st.id; parts = CE.cardStyleForm(P, st); }
       } else if (view.sub === 'reward') {

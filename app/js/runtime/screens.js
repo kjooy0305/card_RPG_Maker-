@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const CE = g.CE, T = CE.Text;
-  const { W: VW, H: VH, CW, CH } = CE.VIEW;
+  const { W: VW, H: VH } = CE.VIEW, V = CE.VIEW; // 카드 크기는 V.CW × V.CH (설정에 따라 바뀜) × 화면별 배율 X.cs(화면)
   const SLOTS = [['weapon', '무기'], ['armor', '방어구'], ['acc', '장신구']];
   CE.SLOTS = SLOTS;
   CE.bonusText = function (P, it) {
@@ -31,13 +31,26 @@
     // 주인공 진영 캐릭터가 여럿이면 새 게임을 시작할 때 고른다. 캐릭터마다 시작 덱·손패·카드가 나오는 순서·나올 카드 목록이 다르다
     const heroes = () => P.chars.filter(c => c.side === 'player');
     X.startNew = () => { if (heroes().length > 1 && !X.opts.fast) { G.scene = 'pick'; X.sfx('click'); } else X.newGame(); };
+    // 캐릭터가 5명 이상이면 쪽을 넘긴다 (◀ ▶ · 방향키). 캐릭터의 "선택 화면에 내놓지 않기"(noPick)를 켜면 목록에서 빠진다
+    let pickPage = 0;
+    const pickable = () => { const l = heroes().filter(c => !c.noPick); return l.length ? l : heroes(); };
     X.scenes.pick = {
       music: () => S.titleBgm,
-      key(k) { if (k === 'Escape') G.scene = 'title'; else if (/^[1-9]$/.test(k) && heroes()[k - 1]) X.newGame(heroes()[k - 1].id); },
+      key(k) {
+        const all = pickable(), pages = Math.max(1, Math.ceil(all.length / 4));
+        if (k === 'Escape') G.scene = 'title';
+        else if (k === 'ArrowRight' || k === 'd') pickPage = Math.min(pages - 1, pickPage + 1);
+        else if (k === 'ArrowLeft' || k === 'a') pickPage = Math.max(0, pickPage - 1);
+        else if (/^[1-4]$/.test(k) && all[pickPage * 4 + (k - 1)]) X.newGame(all[pickPage * 4 + (k - 1)].id);
+      },
+      wheel(d) { pickPage = Math.max(0, Math.min(Math.ceil(pickable().length / 4) - 1, pickPage + d)); },
       draw() {
         X.backdrop(SC.title || {});
-        X.bigText('캐릭터 선택', VW / 2, 22, 2, UI.accent);
-        const l = heroes().slice(0, 4), w = 144, gap = 10, x0 = (VW - (l.length * (w + gap) - gap)) >> 1;
+        X.bigText((SC.pick && SC.pick.text) || '캐릭터 선택', VW / 2, 22, 2, UI.accent);
+        const all = pickable(), pages = Math.max(1, Math.ceil(all.length / 4));
+        pickPage = Math.max(0, Math.min(pages - 1, pickPage));
+        if (pages > 1) { X.button(8, 170, 22, 28, '◀', () => { pickPage--; }, { off: pickPage <= 0, color: '#aab0c8' }); X.button(VW - 30, 170, 22, 28, '▶', () => { pickPage++; }, { off: pickPage >= pages - 1, color: '#aab0c8' }); T.draw(ctx, (pickPage + 1) + ' / ' + pages, VW / 2, 46, { color: '#8e94ab', align: 'center' }); }
+        const l = all.slice(pickPage * 4, pickPage * 4 + 4), w = 144, gap = 10, x0 = (VW - (l.length * (w + gap) - gap)) >> 1;
         const val = (c, k, d) => c[k] != null && c[k] !== '' ? c[k] : (S[k] != null ? S[k] : d);
         l.forEach((c, i) => {
           const x = x0 + i * (w + gap), y = 64, hot = X.hot(x, y, w, 236);
@@ -54,7 +67,7 @@
           T.draw(ctx, c.desc || names, x + 8, y + 188, { maxW: w - 16, color: c.desc ? '#d8dbe8' : '#8e94ab', maxLines: 3 });
           X.zone(x, y, w, 236, () => { X.sfx('click'); X.newGame(c.id); });
         });
-        X.button(VW / 2 - 50, 318, 100, 22, '돌아가기', () => { G.scene = 'title'; }, { color: '#aab0c8' });
+        X.button(VW / 2 - 50, 318, 100, 22, '돌아가기', () => { if (X.cancelRun) X.cancelRun(); G.scene = 'title'; }, { color: '#aab0c8' });
       }
     };
     X.scenes.title = {
@@ -69,6 +82,9 @@
         if (ds.length > 1) ds.slice(0, 4).forEach((d, i) => X.button(VW / 2 - ds.length * 37 + i * 74 + 2, 270, 70, 18, d.name, () => { G.diff = i; }, { on: (G.diff | 0) === i, color: '#8fd3ff' }));
         X.button(VW / 2 - 60, has ? 226 : 206, 120, 24, sc.startLabel || '시작하기', X.startNew, has ? { color: '#aab0c8' } : null);
         T.draw(ctx, 'Enter 또는 클릭', VW / 2, has ? 258 : 240, { color: 'rgba(255,255,255,.4)', align: 'center' });
+        // 카드 대전 진행(runs) 가운데 "제목 화면에 단추로 내놓기"를 켠 것: 어떤 게임이든 제목에서 바로 카드 게임만 할 수 있다 (duel.js)
+        const runs = X.titleRuns ? X.titleRuns().slice(0, 4) : [];
+        runs.forEach((r, i) => X.button(VW / 2 - runs.length * 64 + i * 128 + 4, 296, 120, 22, r.label || r.name, () => X.startRun(r.id), { color: '#d7a8ff' }));
         const langs = CE.Text.langs ? CE.Text.langs() : [];
         langs.forEach((l, i) => X.button(VW - 8 - (langs.length - i) * 54, VH - 26, 50, 18, l.name, () => CE.Text.setLang(l.id), { on: CE.Text.lang === l.id, color: '#aab0c8' }));
       },
@@ -107,17 +123,19 @@
         X.bigText('전투 승리', VW / 2, 30, 2, UI.accent);
         T.draw(ctx, (G.reward.gold ? '금 ' + G.reward.gold + ' 획득 · ' : '') + '덱에 넣을 카드를 한 장 고르세요', VW / 2, 64, { color: '#c8cce0', align: 'center' });
         const done = () => { G.reward = null; X.afterBattle(); X.save(true); };
-        const n = G.reward.cards.length, x0 = (VW - (n * (CW + 24) - 24)) >> 1;
+        const cs = X.cs('reward'), cw = V.CW * cs, ch = V.CH * cs;
+        const n = G.reward.cards.length, gap = Math.min(cw + 24, (VW - 24 - cw) / Math.max(1, n - 1)), x0 = Math.round((VW - (gap * (n - 1) + cw)) / 2);
+        const y0 = Math.round(Math.max(86, Math.min(100, 100 - (ch - 116) / 2)));
         let tip = null;
         G.reward.cards.forEach((d, i) => {
-          const x = x0 + i * (CW + 24), hot = X.hot(x, 94, CW, CH + 6);
-          CE.drawCard(ctx, P, d, x, hot ? 94 : 100, { selected: hot, now: X.now });
-          T.draw(ctx, rarOf(d).name, x + CW / 2, 224, { color: rarOf(d).color, align: 'center' });
-          if (G.reward.hot && G.reward.hot[i]) T.draw(ctx, '▲ 확률 증가', x + CW / 2, 238, { color: '#ffb347', align: 'center' });
-          X.zone(x, 94, CW, CH + 6, () => { X.giveCard(d.id); done(); });
+          const x = Math.round(x0 + i * gap), hot = X.hot(x, y0 - 6, cw, ch + 6);
+          X.card(d, x, hot ? y0 - 6 : y0, { selected: hot, now: X.now }, cs);
+          T.draw(ctx, rarOf(d).name, x + cw / 2, y0 + ch + 8, { color: rarOf(d).color, align: 'center' });
+          if (G.reward.hot && G.reward.hot[i]) T.draw(ctx, '▲ 확률 증가', x + cw / 2, y0 + ch + 22, { color: '#ffb347', align: 'center' });
+          X.zone(x, y0 - 6, cw, ch + 6, () => { X.giveCard(d.id); done(); });
           if (hot) tip = [d, x];
         });
-        (G.reward.rules || []).slice(0, 3).forEach((r, i) => T.draw(ctx, '◆ ' + r.name + ' — [' + r.folders.join(', ') + '] 카드가 더 잘 나온다', VW / 2, 256 + i * 15, { color: '#ffb347', align: 'center' }));
+        (G.reward.rules || []).slice(0, 3).forEach((r, i) => T.draw(ctx, '◆ ' + r.name + ' — [' + r.folders.join(', ') + '] 카드가 더 잘 나온다', VW / 2, Math.max(256, y0 + ch + 38) + i * 15, { color: '#ffb347', align: 'center' }));
         X.button(VW / 2 - 50, 320, 100, 22, '받지 않기', done, { color: '#aab0c8' });
         if (tip) X.cardTip(tip[0], null, tip[1] - 68, 318);
       }
@@ -252,12 +270,13 @@
         const list = D.tab === 'deck' ? G.deck : G.box;
         X.button(84, 6, 96, 18, '덱 ' + G.deck.length + '/' + X.rule('deckMax', 30), () => { D.tab = 'deck'; D.page = 0; }, { on: D.tab === 'deck' });
         X.button(186, 6, 96, 18, '보관함 ' + G.box.length, () => { D.tab = 'box'; D.page = 0; }, { on: D.tab === 'box', color: '#8fd3ff' });
-        const per = 8, pages = Math.max(1, Math.ceil(list.length / per));
+        const ds = X.cs('deck'), cw = V.CW * ds, ch = V.CH * ds, cols = Math.max(1, Math.floor(362 / (cw + 6))), rows = Math.max(1, Math.floor(250 / (ch + 6)));
+        const per = cols * rows, pages = Math.max(1, Math.ceil(list.length / per));
         D.page = Math.min(D.page, pages - 1);
         list.slice(D.page * per, D.page * per + per).forEach((c, i) => {
-          const x = 12 + (i % 4) * 90, y = 32 + ((i / 4) | 0) * 122;
-          CE.drawCard(ctx, P, c.def, x, y, { inst: c, now: X.now, selected: c === D.sel ? true : D.mats.includes(c) ? '#ffb86b' : false, disabled: D.mode === 'fuse' && c === D.sel });
-          X.zone(x, y, CW, CH, () => {
+          const x = Math.round(12 + (i % cols) * (cw + 6)), y = Math.round(32 + ((i / cols) | 0) * (ch + 6));
+          X.card(c.def, x, y, { inst: c, now: X.now, selected: c === D.sel ? true : D.mats.includes(c) ? '#ffb86b' : false, disabled: D.mode === 'fuse' && c === D.sel }, ds);
+          X.zone(x, y, cw, ch, () => {
             X.sfx('click'); D.msg = '';
             if (D.mode !== 'fuse') { D.sel = c; return; }
             if (c === D.sel) return;
@@ -332,7 +351,7 @@
         }
         // 카드가 덱 순서대로 나오는 캐릭터는 여기서 나오는 순서(동선)를 직접 짠다
         if (!D.mode && G.player.def.drawRule === 'order' && G.deck.includes(c)) {
-          const i = G.deck.indexOf(c), mv = (d) => { G.deck.splice(i, 1); G.deck.splice(i + d, 0, c); D.page = Math.floor((i + d) / 8); D.tab = 'deck'; };
+          const i = G.deck.indexOf(c), mv = (d) => { G.deck.splice(i, 1); G.deck.splice(i + d, 0, c); D.page = Math.floor((i + d) / per); D.tab = 'deck'; };
           T.draw(ctx, '나오는 순서 ' + (i + 1) + ' / ' + G.deck.length, bx, by + 54, { color: '#8fd3ff' });
           X.button(bx + bw + 8, by + 50, 56, 20, '◀ 먼저', () => mv(-1), { off: i <= 0, color: '#8fd3ff' });
           X.button(bx + bw + 68, by + 50, 56, 20, '나중 ▶', () => mv(1), { off: i >= G.deck.length - 1, color: '#8fd3ff' });
@@ -437,16 +456,17 @@
       draw() {
         X.drawWorld(VH); X.dim(0.88);
         X.bigText(pack.name, VW / 2, 26, 2, UI.accent);
+        const ps = X.cs('pack'), CW = V.CW * ps, CH = V.CH * ps, py = Math.round(Math.max(64, Math.min(96, 96 - (CH - 116) / 2)));
         const n = pack.cards.length, gap = Math.min(CW + 14, (VW - 40 - CW) / Math.max(1, n - 1)), x0 = (VW - (gap * (n - 1) + CW)) >> 1;
         let tip = null;
         pack.cards.forEach((d, i) => {
           const shown = X.now - pack.t > 250 + i * 220, x = x0 + i * gap;
-          if (!shown) { X.panel(x, 96, CW, CH, '#2a2c38'); T.draw(ctx, '?', x + CW / 2, 146, { color: '#5d6278', align: 'center' }); return; }
-          CE.drawCard(ctx, P, d, x, 96, { now: X.now });
-          T.draw(ctx, rarOf(d).name, x + CW / 2, 218, { color: rarOf(d).color, align: 'center' });
-          if (X.hot(x, 96, CW, CH)) tip = [d, x];
+          if (!shown) { X.panel(x, py, CW, CH, '#2a2c38'); T.draw(ctx, '?', x + CW / 2, py + CH / 2 - 8, { color: '#5d6278', align: 'center' }); return; }
+          X.card(d, x, py, { now: X.now }, ps);
+          T.draw(ctx, rarOf(d).name, x + CW / 2, py + CH + 6, { color: rarOf(d).color, align: 'center' });
+          if (X.hot(x, py, CW, CH)) tip = [d, x];
         });
-        X.button(VW / 2 - 50, 300, 100, 22, '확인', () => { G.scene = 'bag'; });
+        X.button(VW / 2 - 50, 314, 100, 22, '확인', () => { G.scene = 'bag'; });
         if (tip) X.cardTip(tip[0], null, tip[1] - 68, 296);
       }
     };
@@ -459,14 +479,14 @@
       draw() {
         head('도감');
         const all = P.cards.filter(c => c.reward !== false || G.codex[c.id]).sort((a, b) => P.rarities.findIndex(r => r.id === a.rarity) - P.rarities.findIndex(r => r.id === b.rarity));
-        const got = all.filter(c => G.codex[c.id]).length, per = 12, pages = Math.max(1, Math.ceil(all.length / per));
+        const got = all.filter(c => G.codex[c.id]).length, xs = X.cs('codex'), CW = V.CW * xs, CH = V.CH * xs, cols = Math.max(1, Math.floor((VW - 16) / (CW + 6))), rows = Math.max(1, Math.floor(250 / (CH + 6))), per = cols * rows, pages = Math.max(1, Math.ceil(all.length / per));
         cxPage = Math.min(cxPage, pages - 1);
         T.draw(ctx, '모은 카드 ' + got + ' / ' + all.length, 84, 10, { color: '#c8cce0' });
         let tip = null;
         all.slice(cxPage * per, cxPage * per + per).forEach((d, i) => {
-          const x = 14 + (i % 6) * 90, y = 32 + ((i / 6) | 0) * 122;
-          if (G.codex[d.id]) { CE.drawCard(ctx, P, d, x, y, { now: X.now }); if (X.hot(x, y, CW, CH)) tip = [d, x, y]; }
-          else { X.panel(x, y, CW, CH, '#20222e'); T.draw(ctx, '?', x + CW / 2, y + 50, { color: '#454a63', align: 'center' }); T.draw(ctx, rarOf(d).name, x + CW / 2, y + 96, { color: CE.shade(rarOf(d).color, 0.6), align: 'center' }); }
+          const x = Math.round(14 + (i % cols) * (CW + 6)), y = Math.round(32 + ((i / cols) | 0) * (CH + 6));
+          if (G.codex[d.id]) { X.card(d, x, y, { now: X.now }, xs); if (X.hot(x, y, CW, CH)) tip = [d, x, y]; }
+          else { X.panel(x, y, CW, CH, '#20222e'); T.draw(ctx, '?', x + CW / 2, y + CH * 0.42, { color: '#454a63', align: 'center' }); T.draw(ctx, rarOf(d).name, x + CW / 2, y + CH - 20, { color: CE.shade(rarOf(d).color, 0.6), align: 'center' }); }
         });
         X.button(VW / 2 - 70, 282, 40, 18, '◀', () => { cxPage = Math.max(0, cxPage - 1); }, { off: cxPage <= 0 });
         T.draw(ctx, (cxPage + 1) + ' / ' + pages, VW / 2, 285, { color: '#aab0c8', align: 'center' });

@@ -2,8 +2,7 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
-  const { CW, CH } = CE.VIEW;
-  const Z = 4; // 미리보기 배율
+  const V = CE.VIEW; // 카드 크기 V.CW × V.CH 는 설정(카드 크기·화면)에 따라 바뀐다
   const pv = { card: '', part: 'title' };
   const users = (P, st) => ({ rar: P.rarities.filter(r => r.style === st.id), cards: P.cards.filter(c => c.style === st.id) });
 
@@ -19,14 +18,24 @@
       colEl.appendChild(U.item(ed.sel.cstyle === st.id, () => { ed.sel.cstyle = st.id; ed.render(); }, h('span', { style: 'color:' + (st.border || '#aab0c8') }, '▣'), st.name,
         h('span', { className: 'sub' }, (P.settings.cardStyle === st.id ? '기본 ' : '') + (u.rar.length ? u.rar.map(r => r.name).join('·') + ' ' : '') + (u.cards.length ? u.cards.length + '장' : ''))));
     });
-    colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '카드의 모양(틀)을 통째로 새로 짭니다: 바탕·테두리, 직접 그린 틀 그림, 그리고 코스트·이름·그림·문구가 놓이는 자리와 크기·색. 디자인은 ① 카드 한 장 ② 등급 ③ 게임 기본 순서로 정해집니다. 캐릭터별·테마별로 디자인을 여러 개 만들어 두고 카드마다 골라 쓸 수 있습니다. 하나도 없으면 엔진 기본 모양입니다.'));
+    // 등급별 틀: 등급마다 디자인이 하나씩 붙는다. 아직 없는 등급은 누르면 엔진 기본 모양을 그대로 옮긴 디자인이 만들어져 바로 고칠 수 있다
+    colEl.appendChild(h('h3', { style: 'margin:14px 0 4px' }, '등급별 틀'));
+    const make = (name, color, assign) => { const st = Object.assign(CE.cardStyleDefaults(), { id: CE.uid('cs'), name }); if (color) st.border = ''; P.cardStyles.push(st); assign(st.id); ed.sel.cstyle = st.id; ed.touch(); ed.render(); };
+    const slotRow = (label, color, id, assign) => {
+      const st = CE.byId(P.cardStyles, id);
+      colEl.appendChild(U.item(!!st && ed.sel.cstyle === st.id, () => { if (st) { ed.sel.cstyle = st.id; ed.render(); } else make(label + ' 틀', color, assign); },
+        h('span', { style: 'color:' + color }, '■'), label, h('span', { className: 'sub' }, st ? st.name : '엔진 기본 — 눌러서 고치기')));
+    };
+    slotRow('게임 기본', '#aab0c8', P.settings.cardStyle, (id) => { P.settings.cardStyle = id; });
+    P.rarities.forEach(r => slotRow(r.name, r.color, r.style, (id) => { r.style = id; }));
+    colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '등급 줄을 누르면 그 등급의 틀을 바로 고칩니다(없으면 기본 모양으로 하나 만들어 줍니다).\n\n카드의 모양(틀)을 통째로 새로 짭니다: 바탕·테두리, 직접 그린 틀 그림, 그리고 코스트·이름·그림·문구가 놓이는 자리와 크기·색. 디자인은 ① 카드 한 장 ② 등급 ③ 게임 기본 순서로 정해집니다. 캐릭터별·테마별로 디자인을 여러 개 만들어 두고 카드마다 골라 쓸 수 있습니다. 하나도 없으면 엔진 기본 모양입니다.'));
   };
   CE.cardStyleForm = function (P, st) {
     const base = CE.cardStyleDefaults();
     for (const k in base) { if (base[k] && typeof base[k] === 'object') st[k] = Object.assign(base[k], st[k] || {}); else if (st[k] == null) st[k] = base[k]; } // 빠진 값 채우기
-    const f = h('div', { className: 'col form' });
+    const f = h('div', { className: 'col form' }), Z = Math.max(2, Math.min(4, Math.floor(360 / (V.CW + 8)))); // 미리보기 배율
     const sample = () => CE.byId(P.cards, pv.card) || P.cards.find(c => c.style === st.id) || P.cards.find(c => (CE.byId(P.rarities, c.rarity) || {}).style === st.id) || P.cards[0];
-    const cv = h('canvas', { width: (CW + 8) * Z, height: (CH + 8) * Z, className: 'stylecv', style: 'width:' + (CW + 8) * Z + 'px;height:' + (CH + 8) * Z + 'px' });
+    const cv = h('canvas', { width: (V.CW + 8) * Z, height: (V.CH + 8) * Z, className: 'stylecv', style: 'width:' + (V.CW + 8) * Z + 'px;height:' + (V.CH + 8) * Z + 'px' });
     const box = (k) => { const b = st[k]; return k === 'cost' || k === 'art' || k === 'text' ? [b.x, b.y, b.w, b.h] : k === 'title' ? [b.x, b.y - 1, b.w, 14] : b.align === 'center' ? [b.x - 20, b.y - 1, 40, 14] : b.align === 'right' ? [b.x - 40, b.y - 1, 40, 14] : [b.x, b.y - 1, 40, 14]; };
     const upd = () => {
       const x = cv.getContext('2d'), c = sample();
@@ -67,18 +76,18 @@
     const edgeOwn = { on: !!st.border };
     f.appendChild(U.row('바탕색', U.col(st, 'bg', o), h('span', { className: 'lbl' }, '테두리'), U.chk(edgeOwn, 'on', '직접 고른 색', { after: (v) => { st.border = v ? '#c0cbdc' : ''; ed.render(); } }), st.border ? U.col(st, 'border', o) : h('span', { className: 'hint' }, '(등급 색을 따름)'),
       h('span', { className: 'lbl' }, '두께'), U.num(st, 'bw', { min: 0, max: 8, after: upd }), U.chk(st, 'shadow', '그림자', { def: true, after: upd })));
-    f.appendChild(U.row('머리띠', U.chk(st.head, 'show', '이름 뒤의 띠', { after: () => ed.render() }), st.head.show ? [h('span', { className: 'lbl' }, '높이'), U.num(st.head, 'h', { min: 0, max: CH, after: upd }), h('span', { className: 'lbl' }, '색'),
+    f.appendChild(U.row('머리띠', U.chk(st.head, 'show', '이름 뒤의 띠', { after: () => ed.render() }), st.head.show ? [h('span', { className: 'lbl' }, '높이'), U.num(st.head, 'h', { min: 0, max: V.CH, after: upd }), h('span', { className: 'lbl' }, '색'),
       U.chk({ on: !!st.head.color }, 'on', '직접 고른 색', { after: (v) => { st.head.color = v ? '#3a3f5c' : ''; ed.render(); } }), st.head.color ? U.col(st.head, 'color', o) : h('span', { className: 'hint' }, '(등급 색을 어둡게)')] : ''));
-    f.appendChild(U.row('틀 그림', U.spritePick(st, 'frame', { cat: 'ui', after: upd }), U.btn('84×116 틀 그림 새로 그리기', () => {
-      const sp = { id: CE.uid('sp'), name: st.name + ' 틀', cat: 'ui', w: CW, h: CH, px: new Array(CW * CH).fill(0) };
-      for (let i = 0; i < CW * CH; i++) { const x = i % CW, y = (i / CW) | 0; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2) sp.px[i] = '#c0cbdc'; }
+    f.appendChild(U.row('틀 그림', U.spritePick(st, 'frame', { cat: 'ui', after: upd }), U.btn(V.CW + '×' + V.CH + ' 틀 그림 새로 그리기', () => {
+      const sp = { id: CE.uid('sp'), name: st.name + ' 틀', cat: 'ui', w: V.CW, h: V.CH, px: new Array(V.CW * V.CH).fill(0) };
+      for (let i = 0; i < V.CW * V.CH; i++) { const x = i % V.CW, y = (i / V.CW) | 0; if (x < 2 || y < 2 || x >= V.CW - 2 || y >= V.CH - 2) sp.px[i] = '#c0cbdc'; }
       P.sprites.push(sp); st.frame = sp.id; ed.sel.sprite = sp.id; ed.sel.frame = 0; ed.tab = 'art'; ed.touch(); ed.render();
     }, 'mini', '테두리만 있는 빈 틀을 만들어 픽셀아트 탭으로 갑니다. 투명한 곳으로 바탕과 카드 그림이 비쳐 보입니다')));
-    f.appendChild(h('div', { className: 'hint' }, '틀 그림은 카드 전체(84×116)를 덮는 픽셀 그림입니다. 바탕·카드 그림 위, 글자 아래에 그려지므로 장식 테두리·무늬·칸막이를 마음대로 그릴 수 있습니다. 틀 그림을 쓰면 테두리 두께 0, 머리띠 끄기, 그림 바탕색 지우기를 함께 쓰면 깔끔합니다.'));
+    f.appendChild(h('div', { className: 'hint' }, '틀 그림은 카드 전체(' + V.CW + '×' + V.CH + ')를 덮는 픽셀 그림입니다. 크기가 다른 그림은 카드에 맞춰 늘려 그립니다. 바탕·카드 그림 위, 글자 아래에 그려지므로 장식 테두리·무늬·칸막이를 마음대로 그릴 수 있습니다. 틀 그림을 쓰면 테두리 두께 0, 머리띠 끄기, 그림 바탕색 지우기를 함께 쓰면 깔끔합니다.'));
 
     f.appendChild(h('h3', null, '부품 (오른쪽 미리보기에서 끌어서 옮길 수 있습니다)'));
     const t = h('table', { className: 't', style: 'width:auto' });
-    t.appendChild(h('tr', { className: 'hint' }, ['', '보이기', '가로', '세로', '너비', '높이', '색', ''].map(s => h('td', null, s))));
+    t.appendChild(h('tr', { className: 'hint' }, ['', '보이기', '가로', '세로', '너비', '높이', '글자 크기 (0 = 자동)', '색', ''].map(s => h('td', null, s))));
     CE.CARD_PARTS.forEach(([k, label]) => {
       const b = st[k], sized = k === 'cost' || k === 'art' || k === 'text', wide = sized || k === 'title', n = (key, mx) => U.num(b, key, { min: -20, max: mx, after: upd, attrs: { style: 'width:52px' } });
       const extra = [];
@@ -87,11 +96,11 @@
       if (k === 'text') extra.push('숫자 ', U.col(b, 'num', o));
       if (k !== 'cost' && k !== 'art') extra.push(' 정렬 ', U.sel(b, 'align', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], o));
       t.appendChild(h('tr', { style: pv.part === k ? 'background:#2a2a1c' : '', onclick: () => { if (pv.part !== k) { pv.part = k; upd(); } } },
-        h('td', null, label), h('td', null, U.chk(b, 'show', '', o)), h('td', null, n('x', CW)), h('td', null, n('y', CH)), h('td', null, wide ? n('w', CW) : ''), h('td', null, sized ? n('h', CH) : ''),
+        h('td', null, label), h('td', null, U.chk(b, 'show', '', o)), h('td', null, n('x', V.CW)), h('td', null, n('y', V.CH)), h('td', null, wide ? n('w', V.CW) : ''), h('td', null, sized ? n('h', V.CH) : ''), h('td', null, k === 'art' ? '' : U.num(b, 'size', { min: 0, max: 40, step: 0.5, blank: true, ph: '자동', after: upd, attrs: { style: 'width:56px' } })),
         h('td', null, k === 'art' ? '' : k === 'rar' ? [U.chk({ on: !!b.color }, 'on', '', { after: (v) => { b.color = v ? '#ffffff' : ''; ed.render(); } }), b.color ? U.col(b, 'color', o) : h('span', { className: 'hint' }, '등급 색')] : U.col(b, 'color', o)), h('td', null, extra)));
     });
     f.appendChild(t);
-    f.appendChild(h('div', { className: 'hint' }, '자리는 카드 왼쪽 위에서부터의 픽셀입니다 (카드 한 장 = 84×116). 문구 칸을 넓히고 글자색을 밝게 하면 읽기 쉬워집니다. 그림 칸을 카드 전체로 키우고 틀 그림을 얹으면 전면 그림 카드가 됩니다.'));
+    f.appendChild(h('div', { className: 'hint' }, '자리는 카드 왼쪽 위에서부터의 픽셀입니다 (카드 한 장 = ' + V.CW + '×' + V.CH + ' — "카드 크기·화면"에서 바꿉니다). 글자 크기를 비우면 카드 크기에 맞춘 자동 크기입니다. 문구 칸을 넓히고 글자색을 밝게 하면 읽기 쉬워집니다. 그림 칸을 카드 전체로 키우고 틀 그림을 얹으면 전면 그림 카드가 됩니다.'));
     f.appendChild(U.btn('엔진 기본 배치로 되돌리기', () => { const d = CE.cardStyleDefaults(); CE.CARD_PARTS.forEach(p => { st[p[0]] = d[p[0]]; }); ed.touch(); ed.render(); }, 'mini'));
 
     f.appendChild(h('h3', null, '이 디자인을 쓰는 곳'));
@@ -102,7 +111,7 @@
     f.appendChild(h('div', { className: 'bar' }, '폴더째 입히기: ', folders.map(fd => U.btn('📁 ' + fd, () => { P.cards.forEach(c => { if ((c.folder || '기본') === fd) c.style = st.id; }); ed.touch(); ed.render(); U.status('"' + fd + '" 폴더의 카드에 이 디자인을 입혔습니다', 'ok'); }, 'mini'))));
 
     upd();
-    const side = h('div', { className: 'col side', style: 'width:' + ((CW + 8) * Z + 24) + 'px' }, h('h3', null, '미리보기'), cv,
+    const side = h('div', { className: 'col side', style: 'width:' + ((V.CW + 8) * Z + 24) + 'px' }, h('h3', null, '미리보기'), cv,
       U.row('보기 카드', U.sel(pv, 'card', [['', '(자동)']].concat(P.cards.map(c => [c.id, c.name])), { after: upd })),
       h('div', { className: 'hint' }, '점선 네모가 부품의 자리입니다. 끌어서 옮기고, 크기·색은 왼쪽 표에서 고칩니다.'));
     return [f, side];
@@ -138,6 +147,59 @@
       h('div', { className: 'hint' }, '전투 중 주인공이 쓴 카드의 종류(공격·방어·보조…), 쌓은 방어, 준 피해, 받은 피해, 쓰러뜨린 적 수, 걸린 턴 수를 방마다 그리고 게임 전체로 기록합니다. "체력 n% 이하로 처치"는 적이 쓰러지는 순간 주인공의 체력을 봅니다.'),
       h('h3', null, '확률 계산'), h('div', { className: 'hint' }, '카드가 뽑힐 비중 = 등급의 확률 × 발동한 규칙들의 배수. 규칙이 여럿 발동하면 곱해집니다. 캐릭터의 "나올 카드 목록"에 없는 카드는 여전히 나오지 않습니다.'),
       h('h3', null, '예시'), h('div', { className: 'hint' }, '· 체력 20% 이하로 적 5마리 처치(누적) → 흡혈·자해 ×4\n· 방어 카드 50% 이상 → 방어 ×3\n· 공격 카드 80% 이상 → 깡딜 ×3'));
+    return [f, side];
+  };
+  /* ---------- 카드 크기 · 화면마다의 배율 · 화면 바로 보기 ---------- */
+  const sz = { view: 'hand' };
+  const PRESETS = [[64, 88, '작게'], [84, 116, '기본'], [96, 132, '조금 크게'], [108, 150, '크게'], [124, 172, '아주 크게']];
+  CE.cardSizeList = function (P, colEl) {
+    colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:8px' }, '카드가 화면에 얼마나 크게 보이는지를 정합니다.\n\n① 카드 한 장의 크기 — 게임 속 모든 카드의 가로×세로. 바꾸면 만들어 둔 카드 디자인의 부품 자리도 같은 비율로 따라옵니다.\n\n② 화면마다의 배율 — 손패·보상·덱·도감·카드 팩에서 따로 키우거나 줄입니다.\n\n오른쪽은 진짜 게임 화면입니다. 값을 바꾸면 바로 다시 그려지고, 위의 단추로 보고 싶은 화면을 곧바로 띄웁니다. 직접 눌러 볼 수도 있습니다.\n\n게임 화면은 640×360 좌표입니다. 손패 5장이 겹치지 않으려면 (가로 × 손패 배율)이 100 안팎까지입니다.'));
+  };
+  CE.cardSizeForm = function (P) {
+    const S = P.settings, C = S.card, f = h('div', { className: 'col form' });
+    const cv = h('canvas', { style: 'width:100%;aspect-ratio:16/9;border:1px solid var(--line);background:#000;outline:none' });
+    let game = null, timer = 0;
+    const restart = (now) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (game) game.stop();
+        CE.setCard(P);
+        try { game = CE.Game(cv, Object.assign({}, P, { scripts: [] }), { skipTitle: !['title', 'pick', 'hub'].includes(sz.view), preview: sz.view, mute: true, onError() {}, storage: { getItem: () => null, setItem() {} } }); }
+        catch (e) { game = null; U.status('미리보기를 띄우지 못했습니다: ' + e.message, 'bad'); }
+      }, now ? 0 : 220);
+    };
+    ed.cleanup = () => { clearTimeout(timer); if (game) game.stop(); CE.setCard(P); };
+    const setSize = (w, h2) => {
+      const w0 = CE.VIEW.CW, h0 = CE.VIEW.CH;
+      C.w = Math.max(40, Math.min(200, Math.round(w))); C.h = Math.max(56, Math.min(260, Math.round(h2)));
+      CE.rescaleCardStyles(P, w0, h0, C.w, C.h); CE.setCard(P); ed.touch();
+    };
+    f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '카드 크기·화면')));
+    f.appendChild(h('h3', null, '① 카드 한 장의 크기'));
+    const wIn = h('input', { type: 'number', min: 40, max: 200, value: C.w, style: 'width:64px', onchange: (e) => { setSize(Number(e.target.value) || 84, C.h); ed.render(); } });
+    const hIn = h('input', { type: 'number', min: 56, max: 260, value: C.h, style: 'width:64px', onchange: (e) => { setSize(C.w, Number(e.target.value) || 116); ed.render(); } });
+    f.appendChild(U.row('가로 × 세로', wIn, '×', hIn, h('span', { className: 'hint' }, '화면 좌표 (게임 화면 = 640×360)')));
+    f.appendChild(h('div', { className: 'bar' }, PRESETS.map(p => U.btn(p[2] + ' ' + p[0] + '×' + p[1], () => { setSize(p[0], p[1]); ed.render(); }, C.w === p[0] && C.h === p[1] ? 'on' : 'mini'))));
+    f.appendChild(h('div', { className: 'hint' }, '가로·세로 비율도 자유롭게 바꿀 수 있습니다. 글자 크기는 카드 크기에 맞춰 자동으로 커지고, 카드 디자인에서 부품마다 따로 정할 수도 있습니다.'));
+    f.appendChild(h('h3', null, '② 화면마다 보이는 배율'));
+    CE.CARD_SCREENS.forEach(([k, label]) => {
+      const val = h('span', { style: 'display:inline-block;width:150px;color:var(--dim)' });
+      const show = () => { const v = Number(C[k]) || 1; val.textContent = '× ' + v.toFixed(2) + '  →  ' + Math.round(C.w * v) + '×' + Math.round(C.h * v); };
+      const rg = h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: Number(C[k]) || 1, style: 'width:180px', oninput: (e) => { C[k] = Number(e.target.value); show(); sz.view = k; ed.touch(); restart(); mark(); } });
+      show();
+      f.appendChild(U.row(label, rg, val, U.btn('1배로', () => { C[k] = 1; ed.touch(); ed.render(); }, 'mini'), U.btn('이 화면 보기', () => { sz.view = k; mark(); restart(true); }, 'mini')));
+    });
+    f.appendChild(h('div', { className: 'hint' }, '배율을 움직이면 오른쪽이 그 화면으로 바뀝니다. 덱·도감은 카드 크기에 맞춰 한 쪽에 놓이는 장수가 자동으로 달라집니다.'));
+    f.appendChild(h('h3', null, '카드의 모양'));
+    f.appendChild(h('div', { className: 'bar' }, U.btn('카드 디자인 (틀) 고치기', () => { CE.cardSubView('style'); }, ''), h('span', { className: 'hint' }, '등급마다의 틀, 부품 자리·색·글자 크기')));
+    // 오른쪽: 진짜 게임 화면
+    const tabs = h('div', { className: 'bar', style: 'flex-wrap:wrap' });
+    const mark = () => { tabs.textContent = ''; (CE.PREVIEWS || []).forEach(v => tabs.appendChild(U.btn(v[1], () => { sz.view = v[0]; mark(); restart(true); }, sz.view === v[0] ? 'on' : 'mini'))); };
+    mark();
+    const side = h('div', { className: 'col side', style: 'width:min(52%, 700px)' }, h('h3', null, '화면 바로 보기 (진짜 게임 화면)'), tabs, cv,
+      h('div', { className: 'bar', style: 'margin-top:6px' }, U.btn('↻ 다시', () => restart(true), 'mini'), U.btn('창 전체로 해 보기', () => ed.play('skip', sz.view), 'mini', '같은 화면을 창 전체 플레이 화면으로 엽니다'),
+        h('span', { className: 'hint' }, '화면을 직접 눌러 볼 수 있습니다 (카드 끌어 내기, 보상 고르기…)')));
+    restart(true);
     return [f, side];
   };
 })();

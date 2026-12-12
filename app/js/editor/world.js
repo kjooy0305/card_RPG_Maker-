@@ -91,6 +91,7 @@
         f.appendChild(U.row('덱 장수', '최소', bl('deckMin', 1, 60), '최대', bl('deckMax', 1, 99), h('span', { className: 'hint' }, '비우면 게임 설정값. 손 최대를 비우면 10장')));
         f.appendChild(U.row('손이 가득 차면', U.sel(cur, 'handOver', [['', '더 뽑지 못한다'], ['discard', '넘친 카드는 버린 더미로 간다']]), h('span', { className: 'lbl' }, '시작 금'), bl('startGold', 0, 9999)));
         f.appendChild(U.row('소개 글', U.txt(cur, 'desc', { ph: '캐릭터 선택 화면에 나오는 한두 줄 소개' })));
+        if (cur.side === 'player') f.appendChild(U.row('캐릭터 선택', U.chk(cur, 'noPick', '선택 화면에 내놓지 않는다 (아직 열리지 않은 캐릭터)'), U.btn('선택 화면 보기', () => ed.play('skip', 'pick'), 'mini', '캐릭터 선택 화면을 바로 띄웁니다')));
         f.appendChild(U.row('나오는 순서', U.sel(cur, 'drawRule', [['', '섞어서 무작위로'], ['order', '덱에 넣어 둔 순서대로 (동선을 직접 짠다)'], ['cost', '코스트가 싼 카드부터']], { after: () => { if (!cur.drawRule) delete cur.drawRule; ed.render(); } })));
         if (cur.drawRule === 'order') f.appendChild(h('div', { className: 'hint' }, '아래 "시작 덱"의 위에서부터 차례로 나옵니다 (▲ 로 순서를 바꿉니다). 다 쓰면 버린 순서 그대로 다시 돕니다. 새로 얻은 카드는 맨 뒤에 붙습니다.'));
         const mine = cur.deck.map(d => CE.byId(P.cards, d.card)).filter(Boolean).map(c => [c.id, c.name]);

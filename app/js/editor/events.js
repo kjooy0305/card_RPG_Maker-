@@ -48,7 +48,7 @@
     const first = (l) => (l && l[0] ? l[0].id : '');
     return ({ text: { who: '', name: '', text: '' }, choice: { text: '', options: [{ label: '예', list: [] }, { label: '아니오', list: [] }] }, if: { cond: { k: 'sw', id: '', on: true }, then: [], else: [] }, loop: { list: [] }, wait: { n: 500 },
       sw: { k: '', on: true }, var: { k: '', op: 'set', n: 0, m: 0 }, self: { k: 'A', on: true }, transfer: { map: (CE.byId(P.maps, ed.sel.map) || P.maps[0]).id, x: 1, y: 1, dir: '', fade: true }, move: { who: '', route: ['down'], wait: true },
-      balloon: { who: '', k: '!' }, anim: { who: '', k: first(P.effects) }, battle: { chars: [] }, shop: { name: '', goods: [], buys: false }, gold: { n: 10 }, exp: { n: 10 }, item: { k: first(P.items), n: 1 }, take: { k: first(P.items), n: 1 }, card: { k: first(P.cards) },
+      balloon: { who: '', k: '!' }, anim: { who: '', k: first(P.effects) }, battle: { chars: [] }, duel: { pool: [], pick: false, sw: '' }, shop: { name: '', goods: [], buys: false }, gold: { n: 10 }, exp: { n: 10 }, item: { k: first(P.items), n: 1 }, take: { k: first(P.items), n: 1 }, card: { k: first(P.cards) },
       quest: { k: first(P.quests) }, questDone: { k: first(P.quests) }, dialog: { k: first(P.dialogs) }, sfx: { k: first(P.sounds) }, join: { k: first(P.chars.filter(q => q.side === 'ally')) }, common: { k: first(P.commonEvents) }, comment: { text: '' },
       fade: { k: 'out', n: 500 }, shake: { n: 300 }, cam: { k: 'to', x: 0, y: 0 }, removeCard: { n: 0 }, relicPick: { n: 3 }, code: { code: '' } }[c] || {});
   }
@@ -100,6 +100,13 @@
         box.appendChild(h('div', { className: 'hint' }, '이 이벤트 둘레에 적을 불러내고 전투를 시작합니다. 전투가 끝나면 다음 명령으로 이어집니다 (지면 게임 오버). 비워 두면 맵에 이미 놓인 가까운 적과 싸웁니다.'));
         c.chars.forEach((id, i) => box.appendChild(h('div', { className: 'bar', style: 'margin-bottom:2px' }, h('select', { onchange: (e) => { c.chars[i] = e.target.value; } }, P.chars.filter(q => q.side === 'enemy').map(q => h('option', { value: q.id, selected: q.id === id }, q.name))), U.btn('✕', () => { c.chars.splice(i, 1); draw(); }, 'mini bad'))));
         box.appendChild(U.btn('+ 적', () => { const f = P.chars.find(q => q.side === 'enemy'); if (f) { c.chars.push(f.id); draw(); } }, 'mini'));
+      } else if (c.c === 'duel') {
+        c.pool = c.pool || [];
+        box.appendChild(h('div', { className: 'hint' }, '맵을 잠시 떠나 마주 보고 카드만 내는 대전을 합니다 (이동·사거리 없음). 끝나면 제자리로 돌아와 다음 명령으로 이어집니다 (지면 게임 오버). 대전은 "대전·진행" 탭에서 만듭니다.'));
+        if (!P.duels.length) box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '아직 만든 대전이 없습니다.'));
+        box.appendChild(h('div', { className: 'chips' }, P.duels.map(d => h('label', { className: 'chk' }, h('input', { type: 'checkbox', checked: c.pool.includes(d.id), onchange: (e) => { const i = c.pool.indexOf(d.id); if (e.target.checked && i < 0) c.pool.push(d.id); else if (!e.target.checked && i >= 0) c.pool.splice(i, 1); draw(); } }), d.name))));
+        if (c.pool.length > 1) row('여럿일 때', U.chk(c, 'pick', '플레이어가 상대를 고른다 (끄면 무작위로 하나)'), c.pick ? U.txt(c, 'text', { ph: '누구와 겨룰까?' }) : '');
+        row('이기면 켤 스위치', U.txt(c, 'sw', { ph: '(없음)', cls: ' ' }));
       } else if (c.c === 'shop') {
         row('이름', U.txt(c, 'name', { ph: '(이벤트 이름)' }));
         c.goods.forEach((gd, i) => box.appendChild(h('div', { className: 'bar', style: 'margin-bottom:2px' }, U.sel(gd, 'kind', [['item', '아이템'], ['card', '카드']], { after: () => { gd.id = ''; draw(); } }), U.pick(gd, 'id', gd.kind === 'card' ? P.cards : P.items), '금', U.num(gd, 'price', { min: 0 }), U.btn('✕', () => { c.goods.splice(i, 1); draw(); }, 'mini bad'))));

@@ -21,7 +21,7 @@
     ['sw', '스위치 조작', '진행'], ['var', '변수 조작', '진행'], ['self', '셀프 스위치 조작', '진행'], ['quest', '퀘스트 시작', '진행'], ['questDone', '퀘스트 완료·보상', '진행'],
     ['gold', '금 주기·가져가기', '주고받기'], ['item', '아이템 주기', '주고받기'], ['take', '아이템 가져가기', '주고받기'], ['card', '카드 주기', '주고받기'], ['exp', '경험치 주기', '주고받기'], ['heal', '체력 모두 회복', '주고받기'], ['join', '동료로 합류', '주고받기'],
     ['transfer', '장소 이동', '이동'], ['move', '이동 경로 지정', '이동'], ['erase', '이 이벤트 잠시 없애기', '이동'], ['remove', '이 이벤트 영영 없애기', '이동'],
-    ['battle', '전투 시작', '장면'], ['shop', '상점 열기', '장면'], ['forge', '대장간 열기', '장면'], ['removeCard', '카드 없애기 서비스', '장면'], ['relicPick', '아티팩트 고르기', '장면'], ['win', '게임 승리', '장면'],
+    ['battle', '전투 시작', '장면'], ['duel', '카드 대전 (맵 없이 카드만)', '장면'], ['shop', '상점 열기', '장면'], ['forge', '대장간 열기', '장면'], ['removeCard', '카드 없애기 서비스', '장면'], ['relicPick', '아티팩트 고르기', '장면'], ['win', '게임 승리', '장면'],
     ['anim', '이펙트 보여 주기', '연출'], ['fade', '화면 어둡게·밝게', '연출'], ['shake', '화면 흔들기', '연출'], ['cam', '카메라 옮기기', '연출'], ['sfx', '효과음', '연출'], ['code', '코드 실행', '연출']];
   const LEGACY = ['dialog', 'quest', 'questDone', 'gold', 'item', 'take', 'card', 'exp', 'heal', 'join', 'forge', 'removeCard', 'relicPick', 'win', 'fade', 'shake', 'cam', 'sfx', 'code', 'remove']; // 예전 이벤트 명령과 같은 것 (X.runActs 가 실행)
   CE.EV_LEGACY = LEGACY;
@@ -48,6 +48,7 @@
       case 'balloon': return '말풍선 (' + who + '): ' + (c.k || '!');
       case 'anim': return '이펙트 (' + who + '): ' + nm(P.effects, c.k);
       case 'battle': return '전투 시작: ' + ((c.chars || []).map(id => nm(P.chars, id)).join(', ') || '(맵에 있는 적과)');
+      case 'duel': return '카드 대전: ' + ((c.pool || []).map(id => nm(P.duels, id)).join(c.pick ? ' / ' : ', ') || '(고르지 않음)') + ((c.pool || []).length > 1 ? (c.pick ? ' 중에서 고르기' : ' 중 무작위') : '');
       case 'shop': return '상점 열기: 물건 ' + (c.goods || []).length + '가지';
       case 'erase': return '이 이벤트 잠시 없애기 (맵을 나갔다 오면 다시 나옴)'; case 'remove': return '이 이벤트 영영 없애기';
       case 'gold': return '금 ' + (n >= 0 ? '+' : '') + n; case 'exp': return '경험치 +' + n; case 'heal': return '체력 모두 회복';
@@ -228,6 +229,17 @@
           if (G.scene === 'field' && !G.battle) X.startBattle();
           while (!X.dead && (G.battle || ['battle', 'reward', 'relicPick', 'deck'].includes(G.scene))) await X.wait(120);
           if (G.scene === 'end') return 'stop';
+          return;
+        }
+        case 'duel': { // 카드 대전: 맵을 떠나 마주 보고 카드만 낸다. 여럿을 골라 두면 플레이어가 상대를 고른다(pick) 또는 무작위. 끝나면 제자리로 돌아와 다음 명령을 잇는다
+          const ds = (c.pool || []).map(id => CE.byId(P.duels, id)).filter(Boolean);
+          if (!ds.length || !X.startDuel) return;
+          let d = ds[0];
+          if (ds.length > 1) d = c.pick ? ds[await X.say('', c.text || '누구와 겨룰까?', ds.map(q => q.name))] : ds[X.rand(0, ds.length - 1)];
+          const win = await X.startDuel(d.id);
+          if (G.scene === 'end') return 'stop';
+          while (!X.dead && ['reward', 'relicPick', 'deck'].includes(G.scene)) await X.wait(120);
+          if (c.sw) X.setSwitch(c.sw, !!win);
           return;
         }
         case 'shop': { X.openShop({ name: c.name || (o && o.name) || '상점', goods: c.goods || [], buys: !!c.buys, healPrice: c.healPrice, removePrice: c.removePrice }); while (!X.dead && ['shop', 'deck'].includes(G.scene)) await X.wait(120); return; }

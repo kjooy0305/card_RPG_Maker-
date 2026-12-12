@@ -2,7 +2,11 @@
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h, PF = CE.Store.platform;
-  const ORDER = ['cards', 'chars', 'maps', 'events', 'dialogs', 'assets', 'art', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
+  // 개발 모드(settings.mode)에 따라 보이는 탭이 다르다: full = 전부 · card(카드 게임만) = 맵 탭을 숨긴다
+  const HIDE = { card: ['maps', 'events'] };
+  const tabsNow = () => ORDER.filter(k => ed.tabs[k] && !((ed.P && HIDE[ed.P.settings.mode]) || []).includes(k));
+  const MODES = [['full', '모드: 전체 (맵 + 카드)'], ['card', '모드: 카드 게임만']];
+  const ORDER = ['cards', 'chars', 'duels', 'maps', 'events', 'dialogs', 'assets', 'art', 'effects', 'items', 'sound', 'screens', 'code', 'balance', 'ai', 'i18n'];
   const main = document.getElementById('main'), top = document.getElementById('top'), tabsEl = document.getElementById('tabs');
   let saveTimer = 0;
 
@@ -16,11 +20,12 @@
     if (ed.cleanup) { try { ed.cleanup(); } catch (e) { /* 무시 */ } ed.cleanup = null; }
     ed.onFont = null; ed.cm = null;
     main.textContent = '';
+    if (!tabsNow().includes(ed.tab)) ed.tab = 'cards'; // 지금 모드에서 숨겨진 탭이면 카드 탭으로
     try { ed.tabs[ed.tab].render(main, ed.P); }
     catch (e) { console.error(e); main.appendChild(h('div', { className: 'empty' }, '화면을 그리다 오류가 났습니다: ' + e.message)); }
     [...main.children].forEach((c, i) => { if (scroll[i]) c.scrollTop = scroll[i]; });
     tabsEl.textContent = '';
-    ORDER.forEach(k => tabsEl.appendChild(U.btn(ed.tabs[k].label, () => { ed.tab = k; ed.render(); }, ed.tab === k ? 'on' : '')));
+    tabsNow().forEach(k => tabsEl.appendChild(U.btn(ed.tabs[k].label, () => { ed.tab = k; ed.render(); }, ed.tab === k ? 'on' : '')));
   };
   // 글꼴이 준비되면 글자가 들어간 미리보기를 다시 그린다
   CE.Text.onFont = () => { if (ed.onFont) { try { ed.onFont(); } catch (e) { /* 무시 */ } } };
@@ -36,7 +41,10 @@
     const P = ed.P;
     top.appendChild(h('span', { className: 'logo', title: '버전 ' + CE.VERSION }, '카드픽셀 엔진'));
     top.appendChild(h('input', { type: 'text', className: 'name', value: P.name, title: '게임 이름', oninput: (e) => { P.name = e.target.value; ed.touch(); } }));
-    top.appendChild(U.btn('새로 만들기', (e) => U.menu(e.target, [['샘플 게임으로 시작', () => fresh(true)], ['빈 프로젝트', () => fresh(false)]])));
+    top.appendChild(h('select', { className: 'modesel', title: '개발 모드 — 전체: 맵을 돌아다니는 게임(카드 대전도 섞어 쓸 수 있음) · 카드 게임만: 맵 없이 카드 대전과 진행만으로 만드는 게임. 언제든 바꿀 수 있고, 숨겨진 탭의 내용은 지워지지 않습니다.',
+      onchange: (e) => { P.settings.mode = e.target.value; ed.touch(); drawTop(); ed.render(); U.status(P.settings.mode === 'card' ? '카드 게임 모드: 맵 탭을 숨겼습니다. 시작 단추는 "대전·진행" 탭의 진행으로 들어갑니다.' : '전체 모드: 모든 탭이 보입니다. 시작 단추는 시작 맵으로 들어갑니다.', 'ok'); } },
+      MODES.map(m => h('option', { value: m[0], selected: P.settings.mode === m[0] }, m[1]))));
+    top.appendChild(U.btn('새로 만들기', (e) => U.menu(e.target, [['샘플 게임으로 시작', () => fresh(true)], ['빈 프로젝트', () => fresh(false)], ['샘플 게임 — 카드 게임 모드로 (맵 탭 없이)', () => fresh(true, 'card')], ['빈 프로젝트 — 카드 게임 모드로', () => fresh(false, 'card')]])));
     top.appendChild(U.btn('열기', open));
     top.appendChild(U.btn('저장', () => save(false), '', 'Ctrl+S'));
     top.appendChild(U.btn('↶', () => CE.history.step(-1), 'mini', '되돌리기 (Ctrl+Z) — 어느 탭에서 고친 것이든'));
@@ -63,12 +71,13 @@
     if (P._loadErrors && P._loadErrors.length) U.status('읽지 못한 파일 ' + P._loadErrors.length + '개: ' + P._loadErrors[0], 'bad');
     delete P._loadErrors;
   }
-  async function fresh(sample) {
+  async function fresh(sample, mode) {
     if (ed.dirty && !ed.dir && PF.isDesktop && !await U.sure('저장하지 않은 지금 프로젝트는 사라집니다. 계속할까요?')) return;
     if (!PF.isDesktop && !await U.sure('브라우저에 저장된 지금 프로젝트를 새 프로젝트로 바꿉니다. 계속할까요?')) return;
     const name = await U.ask('새 게임 이름', sample ? '샘플 모험' : '내 게임'); if (!name) return;
     const P = sample ? CE.sampleProject() : CE.blankProject(name);
     P.name = name;
+    if (mode) { P.settings = P.settings || {}; P.settings.mode = mode; }
     setProject(P, null); ed.touch();
     U.status(PF.isDesktop ? '새 프로젝트를 만들었습니다. "저장"을 누르면 폴더를 고릅니다.' : '새 프로젝트를 만들었습니다.', 'ok');
   }
@@ -101,7 +110,8 @@
   /* ---------- 문제 미리 찾기 ---------- */
   function problems(P) {
     const out = [], has = (l, id) => !id || !!CE.byId(l, id);
-    if (!CE.byId(P.maps, P.settings.startMap)) out.push('시작 맵이 정해지지 않았습니다 (화면·설정 탭)');
+    const cardOnly = P.settings.mode === 'card';
+    if (!cardOnly && !CE.byId(P.maps, P.settings.startMap)) out.push('시작 맵이 정해지지 않았습니다 (화면·설정 탭)');
     const hero = CE.byId(P.chars, P.settings.playerChar) || P.chars.find(c => c.side === 'player');
     if (!hero) out.push('주인공 캐릭터가 없습니다 (캐릭터 탭)');
     else if (!hero.deck.length) out.push('주인공의 시작 덱이 비어 있습니다');
@@ -117,7 +127,8 @@
       if (!has(P.cards, c.evolve)) out.push('카드 "' + c.name + '": 진화할 카드가 없습니다');
     });
     P.recipes.forEach(r => { if (!r.rule && ![r.a, r.b, r.result].concat(r.c ? [r.c] : []).every(id => CE.byId(P.cards, id))) out.push('조합법에 없는 카드가 들어 있습니다'); });
-    P.maps.forEach(m => { if (!m.objects.some(o => o.type === 'start')) out.push('맵 "' + m.name + '": 시작 지점이 없습니다'); });
+    if (CE.runProblems) out.push(...CE.runProblems(P));
+    if (!cardOnly) P.maps.forEach(m => { if (!m.objects.some(o => o.type === 'start')) out.push('맵 "' + m.name + '": 시작 지점이 없습니다'); });
     if (CE.stageProblems) out.push(...CE.stageProblems(P));
     if (CE.dialogProblems) out.push(...CE.dialogProblems(P));
     return out;
@@ -135,10 +146,12 @@
       clear() { Object.keys(mem).forEach(k => delete mem[k]); try { if (ls) Object.keys(ls).filter(k => k.indexOf('cetest.') === 0).forEach(k => ls.removeItem(k)); } catch (e) { /* 무시 */ } }
     };
   })();
-  const popt = { from: 'title', mute: false, log: false };
-  ed.play = function (from) {
+  const popt = { from: 'title', mute: false, log: false, view: '', arg: null };
+  // view = 곧바로 띄울 화면(CE.PREVIEWS: 손패·보상·덱·도감·카드 팩·캐릭터 선택…), arg = 그 화면에 넘길 것(대전·진행 id)
+  ed.play = function (from, view, arg) {
     if (playing) return;
     if (from) popt.from = from;
+    popt.view = view || ''; popt.arg = arg || null;
     const cv = h('canvas', { className: 'pgame' }), logEl = h('div', { className: 'playlog' }), badge = h('span', { className: 'pbadge' });
     let game = null, errN = 0, P = null;
     const say = (m, bad) => { logEl.appendChild(h('div', { className: bad ? 'e' : '' }, m)); logEl.scrollTop = 1e9; if (bad) { errN++; badge.textContent = errN ? ' ⚠' + errN : ''; } };
@@ -156,7 +169,7 @@
       if (popt.from === 'map' && CE.byId(P.maps, ed.sel.map)) P.settings.startMap = ed.sel.map;
       logEl.textContent = ''; errN = 0; badge.textContent = '';
       problems(P).forEach(m => say('⚠ ' + m, true));
-      game = CE.Game(cv, P, { skipTitle: popt.from !== 'title', mute: popt.mute, storage: testStore, onLog: (m) => say(m), onError: (w, e) => { say('오류 [' + w + '] ' + (e && e.message || e), true); if (!popt.log) toggleLog(true); } });
+      game = CE.Game(cv, P, { skipTitle: popt.from !== 'title' && !['title', 'pick', 'hub'].includes(popt.view), preview: popt.view || null, previewArg: popt.arg, mute: popt.mute, storage: testStore, onLog: (m) => say(m), onError: (w, e) => { say('오류 [' + w + '] ' + (e && e.message || e), true); if (!popt.log) toggleLog(true); } });
       playing = game; window.cePlaying = game; fit(); cv.focus();
     };
     const toggleLog = (on) => { popt.log = on == null ? !popt.log : on; side.hidden = !popt.log; fit(); };
@@ -164,7 +177,7 @@
       if (game) game.stop(); playing = null; window.cePlaying = null;
       window.removeEventListener('resize', fit); window.removeEventListener('keydown', onKey, true);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      scr.remove(); CE.Text.useProject(ed.P); CE.setTile(ed.P); ed.render();
+      scr.remove(); CE.Text.useProject(ed.P); CE.setTile(ed.P); CE.setCard(ed.P); ed.render();
     };
     const onKey = (e) => { if (e.key === 'F5') { e.preventDefault(); e.stopPropagation(); start(false); } else if (e.key === 'F4') { e.preventDefault(); close(); } else if (e.key === 'F11') { e.preventDefault(); full(); } };
     const full = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (scr.requestFullscreen) scr.requestFullscreen().catch(() => {}); };
@@ -179,8 +192,9 @@
       } catch (e) { U.status('실행 실패: ' + e.message, 'bad'); }
     };
     const fromSel = U.sel(popt, 'from', [['title', '제목 화면부터 (실제 순서)'], ['skip', '제목 건너뛰고 바로'], ['map', '지금 고치던 맵에서']], { after: () => start(false) });
+    const viewSel = U.sel(popt, 'view', [['', '화면 바로 열기…']].concat(CE.PREVIEWS || []), { after: () => { popt.arg = null; start(false); }, attrs: { title: '게임을 처음부터 하지 않고 원하는 화면을 곧바로 띄웁니다 (카드 크기·디자인을 그 화면에서 바로 확인)' } });
     const bar = h('div', { className: 'pbar' },
-      U.btn('◀ 에디터로', close, '', 'F4'), h('b', null, ed.P.name), fromSel,
+      U.btn('◀ 에디터로', close, '', 'F4'), h('b', null, ed.P.name), fromSel, viewSel,
       U.btn('↻ 다시 시작', () => start(false), '', 'F5 — 에디터에서 고친 내용을 반영해 다시 시작 (저장은 그대로)'),
       U.btn('처음부터 (저장 지움)', () => start(true), '', '시험 저장을 지우고 새 게임'),
       h('span', { className: 'grow' }),

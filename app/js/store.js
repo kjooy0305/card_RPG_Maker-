@@ -4,9 +4,9 @@
   const CE = g.CE;
   const SIDE_DIR = { player: '주인공', ally: '아군', enemy: '적', summon: '소환수' };
   const CAT_DIR = { char: '캐릭터', card: '카드그림', tile: '타일', effect: '이펙트', icon: '아이콘', ui: '화면', portrait: '대화인물', bg: '배경', etc: '기타' };
-  const RUNTIME = ['pixel.js', 'audio.js', 'core.js', 'assets.js', 'world.js', 'battle.js', 'screens.js', 'dialog.js', 'systems.js', 'boss.js', 'rooms.js', 'events.js', 'feel.js']; // 게임에 들어가는 파일 (이 순서대로)
+  const RUNTIME = ['pixel.js', 'audio.js', 'core.js', 'assets.js', 'world.js', 'battle.js', 'screens.js', 'dialog.js', 'systems.js', 'boss.js', 'rooms.js', 'events.js', 'feel.js', 'duel.js']; // 게임에 들어가는 파일 (이 순서대로)
   // project.json 에 통째로 들어가는 작은 목록들
-  const INLINE = ['settings', 'screens', 'palette', 'rarities', 'statuses', 'tiles', 'traps', 'enchants', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements', 'i18n', 'cardStyles', 'stages', 'rewardRules', 'commonEvents', 'tilesets'];
+  const INLINE = ['settings', 'screens', 'palette', 'rarities', 'statuses', 'tiles', 'traps', 'enchants', 'recipes', 'items', 'quests', 'sounds', 'music', 'elements', 'i18n', 'cardStyles', 'stages', 'rewardRules', 'commonEvents', 'tilesets', 'duels', 'runs'];
   // 폴더 경로: 'a/b' 처럼 '/' 로 겹친다. 조각마다 파일 이름으로 쓸 수 있게 다듬는다
   const dirOf = (f) => String(f || '').split('/').map(x => x.trim()).filter(Boolean).map(clean).join('/');
   const sub = (f) => { const d = dirOf(f); return d ? d + '/' : ''; };
