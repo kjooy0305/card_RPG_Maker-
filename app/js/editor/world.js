@@ -265,7 +265,7 @@
   const PASS = [['edge', '방향 막기 (칸의 가장자리를 누름)'], ['x', '못 가는 칸'], ['o', '갈 수 있는 칸 (벽 타일이어도)'], ['clear', '지우기']];
   const OBJ = [['event', '★ 이벤트 (쪽·조건·명령 목록)'], ['start', '주인공 시작 지점'], ['unit', '캐릭터 (적·아군)'], ['npc', 'NPC·이벤트 (대화, 상자 등)'], ['shop', '상점'], ['portal', '다른 맵으로 가는 문'], ['trap', '설치물 (덫·포탑·바리케이드…)'], ['trigger', '자동 이벤트 (보이지 않음)'],
     ['spawner', '적 스포너 (적이 계속 나오는 곳)'], ['gate', '통로 (조건이 되면 칸이 바뀜)']];
-  const undos = {};
+  const undos = new WeakMap();
 
   const DRAWS = [['pen', '✏ 연필', '누르거나 끌어서 칠합니다. 타일을 여러 칸 골랐으면 그 모양대로 찍힙니다'], ['rect', '▭ 사각형', '끌어서 네모 영역을 한 번에 채웁니다'], ['ellipse', '◯ 원', '끌어서 둥근 영역을 채웁니다'], ['fill', '🪣 채우기', '이어진 같은 타일을 모두 바꿉니다'], ['pick', '💧 스포이드', '맵에 놓인 타일을 눌러 그 타일을 고릅니다 (다른 도구에서도 Alt+클릭)']];
   function resizeMap(m, w, hh) {
@@ -295,7 +295,7 @@
           tl.auto && CE.byId(P.sprites, tl.sprite) && !CE.byId(P.sprites, tl.sprite).img && CE.frameCount(CE.byId(P.sprites, tl.sprite)) < 16 ? U.btn('16장면 만들기', () => { makeAutoFrames(CE.byId(P.sprites, tl.sprite)); ed.touch(); draw(); U.status('이음 장면 16개를 만들었습니다. 픽셀아트 탭에서 장면마다 손볼 수 있습니다 (장면 번호 = 위1 + 오른쪽2 + 아래4 + 왼쪽8, 1부터 세면 +1)', 'ok'); }, 'mini', '지금 그림으로 이웃 모양 16가지를 자동으로 만듭니다: 같은 타일이 없는 쪽에 테두리가 생깁니다') : ''),
         h('td', null, U.btn('삭제', () => {
           if (P.tiles.length < 2) return;
-          if (P.maps.some(m => m.cells.includes(tl.id) || m.deco.includes(tl.id) || m.roof.includes(tl.id) || (m.top || []).includes(tl.id))) return U.status('맵에서 쓰고 있는 타일은 지울 수 없습니다: ' + tl.name, 'bad');
+          if (P.maps.some(m => ['cells', 'deco', 'top', 'roof'].concat((m.layers || []).map(l => l.k)).some(k => (m[k] || []).includes(tl.id)) || m.objects.some(o => o.type === 'gate' && o.tile === tl.id))) return U.status('맵에서 쓰고 있는 타일은 지울 수 없습니다: ' + tl.name, 'bad');
           P.tiles.splice(i, 1); ed.touch(); draw();
         }, 'mini bad')))));
       box.appendChild(t);
@@ -537,7 +537,7 @@
         row: m => [m.name, h('span', { className: 'sub' }, (P.settings.startMap === m.id ? '★ ' : '') + ((m.room || {}).kind ? CE.ROOM_KINDS[m.room.kind][0] + ' ' : '') + m.w + '×' + m.h)] }));
       main.appendChild(list);
       if (!map) return main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '맵이 없습니다.')));
-      const stack = undos[map.id] || (undos[map.id] = []);
+      let stack = undos.get(map); if (!stack) undos.set(map, stack = []);
       const snap = () => { const g2 = {}; gridsOf(map).forEach(k => { g2[k] = map[k]; }); stack.push(JSON.stringify({ g: g2, L: map.layers, o: map.objects, w: map.w, hh: map.h })); if (stack.length > 60) stack.shift(); };
       const undo = () => { const s = stack.pop(); if (!s) return U.status('되돌릴 것이 없습니다'); const o = JSON.parse(s); Object.keys(o.g).forEach(k => { map[k] = o.g[k]; }); map.layers = o.L; map.objects = o.o; map.w = o.w; map.h = o.hh; tool.picked = -1; ed.touch(); ed.render(); };
 

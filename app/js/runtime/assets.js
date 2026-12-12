@@ -1,5 +1,7 @@
 /* 게임 런타임 — 이미지 에셋: 가져온 PNG(타일셋·캐릭터 시트·아이콘·배경)를 그대로 쓴다
-   P.images = [{ id, name, folder, w, h, data(dataURL) }]
+   P.images = [{ id, name, folder, w, h, data(dataURL), smooth }]
+   smooth: 이 그림을 늘이거나 줄일 때 부드럽게(고해상도 일러스트) 그릴지. 비우면 settings.smooth(게임 기본값, 기본은 픽셀 그대로)를 따른다.
+   → 픽셀 그림과 고해상도 그림을 한 게임에 섞어 쓸 수 있다.
    시트 스프라이트 = P.sprites 의 한 항목인데 px(점 배열) 대신 이미지의 한 구역을 가리킨다:
      { id, name, cat, img(이미지 id), sx, sy, w, h, n(장면 수), cols(한 줄의 장면 수), gx, gy(장면 사이 틈), ms, unit, foot }
    타일의 rm = { img, bx, by, q, n, ms } 는 RPG Maker 식 이음 타일(가로 2칸 × 세로 3칸 묶음, q = 반 칸의 픽셀 수)이다. */
@@ -9,11 +11,11 @@
   let recs = {};
   CE.onImages = null; // 이미지가 준비되면 불린다 (에디터가 화면을 다시 그린다)
   CE.useImages = function (P) {
-    const keep = {};
+    const keep = {}, def = !!(P.settings && P.settings.smooth);
     (P.images || []).forEach(im => {
-      const old = recs[im.id];
-      if (old && old.src === im.data) { keep[im.id] = old; return; }
-      const rec = { el: new Image(), ok: false, src: im.data };
+      const old = recs[im.id], smooth = im.smooth == null || im.smooth === '' ? def : (im.smooth === true || im.smooth === 1 || im.smooth === '1'); // '0' = 픽셀 그대로
+      if (old && old.src === im.data) { old.smooth = smooth; keep[im.id] = old; return; }
+      const rec = { el: new Image(), ok: false, src: im.data, smooth };
       rec.el.onload = () => { rec.ok = true; if (CE.onImages) CE.onImages(); };
       rec.el.src = im.data;
       keep[im.id] = rec;
@@ -21,6 +23,17 @@
     recs = keep;
   };
   CE.imageEl = (id) => { const r = recs[id]; return r && r.ok ? r.el : null; };
+  // 부드럽게 그릴 그림인가 (s = 시트 스프라이트 또는 이미지 id)
+  CE.smoothOf = (s) => { const r = s && recs[typeof s === 'string' ? s : s.img]; return !!(r && r.smooth); };
+  // fn 을 부드러운 확대·축소로 그린 뒤 원래 설정(픽셀 그대로)으로 되돌린다
+  CE.withSmooth = function (ctx, on, fn) {
+    if (!on) return fn();
+    const keep = ctx.imageSmoothingEnabled, q = ctx.imageSmoothingQuality;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    try { return fn(); } finally { ctx.imageSmoothingEnabled = keep; if (q) ctx.imageSmoothingQuality = q; }
+  };
+  const ds0 = CE.drawSprite;
+  CE.drawSprite = function (ctx, s, x, y, scale, flip, f) { return CE.withSmooth(ctx, CE.smoothOf(s), () => ds0(ctx, s, x, y, scale, flip, f)); };
 
   const cache = new WeakMap(), blank = document.createElement('canvas');
   blank.width = blank.height = 1;
@@ -62,13 +75,13 @@
     if (!el) return false;
     const q = r.q || 16, fr = r.n > 1 ? Math.floor((now || 0) / (r.ms || 300)) % r.n : 0, bx = (r.bx | 0) + fr * q * 4, by = r.by | 0;
     const H = [8, 2], Vt = [1, 4], D = [[128, 16], [64, 32]];
-    for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
+    CE.withSmooth(ctx, CE.smoothOf(r.img), () => { for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
       const hs = !!(mask & H[qx]), vs = !!(mask & Vt[qy]), ds = !!(mask & D[qy][qx]);
       let sx, sy;
       if (hs && vs && !ds) { sx = 2 + qx; sy = qy; }                                             // 안쪽 모서리
       else { sx = hs ? (qx ? 1 : 2) : (qx ? 3 : 0); sy = 2 + (vs ? (qy ? 1 : 2) : (qy ? 3 : 0)); } // 가운데 · 변 · 바깥 모서리
       ctx.drawImage(el, bx + sx * q, by + sy * q, q, q, dx + qx * w / 2, dy + qy * h / 2, w / 2, h / 2);
-    }
+    } });
     return true;
   };
 
@@ -78,7 +91,10 @@
     X.drawBg = function (camX, camY, areaH) {
       const m = X.G.map, sp = m && X.sprite(m.bgSprite);
       if (!sp) return;
-      const c = CE.spriteCanvas(sp, CE.animFrame(sp, X.now)), W = CE.VIEW.W, k = m.bgScroll == null || m.bgScroll === '' ? 0.3 : Number(m.bgScroll), ox = camX * k, oy = camY * k, ctx = X.ctx;
+      CE.withSmooth(X.ctx, CE.smoothOf(sp), () => X.drawBgRaw(sp, camX, camY, areaH));
+    };
+    X.drawBgRaw = function (sp, camX, camY, areaH) {
+      const m = X.G.map, c = CE.spriteCanvas(sp, CE.animFrame(sp, X.now)), W = CE.VIEW.W, k = m.bgScroll == null || m.bgScroll === '' ? 0.3 : Number(m.bgScroll), ox = camX * k, oy = camY * k, ctx = X.ctx;
       if (m.bgFit === 'tile') { const z = Math.max(1, Number(m.bgZoom) || 1), w = sp.w * z, h = sp.h * z; for (let y = -((oy % h) + h) % h; y < areaH; y += h) for (let x = -((ox % w) + w) % w; x < W; x += w) ctx.drawImage(c, Math.round(x), Math.round(y), w, h); }
       else if (m.bgFit === 'map') ctx.drawImage(c, -camX, -camY, m.w * (CE.VIEW.TW || CE.VIEW.TS), m.h * (CE.VIEW.TH || CE.VIEW.TS));
       else { const z = Math.max(W / sp.w, areaH / sp.h) * (1 + 0.15 * (k > 0 ? 1 : 0)), w = sp.w * z, h = sp.h * z, mw = Math.max(1, m.w * (CE.VIEW.TW || 32) - W), mh = Math.max(1, m.h * (CE.VIEW.TH || 32) - areaH); ctx.drawImage(c, -(w - W) * Math.max(0, Math.min(1, camX / mw)), -(h - areaH) * Math.max(0, Math.min(1, camY / mh)), w, h); }

@@ -138,7 +138,8 @@
       const u = X.mkUnit({ name: o.name || '스포너', sprite: o.sprite || '', unit: o.unit, scale: o.scale, foot: o.foot, hp: Math.max(1, Number(o.hp) || 10), move: 0, energy: 0, deck: [], ai: 'guard',
         aggro: o.aggro == null || o.aggro === '' ? 2 : Number(o.aggro), gold: Number(o.gold) || 0, exp: Number(o.exp) || 0, passives: [], phases: [], rules: [] }, o.x, o.y, 'enemy', i);
       u.spawner = true; u.spo = o; u.fixed = true; u.invul = o.breakable === false;
-      u.tick = o.first ? Math.max(0, (Number(o.every) || 0) - 1) : 0; u.stepN = o.first ? Math.max(0, (Number(o.steps) || 0) - 1) : 0; // first: 처음 한 마리는 곧바로 나온다 u.key = G.map.id + ':' + i; u.atk = 0; u.guard = 0;
+      u.tick = o.first ? Math.max(0, (Number(o.every) || 0) - 1) : 0; u.stepN = o.first ? Math.max(0, (Number(o.steps) || 0) - 1) : 0; // first: 처음 한 마리는 곧바로 나온다
+      u.key = G.map.id + ':' + i; u.atk = 0; u.guard = 0;
       return u;
     };
     X.spawnEnemy = function (charId, x, y) {

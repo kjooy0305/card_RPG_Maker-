@@ -171,6 +171,7 @@
         U.btn('삭제', async () => { if (!await U.sure('"' + cur.name + '" 그림을 지울까요?' + (u.sprites.length ? ' 이 그림에서 만든 그림 ' + u.sprites.length + '개와 타일도 함께 지워지고, 맵에 칠한 곳은 빈 칸이 됩니다.' : ''))) return; const err = removeImage(P, cur); if (err) return U.status(err, 'bad'); ed.sel.image = null; ed.touch(); ed.render(); }, 'bad')));
       f.appendChild(U.row('이름', U.txt(cur, 'name', { attrs: { onchange: () => ed.render() } })));
       f.appendChild(U.row('폴더', U.folderInput(cur, 'folder', P.images)));
+      f.appendChild(U.row('그리는 방식', U.sel(cur, 'smooth', [['', '게임 기본값 (' + (P.settings.smooth ? '부드럽게' : '픽셀 그대로') + ')'], ['0', '픽셀 그대로 (도트 그림)'], ['1', '부드럽게 (고해상도 일러스트)']], { after: () => ed.render() }), h('span', { className: 'hint' }, '큰 그림을 줄여 쓸 때 계단이 지면 "부드럽게"로 바꾸세요')));
       f.appendChild(h('h3', null, '이 그림을 어떻게 쓸까'));
       f.appendChild(h('div', { className: 'bar' }, [['tiles', '타일셋 (맵에 까는 칸들)'], ['sheet', '장면 시트 (캐릭터·이펙트 애니메이션)'], ['single', '한 장 그대로 (아이콘·배경·큰 장식)']].map(m => U.btn(m[1], () => { st.mode = m[0]; ed.render(); }, st.mode === m[0] ? 'on' : ''))));
       if (st.mode === 'tiles') {

@@ -529,12 +529,15 @@
     };
 
     /* ---------- 맵과 캐릭터 그리기 ---------- */
+    // 부드럽게 따라가는 움직임(캐릭터·카메라)은 화면 주사율과 상관없이 같은 빠르기여야 한다: 60Hz 한 장면 기준 비율 f 를 지난 시간만큼으로 바꾼다
+    let lerpN = 1, lerpT = 0;
+    const ease = (f) => 1 - Math.pow(1 - f, lerpN);
     function drawUnit(u, camX, camY) {
       const B = G.battle;
       // 실제 칸(x,y)으로 화면 위치(vx,vy)가 부드럽게 따라간다
       const ddx = u.x - u.vx, ddy = u.y - u.vy;
       if (Math.abs(ddx) + Math.abs(ddy) > 3) { u.vx = u.x; u.vy = u.y; }
-      else { u.vx += ddx * 0.3; u.vy += ddy * 0.3; if (Math.abs(ddx) < 0.02) u.vx = u.x; if (Math.abs(ddy) < 0.02) u.vy = u.y; }
+      else { const e = ease(0.3); u.vx += ddx * e; u.vy += ddy * e; if (Math.abs(ddx) < 0.02) u.vx = u.x; if (Math.abs(ddy) < 0.02) u.vy = u.y; }
       const moving = Math.abs(ddx) + Math.abs(ddy) > 0.06;
       const sx = Math.round(u.vx * V.TW - camX), sy = Math.round(u.vy * V.TH - camY - cellH(G.map, u.x, u.y) * HS);
       const back = u.face === 0; // 위를 볼 때는 뒷모습 그림이 있으면 그것을 쓴다
@@ -594,7 +597,8 @@
       const tx = fx * V.TW + V.TW / 2 - VW / 2, ty = fy * V.TH + V.TH / 2 - areaH / 2;
       const lim = (v, max) => max < 0 ? max / 2 : Math.max(0, Math.min(max, v));
       const cx = lim(tx, map.w * V.TW - VW), cy = lim(ty, map.h * V.TH - areaH);
-      G.cam.x += (cx - G.cam.x) * (G.camLock ? 0.08 : 0.2); G.cam.y += (cy - G.cam.y) * (G.camLock ? 0.08 : 0.2);
+      { const gap = X.real - lerpT; lerpN = lerpT && gap > 0 && gap < 250 ? gap / (1000 / 60) : 1; lerpT = X.real; }
+      { const e = ease(G.camLock ? 0.08 : 0.2); G.cam.x += (cx - G.cam.x) * e; G.cam.y += (cy - G.cam.y) * e; }
       let camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
       if (X.now < G.shakeT) { camX += X.rand(-2, 2); camY += X.rand(-2, 2); }
       ctx.fillStyle = map.bg || '#0b0c12'; ctx.fillRect(0, 0, VW, VH);

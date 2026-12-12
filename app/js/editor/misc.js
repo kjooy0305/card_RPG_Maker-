@@ -282,8 +282,8 @@
       f.appendChild(h('h3', null, '한 칸의 크기'));
       const TL = S.tile = Object.assign({ w: 16, h: 16, zoom: 2 }, S.tile || {}), was = { w: TL.w, h: TL.h };
       const tileAft = { after: () => { if (!S.unitKeep) S.unitPx = TL.w; CE.setTile(P); restart(); }, attrs: { style: 'width:60px' } };
-      f.appendChild(U.row('칸 그림', U.num(TL, 'w', Object.assign({ min: 4, max: 64 }, tileAft)), '×', U.num(TL, 'h', Object.assign({ min: 4, max: 64 }, tileAft)), '픽셀',
-        h('span', { className: 'lbl' }, '화면 배율'), U.num(TL, 'zoom', Object.assign({ min: 0.5, max: 8, step: 0.5 }, tileAft)), h('span', { className: 'hint' }, '= 화면에서 ' + Math.round(TL.w * TL.zoom) + '×' + Math.round(TL.h * TL.zoom) + ' (게임 화면은 640×360)')));
+      f.appendChild(U.row('칸 그림', U.num(TL, 'w', Object.assign({ min: 4, max: 256 }, tileAft)), '×', U.num(TL, 'h', Object.assign({ min: 4, max: 256 }, tileAft)), '픽셀',
+        h('span', { className: 'lbl' }, '화면 배율'), U.num(TL, 'zoom', Object.assign({ min: 0.125, max: 8, step: 0.125 }, tileAft)), h('span', { className: 'hint' }, '= 화면에서 ' + Math.round(TL.w * TL.zoom) + '×' + Math.round(TL.h * TL.zoom) + ' (게임 화면은 640×360)')));
       f.appendChild(h('div', { className: 'bar' }, [[16, 16], [16, 10], [20, 20], [15, 15], [24, 24], [32, 32]].map(n => U.btn(n[0] + '×' + n[1], () => { TL.w = n[0]; TL.h = n[1]; tileAft.after(); ed.touch(); ed.render(); }, 'mini' + (TL.w === n[0] && TL.h === n[1] ? ' on' : ''))),
         U.btn('타일 그림을 이 크기로 늘이기/줄이기', async () => {
           const list = P.sprites.filter(s => s.cat === 'tile' && (s.w !== TL.w || s.h !== TL.h));
@@ -331,6 +331,7 @@
       f.appendChild(U.row('모드 전환', U.chk(S, 'modes', '전투 중 탐험 모드로 바꿀 수 있다 (카드를 못 쓰는 대신 기믹·문을 쓸 수 있음)', { def: true, after: () => ed.render() })));
       if (S.modes !== false) f.appendChild(U.row('전환 벌칙', '탐험 모드로 바꾸면', U.num(S, 'modeLock', { min: 0, max: 99 }), '턴 동안 전투 모드로 못 돌아온다', h('span', { className: 'lbl' }, '탐험 모드 이동'), '+', U.num(S, 'exploreMove', { min: 0, max: 9 }), '칸'));
       f.appendChild(h('h3', null, '선명도 · 크기'));
+      f.appendChild(U.row('그림 방식', U.sel(S, 'smooth', [['', '픽셀 그대로 (도트 그림)'], ['1', '부드럽게 (고해상도 일러스트)']], { after: () => restart() }), h('span', { className: 'hint' }, '가져온 그림(에셋)을 늘이거나 줄일 때의 기본값. 에셋 탭에서 그림마다 따로 정할 수 있어 도트와 일러스트를 섞어 쓸 수 있습니다. 직접 찍은 픽셀아트는 늘 픽셀 그대로입니다')));
       f.appendChild(U.row('화면 선명도', U.sel(S, 'hires', [[1, '1배 (640×360, 예전 방식)'], [2, '2배 (1280×720)'], [3, '3배 (1920×1080) — 권장'], [4, '4배 (2560×1440)']], { num: true, after: () => restart() }), h('span', { className: 'hint' }, '기울어진 카드·작은 글씨가 뭉개지지 않게 속 해상도를 올립니다')));
       f.appendChild(U.row('캐릭터 기준', '맵의 한 칸 = 캐릭터 그림', U.num(S, 'unitPx', { min: 4, max: 128 }), '픽셀', h('span', { className: 'hint' }, '캐릭터마다 따로 정할 수도 있습니다 (캐릭터 탭 → 그림 → 크기)')));
       // 카드 손맛 (runtime/feel.js)

@@ -234,6 +234,20 @@
     const r = ch(n >> 16), gr = ch((n >> 8) & 255), b = ch(n & 255);
     return '#' + ((1 << 24) | (r << 16) | (gr << 8) | b).toString(16).slice(1);
   };
-  CE.byId = (list, id) => (list || []).find(o => o.id === id) || null;
-  CE.uid = (p) => (p || 'id') + '_' + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6);
+  // id 로 찾기: 목록마다 "id → 자리" 색인을 만들어 두고 쓴다 (맵을 그릴 때 칸마다 불리므로 줄줄이 찾으면 타일·그림이 많을 때 느려진다).
+  // 색인이 낡았으면(그 자리에 그 id 가 없으면) 한 번 다시 만들고, 그래도 없으면 예전처럼 처음부터 찾는다.
+  const idIndex = new WeakMap();
+  const buildIndex = (list) => { const m = new Map(); for (let i = 0; i < list.length; i++) { const o = list[i]; if (o && o.id != null && !m.has(o.id)) m.set(o.id, i); } const ix = { m, n: list.length }; idIndex.set(list, ix); return ix; };
+  CE.byId = (list, id) => {
+    if (!list || id == null || id === '') return null;
+    if (list.length < 12) return list.find(o => o && o.id === id) || null;
+    let ix = idIndex.get(list);
+    if (!ix || ix.n !== list.length) ix = buildIndex(list);
+    let i = ix.m.get(id), o = i === undefined ? null : list[i];
+    if (o && o.id === id) return o;
+    ix = buildIndex(list); i = ix.m.get(id); o = i === undefined ? null : list[i];
+    return o && o.id === id ? o : null;
+  };
+  let uidN = Math.floor(Math.random() * 1296);
+  CE.uid = (p) => (p || 'id') + '_' + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6) + (uidN = (uidN + 1) % 46656).toString(36); // 끝의 일련번호: 타일셋처럼 한꺼번에 수천 개를 만들 때 id 가 겹치던 것을 막는다
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,7 +8,7 @@
   const V = CE.VIEW = { W: VW, H: VH, TS, TW: TS, TH: TS, PW: 16, PH: 16, ZOOM: 2, HS, CW, CH };
   CE.setTile = function (P) {
     const t = (P && P.settings && P.settings.tile) || {}, c = (v, d, a, b) => Math.max(a, Math.min(b, Number(v) > 0 ? Number(v) : d));
-    V.PW = c(t.w, 16, 4, 64); V.PH = c(t.h, 16, 4, 64); V.ZOOM = c(t.zoom, 2, 0.5, 8);
+    V.PW = c(t.w, 16, 4, 256); V.PH = c(t.h, 16, 4, 256); V.ZOOM = c(t.zoom, 2, 0.125, 8); // 고해상도 타일(예: 128픽셀 그림 × 0.25배 = 화면 32)도 쓸 수 있게 넓혔다
     V.TW = V.TS = Math.round(V.PW * V.ZOOM); V.TH = Math.round(V.PH * V.ZOOM);
     return V;
   };
@@ -256,7 +256,9 @@
     if (sp) { // 세로로 긴 그림(예: 16×32 책장·벽)은 칸 바닥에 맞춰 위로 솟게 그린다 → 뒤에 선 캐릭터를 가린다
       const ww = V.TW * Math.max(1, t.cw | 0); // cw: 가로로 여러 칸을 차지하는 큰 그림(나무·집). 놓은 칸이 왼쪽 아래다
       const hh = sp.h * ww > sp.w * V.TH ? Math.round(ww * sp.h / sp.w) : V.TH; // 칸보다 세로로 긴 그림은 위로 솟는다
-      ctx.drawImage(CE.spriteCanvas(sp, !t.rm && mask != null && CE.frameCount(sp) >= 16 ? mask : CE.animFrame(sp, now)), sx, sy + V.TH - hh, ww, hh);
+      const im = CE.spriteCanvas(sp, !t.rm && mask != null && CE.frameCount(sp) >= 16 ? mask : CE.animFrame(sp, now));
+      if (CE.smoothOf && CE.smoothOf(sp)) CE.withSmooth(ctx, true, () => ctx.drawImage(im, sx, sy + V.TH - hh, ww, hh)); // 고해상도 타일은 부드럽게 줄여 그린다 (runtime/assets.js)
+      else ctx.drawImage(im, sx, sy + V.TH - hh, ww, hh);
     }
     else { ctx.fillStyle = t.color || '#555555'; ctx.fillRect(sx, sy, V.TW, V.TH); }
   }
@@ -294,10 +296,10 @@
     }
     if (!roofs.length) return;
     ctx.globalAlpha = o.roofAlpha == null ? 1 : o.roofAlpha;
-    for (const l of roofs) for (let y = 0; y < map.h; y++) for (let x = x0; x <= x1; x++) {
+    for (const l of roofs) for (let y = 0; y < map.h; y++) { const by = y * V.TH - camY; if (by < -V.TH * 2 - 64 || by > vh + V.TH * 4 + 64) continue; for (let x = x0; x <= x1; x++) {
       const r = layerOf(P, map, l.k, x, y);
       if (r) tileDraw(ctx, P, r, x * V.TW - camX, y * V.TH - camY - visH(P, map, x, y) * HS, now, maskOf(r, map, l.k, x, y), faceOf(r, map, l.k, x, y));
-    }
+    } }
     ctx.globalAlpha = 1;
   };
   // 화면(월드 픽셀) 좌표 → 칸. 높은 칸이 위로 솟아 있으므로 아래 줄부터 찾는다.
@@ -321,6 +323,7 @@
     const wall = CE.byId(P.tiles, gcfg.wall) ? gcfg.wall : (P.tiles.find(t => t.walk === false) || P.tiles[0]).id;
     map.cells = new Array(W * H).fill(wall); map.heights = new Array(W * H).fill(0); map.deco = new Array(W * H).fill(''); map.roof = new Array(W * H).fill('');
     map.top = new Array(W * H).fill(''); map.pass = new Array(W * H).fill(0);
+    (map.layers || []).forEach(l => { map[l.k] = new Array(W * H).fill(''); }); if (map.region) map.region = new Array(W * H).fill(0); // 직접 더한 레이어에 남아 있던 예전 그림도 지운다
     let rooms = [];
     const want = Number(gcfg.rooms) || 5, gap = Math.max(1, Number(gcfg.gap) || 2); // gap: 방과 방 사이에 남길 벽 두께
     const dig = (x, y) => { if (x > 0 && y > 0 && x < W - 1 && y < H - 1) map.cells[y * W + x] = floor; };
