@@ -334,6 +334,7 @@
       f.appendChild(U.row('그림 방식', U.sel(S, 'smooth', [['', '픽셀 그대로 (도트 그림)'], ['1', '부드럽게 (고해상도 일러스트)']], { after: () => restart() }), h('span', { className: 'hint' }, '가져온 그림(에셋)을 늘이거나 줄일 때의 기본값. 에셋 탭에서 그림마다 따로 정할 수 있어 도트와 일러스트를 섞어 쓸 수 있습니다. 직접 찍은 픽셀아트는 늘 픽셀 그대로입니다')));
       f.appendChild(U.row('화면 선명도', U.sel(S, 'hires', [[1, '1배 (640×360, 예전 방식)'], [2, '2배 (1280×720)'], [3, '3배 (1920×1080) — 권장'], [4, '4배 (2560×1440)']], { num: true, after: () => restart() }), h('span', { className: 'hint' }, '기울어진 카드·작은 글씨가 뭉개지지 않게 속 해상도를 올립니다')));
       f.appendChild(U.row('캐릭터 기준', '맵의 한 칸 = 캐릭터 그림', U.num(S, 'unitPx', { min: 4, max: 128 }), '픽셀', h('span', { className: 'hint' }, '캐릭터마다 따로 정할 수도 있습니다 (캐릭터 탭 → 그림 → 크기)')));
+      if (CE.fxForm) f.appendChild(CE.fxForm(S, restart)); // 연출: 타격 정지·흔들림·조각 (editor/fx.js)
       // 카드 손맛 (runtime/feel.js)
       f.appendChild(h('h3', null, '카드 손맛'));
       const FL = S.feel, fo = { after: () => restart() };

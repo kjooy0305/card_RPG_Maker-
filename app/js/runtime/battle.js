@@ -531,7 +531,7 @@
       // 화면 밖 멀리 있는 적까지 끼면 "다 잡았는데 전투가 안 끝나는" 것처럼 보이므로 끼우지 않는다 (다가오면 그때 합류한다)
       const BR = Number(S.battleRange) > 0 ? Number(S.battleRange) : 6;
       const hasFar = (u) => deckOf(u).some(e => (CE.byId(P.cards, e.card) || {}).far); // 화면 밖에서 쏘는 적은 멀리 있어도 낀다
-      const parts = G.duel ? G.units.filter(u => u.alive && group(u) !== 'N') : G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
+      const parts = G.duel ? G.units.filter(u => u.alive && group(u) !== 'N') : G.units.filter(u => u.alive && group(u) !== 'N' && (u === p || u.follower || u.forceJoin || man(u, p) <= Math.max(BR, u.side === 'enemy' ? Number(u.def.aggro) || 4 : 0) || (u.side === 'enemy' && man(u, p) <= 16 && hasFar(u))));
       for (let grew = true; grew;) { grew = false; G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !parts.includes(u) && parts.some(q => q.side === 'enemy' && man(q, u) <= 2)) { parts.push(u); grew = true; } }); }
       const B = G.battle = { duel: !!G.duel, tele: [], acted: false, moved: false, energyMax: 0, gain: null, units: parts, turn: 'player', round: 0, energy: 0, movePts: 0, draw: [], hand: [], discard: [], exhaust: [], sel: null, moveSet: null, played: 0,
         gold: 0, exp: 0, danger: false, focus: null, auto: !!X.opts.auto, bag: false, itemsUsed: 0, redraws: S.redraws == null ? 1 : Number(S.redraws) };

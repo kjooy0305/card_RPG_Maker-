@@ -551,7 +551,8 @@
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + V.TH - 5, V.TW - 12, 4);
       if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 2, sy + 2, V.TW - 4, V.TH - 4); ctx.lineWidth = 1; }
       if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
-      if (sp) { const b = CE.unitBox(P, u.def, sp); CE.drawSprite(ctx, sp, sx + ox + b.dx, sy + oy + b.dy, b.sc, u.face === 3, f); } // 그림 크기와 상관없이 픽셀 비율 그대로, 발이 칸 바닥에
+      if (X.fxUnit && X.fxUnit(u, sx + ox, sy + oy, sp, f)) { /* 픽셀 그림 대신 다른 화질로 그린다 (runtime/fx.js) */ }
+      else if (sp) { const b = CE.unitBox(P, u.def, sp); CE.drawSprite(ctx, sp, sx + ox + b.dx, sy + oy + b.dy, b.sc, u.face === 3, f); } // 그림 크기와 상관없이 픽셀 비율 그대로, 발이 칸 바닥에
       else if (u.spawner) CE.drawSpawner(ctx, u.spo.style, u.spo.color, sx, sy, X.now);
       else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : group(u) === 'N' ? '#ffd75e' : '#5bc0de'; ctx.fillRect(sx + 8 + ox, sy + 6 + oy, 16, 22); }
       ctx.globalAlpha = 1;
