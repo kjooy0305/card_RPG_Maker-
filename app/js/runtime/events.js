@@ -184,7 +184,7 @@
           const sp = o && { sprite: c.face || o.portrait || (e.pg && e.pg.sprite), side: 'right' };
           if (c.who === 'hero') await X.say(p.name, c.text, null, X.heroSp());
           else if (c.who === 'none') await X.say('', c.text, null, { side: 'none' });
-          else await X.say(c.name != null && c.name !== '' ? c.name : (o && o.name) || '', c.text, null, sp);
+          else await X.say(c.name != null && c.name !== '' ? c.name : (o && o.name && o.name !== '이벤트' && o.name !== '자동 이벤트' ? o.name : ''), c.text, null, sp); // 이름을 붙이지 않은 이벤트의 기본 이름은 화자로 내놓지 않는다
           return;
         }
         case 'choice': {

@@ -27,6 +27,8 @@
       if (e.type === 'status' && !CE.byId(P.statuses, e.status) && P.statuses[0]) e.status = P.statuses[0].id;
       if (e.type === 'trap' && !CE.byId(P.traps, e.trap) && P.traps[0]) e.trap = P.traps[0].id;
       if (e.type === 'summon' && !CE.byId(P.chars, e.char)) e.char = (P.chars.find(c => c.side === 'summon') || P.chars.find(c => c.side !== 'player') || {}).id || '';
+      // 그 종류가 쓰지 않는 값은 남겨 두지 않는다 (예: 피해 효과에 기믹 id 가 붙어 다니지 않게)
+      if (e.type !== 'status') delete e.status; if (e.type !== 'trap') delete e.trap; if (e.type !== 'summon') delete e.char;
       const cells = [h('td', null, U.sel(e, 'type', types, rer))];
       if (e.type === 'move' || e.type === 'sacrifice' || e.type === 'cleanse') cells.push(h('td'));
       else if (o.values) cells.push(h('td', null, o.values.length ? U.sel(e, 'value', o.values.map(v => [v.k, v.k + ' (' + v.v + ')']), aft) : h('span', { className: 'hint' }, '수치를 먼저 추가')));
@@ -44,7 +46,7 @@
     box.appendChild(t);
     box.appendChild(U.btn('+ 효과 추가', () => {
       const first = types[0][0];
-      list.push({ type: first, value: o.values && o.values[0] ? o.values[0].k : 0, n: 1, target: TARGETS[first] ? TARGETS[first][0][0] : '', status: P.statuses[0] ? P.statuses[0].id : '', trap: P.traps[0] ? P.traps[0].id : '', char: (P.chars.find(c => c.side === 'summon') || {}).id || '' });
+      list.push({ type: first, value: o.values && o.values[0] ? o.values[0].k : 0, n: 1, target: TARGETS[first] ? TARGETS[first][0][0] : '' }); // 기믹·덫·소환 대상은 그 종류를 골랐을 때 채워진다
       ed.touch(); ed.render();
     }, 'mini'));
     return box;
@@ -159,7 +161,7 @@
       }, 'bad')));
 
     f.appendChild(h('h3', null, '기본'));
-    f.appendChild(U.row('이름', U.txt(c, 'name', { after: upd, attrs: { onchange: () => ed.render() } })));
+    f.appendChild(U.row('이름', U.txt(c, 'name', { after: upd, attrs: { onchange: () => { if (!String(c.name || '').trim()) { c.name = '이름 없는 카드'; ed.touch(); U.status('카드 이름은 비울 수 없습니다', 'bad'); } ed.render(); } } })));
     const folders = h('datalist', { id: 'folders' }, [...new Set(P.cards.map(k => k.folder || '기본'))].map(v => h('option', { value: v })));
     f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('span', { className: 'lbl' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders', onchange: () => ed.render() } }), folders));
     f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, { after: () => {
@@ -169,7 +171,7 @@
       if (fresh && c.type === 'guard') { c.values = [{ k: '방어', v }]; c.text = '방어 {방어}을 얻는다'; c.effects = [{ type: 'block', value: '방어', target: 'self' }]; c.reach = [[0, 0]]; c.area = [[0, 0]]; }
       if (fresh && c.type === 'skill') { c.values = [{ k: '회복', v }]; c.text = '체력 {회복} 회복'; c.effects = [{ type: 'heal', value: '회복', target: 'self' }]; c.reach = [[0, 0]]; c.area = [[0, 0]]; }
       ed.render();
-    } }), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
+    } }), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: () => { c.cost = Math.round(Number(c.cost) || 0); upd(); }, attrs: { onblur: (e) => { e.target.value = c.cost; } } }), // 코스트는 정수만
       U.chk(c, 'reward', '전투 보상에 나옴', { def: true })));
     f.appendChild(U.row('디자인', U.pick(c, 'style', P.cardStyles, { none: '(등급·기본 디자인을 따름)', after: upd }), U.btn('디자인 고치기', () => { const st = CE.byId(P.cardStyles, c.style) || CE.byId(P.cardStyles, (CE.byId(P.rarities, c.rarity) || {}).style) || CE.byId(P.cardStyles, P.settings.cardStyle); if (st) ed.sel.cstyle = st.id; view.sub = 'style'; ed.render(); }, 'mini', '이 카드에 쓰이는 디자인(틀)을 고치러 갑니다. 없으면 새로 만드세요')));
     f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' }), P.elements.length ? [h('span', { className: 'lbl' }, '속성'), U.pick(c, 'element', P.elements, { none: '(쓰는 캐릭터의 속성)' })] : null));
@@ -193,7 +195,14 @@
       vt.appendChild(h('tr', null, h('td', null, nameIn), h('td', null, U.num(v, 'v', { after: upd })),
         h('td', null, U.num(c.upgrade, v.k, { blank: true, ph: i === 0 ? '자동 ' + CE.upInc(Object.assign({}, c, { upgrade: {} }), v.k) : '0' })),
         h('td', null, U.btn('문구에 넣기', () => insert('{' + v.k + '}'), 'mini')),
-        h('td', null, U.btn('✕', () => { c.values.splice(i, 1); delete c.upgrade[v.k]; ed.touch(); ed.render(); }, 'mini bad'))));
+        h('td', null, U.btn('✕', async () => { // 수치를 지우면 그 수치를 쓰던 문구의 {이름}과 효과도 함께 정리한다 (남겨 두면 게임에서 빨간 {이름}과 0짜리 효과가 된다)
+          const inText = c.text.includes('{' + v.k + '}'), efs = c.effects.filter(ef => ef.value === v.k);
+          if ((inText || efs.length) && !await U.sure('수치 "' + v.k + '"을(를) 지우면 ' + [inText ? '능력 문구의 {' + v.k + '}' : '', efs.length ? '이 수치를 쓰는 효과 ' + efs.length + '개' : ''].filter(Boolean).join('와 ') + '도 함께 지워집니다. 계속할까요?')) return;
+          c.values.splice(i, 1); delete c.upgrade[v.k];
+          c.text = c.text.split('{' + v.k + '}').join('').replace(/ {2,}/g, ' ');
+          c.effects = c.effects.filter(ef => ef.value !== v.k);
+          ed.touch(); ed.render();
+        }, 'mini bad'))));
     });
     f.appendChild(vt);
     f.appendChild(U.btn('+ 수치 추가', async () => {
