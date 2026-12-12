@@ -67,7 +67,9 @@
       if (cur) list.appendChild(U.row('폴더', U.folderInput(cur, 'folder', P.dialogs)));
       list.appendChild(h('div', { className: 'hint', style: 'margin-top:10px' }, '대화 장면은 배경·인물·대사를 묶은 한 편의 대화입니다.\n\n트는 방법\n· 맵 이벤트 탭 → 맵 정보 → "입장대화"\n· NPC 이벤트 명령 "대화 장면 재생"\n· 코드 api.playDialog(\'id\')\n\n목록의 찾기는 대사 내용도 찾습니다. 폴더는 끌어다 놓아 옮깁니다.\n\nNPC 에게 말을 걸 때의 대화는 맵 이벤트 탭에서 NPC 를 골라 "대화 연출"로 꾸밉니다.'));
       main.appendChild(list);
-      if (!cur) return main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '대화 장면이 없습니다. "+ 대화 장면"으로 만드세요.')));
+      // 모든 대화의 기본값도 여기서 고친다 (예전에는 "화면·설정" 탭에 있었다). 장면마다의 값은 위쪽 "대화 배경·게임 시간·대화 인물"
+      const baseBox = () => { const b = h('div', null, h('h3', null, '모든 대화의 기본값')); CE.dlgStyleEdit(b, P.settings.dialog, { base: true, after: () => ed.render() }); b.appendChild(h('div', { className: 'hint' }, '장면이나 NPC 에서 "기본값"으로 둔 항목은 이 값을 따릅니다.')); return b; };
+      if (!cur) return main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '대화 장면이 없습니다. "+ 대화 장면"으로 만드세요.'), baseBox()));
 
       // 오른쪽 미리보기: 진짜 게임 화면 위에 이 대화를 튼다
       const cv = h('canvas', { style: 'width:100%;border:1px solid var(--line);background:#000;cursor:pointer' });
@@ -128,6 +130,7 @@
         ' → 이어질 대화 ', U.pick(c, 'next', P.dialogs.filter(d => d !== cur), { none: '(끝)' }), ' 켤 스위치 ', U.txt(c, 'sw', { ph: '(없음)', cls: ' ', attrs: { style: 'width:100px' } }),
         U.btn('✕', () => { cur.choices.splice(j, 1); ed.touch(); ed.render(); }, 'mini bad'))));
       f.appendChild(U.btn('+ 선택지', () => { cur.choices.push({ label: '선택지', next: '', sw: '' }); ed.touch(); ed.render(); }, 'mini'));
+      f.appendChild(baseBox());
       main.appendChild(f);
 
       const used = usedBy(P, cur.id);

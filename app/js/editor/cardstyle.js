@@ -28,7 +28,7 @@
     };
     slotRow('게임 기본', '#aab0c8', P.settings.cardStyle, (id) => { P.settings.cardStyle = id; });
     P.rarities.forEach(r => slotRow(r.name, r.color, r.style, (id) => { r.style = id; }));
-    colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '등급 줄을 누르면 그 등급의 틀을 바로 고칩니다(없으면 기본 모양으로 하나 만들어 줍니다).\n\n카드의 모양(틀)을 통째로 새로 짭니다: 바탕·테두리, 직접 그린 틀 그림, 그리고 코스트·이름·그림·문구가 놓이는 자리와 크기·색. 디자인은 ① 카드 한 장 ② 등급 ③ 게임 기본 순서로 정해집니다. 캐릭터별·테마별로 디자인을 여러 개 만들어 두고 카드마다 골라 쓸 수 있습니다. 하나도 없으면 엔진 기본 모양입니다.'));
+    colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '등급 줄을 누르면 그 등급에 걸린 틀로 건너갑니다(없으면 기본 모양으로 하나 만들어 줍니다). 다른 틀로 바꿔 걸려면 그 틀의 "이 디자인을 쓰는 곳"에서 고릅니다.\n\n카드의 모양(틀)을 통째로 새로 짭니다: 바탕·테두리, 직접 그린 틀 그림, 그리고 코스트·이름·그림·문구가 놓이는 자리와 크기·색. 디자인은 ① 카드 한 장 ② 등급 ③ 게임 기본 순서로 정해집니다. 캐릭터별·테마별로 디자인을 여러 개 만들어 두고 카드마다 골라 쓸 수 있습니다. 하나도 없으면 엔진 기본 모양입니다.'));
   };
   CE.cardStyleForm = function (P, st) {
     const base = CE.cardStyleDefaults();
@@ -64,7 +64,6 @@
     ed.cleanup = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
 
     f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '카드 디자인'), h('span', { className: 'grow' }),
-      U.btn(P.settings.cardStyle === st.id ? '✔ 게임 기본 디자인' : '게임 기본으로 쓰기', () => { P.settings.cardStyle = P.settings.cardStyle === st.id ? '' : st.id; ed.touch(); ed.render(); }, P.settings.cardStyle === st.id ? 'on' : ''),
       U.btn('복제', () => newStyle(P, st)),
       U.btn('삭제', async () => {
         if (!await U.sure('"' + st.name + '" 디자인을 지울까요? 이 디자인을 쓰던 카드는 등급·기본 디자인으로 돌아갑니다.')) return;
@@ -104,7 +103,8 @@
     f.appendChild(U.btn('엔진 기본 배치로 되돌리기', () => { const d = CE.cardStyleDefaults(); CE.CARD_PARTS.forEach(p => { st[p[0]] = d[p[0]]; }); ed.touch(); ed.render(); }, 'mini'));
 
     f.appendChild(h('h3', null, '이 디자인을 쓰는 곳'));
-    f.appendChild(h('div', { className: 'chips' }, '등급: ', P.rarities.map(r => h('label', { className: 'chk', style: 'color:' + r.color }, h('input', { type: 'checkbox', checked: r.style === st.id, onchange: (e) => { r.style = e.target.checked ? st.id : ''; ed.touch(); ed.render(); } }), r.name))));
+    // 어느 등급·기본에 쓸지는 여기 한 곳에서만 정한다 (왼쪽 "등급별 틀"은 지금 무엇이 걸려 있는지 보여 주고 그 틀로 건너가는 목록)
+    f.appendChild(h('div', { className: 'chips' }, h('label', { className: 'chk' }, h('input', { type: 'checkbox', checked: P.settings.cardStyle === st.id, onchange: (e) => { P.settings.cardStyle = e.target.checked ? st.id : ''; ed.touch(); ed.render(); } }), '게임 기본'), ' 등급: ', P.rarities.map(r => h('label', { className: 'chk', style: 'color:' + r.color }, h('input', { type: 'checkbox', checked: r.style === st.id, onchange: (e) => { r.style = e.target.checked ? st.id : ''; ed.touch(); ed.render(); } }), r.name))));
     const mine = users(P, st).cards;
     f.appendChild(h('div', { className: 'hint' }, '카드 한 장씩 고르기: 카드 편집의 "디자인" 칸. ' + (mine.length ? '지금 이 디자인을 직접 고른 카드: ' + mine.slice(0, 12).map(c => c.name).join(', ') + (mine.length > 12 ? ' 외 ' + (mine.length - 12) + '장' : '') : '아직 직접 고른 카드는 없습니다.')));
     const folders = [...new Set(P.cards.map(c => c.folder || '기본'))].sort();
@@ -190,6 +190,16 @@
       f.appendChild(U.row(label, rg, val, U.btn('1배로', () => { C[k] = 1; ed.touch(); ed.render(); }, 'mini'), U.btn('이 화면 보기', () => { sz.view = k; mark(); restart(true); }, 'mini')));
     });
     f.appendChild(h('div', { className: 'hint' }, '배율을 움직이면 오른쪽이 그 화면으로 바뀝니다. 덱·도감은 카드 크기에 맞춰 한 쪽에 놓이는 장수가 자동으로 달라집니다.'));
+    // 카드 손맛(runtime/feel.js): 손패가 보이고 움직이는 방식 — 크기와 한 화면에서 보며 고친다 (예전에는 "화면·설정" 탭에 있었다)
+    f.appendChild(h('h3', null, '③ 카드 손맛 (손패의 모양과 조작)'));
+    const FL = S.feel, fo = { after: () => { sz.view = 'hand'; mark(); restart(); } };
+    f.appendChild(U.row('손맛 연출', U.chk(FL, 'on', '켜기 (끄면 카드가 한 줄로 서고, 눌러서 고른 뒤 대상을 눌러 씁니다)', { after: () => { sz.view = 'hand'; ed.render(); } })));
+    if (FL.on !== false) {
+      f.appendChild(U.row('손패 모양', U.sel(FL, 'hand', [['fan', '부채꼴 (양 끝이 기울고, 올린 카드가 커지며 떠오름)'], ['flat', '한 줄 (기울지 않음)']], fo)));
+      f.appendChild(U.row('카드 내기', U.chk(FL, 'drag', '끌어서 내기', fo), U.chk(FL, 'arrow', '조준 화살표', fo)));
+      f.appendChild(U.row('움직임', U.chk(FL, 'anim', '뽑기·내기·버리기 때 카드가 날아다님', fo), '빠르기', U.num(FL, 'speed', Object.assign({ min: 0.3, max: 3, step: 0.1 }, fo))));
+    }
+    f.appendChild(h('div', { className: 'hint' }, '규칙은 바뀌지 않고 보이는 것과 조작만 달라집니다.'));
     f.appendChild(h('h3', null, '카드의 모양'));
     f.appendChild(h('div', { className: 'bar' }, U.btn('카드 디자인 (틀) 고치기', () => { CE.cardSubView('style'); }, ''), h('span', { className: 'hint' }, '등급마다의 틀, 부품 자리·색·글자 크기')));
     // 오른쪽: 진짜 게임 화면

@@ -271,15 +271,18 @@
       f.appendChild(U.row('상점에 팔 때', '아이템 ', U.num(S, 'sellRate', { min: 1, max: 200 }), '% (기본 가격의)  카드 ', U.num(S, 'cardSell', { min: 0, max: 999, ph: '8' }), h('span', { className: 'hint' }, '금 × 등급 순서 (+강화 단계 × 5). 상점마다 따로 정할 수도 있음')));
       f.appendChild(U.row('인챈트 칸', U.num(S, 'enchantSlots', { min: 0, max: 12 }), h('span', { className: 'hint' }, '카드 한 장에 겹칠 수 있는 인챈트 수. 0이면 제한 없음')));
       f.appendChild(U.row('소환수 한도', U.num(S, 'maxSummons', { min: 1, max: 12 }), h('span', { className: 'hint' }, '한쪽 편이 동시에 둘 수 있는 소환수')));
-      f.appendChild(U.row('적 행동 예고', U.chk(S, 'showIntent', '적 머리 위에 다음 행동을 보여 준다', { def: true })));
       f.appendChild(h('h3', null, '전투 규칙'));
       f.appendChild(U.row('다시 뽑기', U.num(S, 'redraws', { min: 0, max: 9 }), h('span', { className: 'hint' }, '전투마다 손패를 통째로 다시 뽑을 수 있는 횟수')));
       f.appendChild(U.row('전투 중 아이템', U.num(S, 'battleItems', { min: 0, max: 9 }), h('span', { className: 'hint' }, '한 턴에 쓸 수 있는 아이템 수. 0이면 전투 중 사용 금지')));
       f.appendChild(U.row('높이 보너스', U.num(S, 'heightBonus', { min: 0, max: 20 }), h('span', { className: 'hint' }, '더 높은 층에서 때리면 피해 +이만큼. 0이면 없음')));
       f.appendChild(U.row('추락 피해', U.num(S, 'fallDamage', { min: 0, max: 50 }), h('span', { className: 'hint' }, '밀려서 2층 이상 아래로 떨어지면 층마다 이만큼. 0이면 없음')));
       f.appendChild(U.row('덫 발견 거리', U.num(S, 'detectRange', { min: 0, max: 6 }), h('span', { className: 'hint' }, '숨겨진 덫이 이 거리 안에 들면 보임')));
+      f.appendChild(U.row('설치 카드', U.chk(S, 'consumeStructs', '소모품 — 설치물에 붙어 있다가 회수해야 돌아온다', { def: true }), h('span', { className: 'lbl' }, '회수 확률'), U.num(S, 'recoverBase', { min: 0, max: 100, blank: true, ph: '50' }), '% + 민첩 1점마다 10%'));
+      f.appendChild(U.row('자동 전투', U.chk(S, 'autoBattle', '처음부터 쓸 수 있다 (끄면 "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻어야 열림)')));
+      f.appendChild(U.row('전투 범위', U.num(S, 'battleRange', { min: 2, max: 20, blank: true, ph: '6' }), h('span', { className: 'hint' }, '전투가 시작될 때 이 칸 수 안의 적만 싸움에 낀다 (멀리 있는 적은 다가오면 합류)')));
+      f.appendChild(U.row('속성 배율', '강할 때 ×', U.num(S, 'elemStrong', { min: 1, max: 5, step: 0.1 }), '약할 때 ×', U.num(S, 'elemWeak', { min: 0, max: 1, step: 0.1 })));
       // 한 칸의 크기 (runtime/core.js 의 CE.setTile)
-      f.appendChild(h('h3', null, '한 칸의 크기'));
+      f.appendChild(h('h3', null, '크기 (맵의 한 칸 · 캐릭터)'));
       const TL = S.tile = Object.assign({ w: 16, h: 16, zoom: 2 }, S.tile || {}), was = { w: TL.w, h: TL.h };
       const tileAft = { after: () => { if (!S.unitKeep) S.unitPx = TL.w; CE.setTile(P); restart(); }, attrs: { style: 'width:60px' } };
       f.appendChild(U.row('칸 그림', U.num(TL, 'w', Object.assign({ min: 4, max: 256 }, tileAft)), '×', U.num(TL, 'h', Object.assign({ min: 4, max: 256 }, tileAft)), '픽셀',
@@ -296,22 +299,20 @@
       f.appendChild(h('div', { className: 'hint' }, '한 칸에 들어가는 그림의 픽셀 수입니다. 가로·세로를 따로 정할 수 있고(예: 16×10), 나중에 20·15 등으로 바꿔도 맵·전투·에디터가 그 크기로 다시 계산됩니다. 타일 그림이 칸보다 세로로 길면 위로 솟아 보이고, 캐릭터는 그림 크기 그대로(예: 16×40 = 1:2.5) 발을 칸 바닥에 맞춰 섭니다. 칸 크기를 바꾸면 "캐릭터 기준" 픽셀도 칸 가로에 맞춰집니다.'));
       void was;
       // 적 공격 예고 · 이동 규칙 (runtime/battle.js 의 settings.telegraph)
+      f.appendChild(U.row('캐릭터 기준', '맵의 한 칸 = 캐릭터 그림', U.num(S, 'unitPx', { min: 4, max: 128 }), '픽셀', h('span', { className: 'hint' }, '캐릭터마다 따로 정할 수도 있습니다 (캐릭터 탭 → 그림 → 크기)')));
       f.appendChild(h('h3', null, '적 공격 예고 · 이동 규칙'));
       const TGS = S.telegraph = Object.assign({ on: true, stages: 3, move: 'tick', foeEvery: 1 }, S.telegraph || {});
       f.appendChild(U.row('공격 예고', U.chk(TGS, 'on', '적의 공격을 맞을 칸에 붉은 테두리로 미리 보여 준다'), h('span', { className: 'lbl' }, '단계'), U.num(TGS, 'stages', { min: 2, max: 6 }), h('span', { className: 'hint' }, '3이면 연한 붉은색 → 짙은 붉은색 → 3단계에서 타격 (예고하고 2턴 뒤)')));
+      f.appendChild(U.row('머리 위 예고', U.chk(S, 'showIntent', '적 머리 위에 다음 행동을 보여 준다', { def: true })));
       f.appendChild(U.row('이동 규칙', U.sel(TGS, 'move', [['tick', '걸음마다 — 한 칸 걷기·카드 한 장·기다리기마다 적도 한 번씩 행동 (걸으면 행동력 +1)'], ['only', '이동도 한 턴 — 이동과 카드 중 하나만 (이동하면 턴이 끝남)'], ['end', '카드를 쓴 뒤 이동할 수 있지만, 이동하면 턴이 끝남'], ['free', '자유롭게 (이동하고 카드도 씀)']])));
       f.appendChild(U.row('적의 빠르기', U.num(TGS, 'foeEvery', { min: 1, max: 5 }), h('span', { className: 'hint' }, '"걸음마다" 규칙에서 적이 내 행동 몇 번마다 한 번 움직이나 (1 = 매번, 2 = 두 번에 한 번)')));
       // 스탯 (레벨업 때 나눠 주는 점수)
-      f.appendChild(h('h3', null, '스탯 · 설치물 · 자동 전투'));
+      f.appendChild(h('h3', null, '스탯 · 정신력'));
       const STS = S.stats = Object.assign({ on: true, points: 2, str: 1, agi: 2, ap: 1, mind: 2, mindBase: 3 }, S.stats || {});
       f.appendChild(U.row('스탯', U.chk(STS, 'on', '레벨이 오르면 스탯 점수를 준다'), h('span', { className: 'lbl' }, '레벨당'), U.num(STS, 'points', { min: 0, max: 10 }), '점'));
       f.appendChild(U.row('1점의 효과', '힘 = 피해 +', U.num(STS, 'str', { min: 0, max: 10, attrs: { style: 'width:52px' } }), ' · 민첩', U.num(STS, 'agi', { min: 1, max: 10, attrs: { style: 'width:52px' } }), '점마다 이동 +1칸 · 행동력 = 최대 +', U.num(STS, 'ap', { min: 0, max: 5, attrs: { style: 'width:52px' } })));
       f.appendChild(U.row('정신력', '기본', U.num(STS, 'mindBase', { min: 0, max: 30, attrs: { style: 'width:52px' } }), ' · 1점마다 최대 +', U.num(STS, 'mind', { min: 0, max: 10, attrs: { style: 'width:52px' } }), h('span', { className: 'hint' }, '카드의 "정신력 소모"에 쓰인다. 전투가 끝나도 채워지지 않고, 회복 방식은 주인공의 성격(캐릭터 탭)에 따른다')));
-      f.appendChild(U.row('설치 카드', U.chk(S, 'consumeStructs', '소모품 — 설치물에 붙어 있다가 회수해야 돌아온다', { def: true }), h('span', { className: 'lbl' }, '회수 확률'), U.num(S, 'recoverBase', { min: 0, max: 100, blank: true, ph: '50' }), '% + 민첩 1점마다 10%'));
-      f.appendChild(U.row('자동 전투', U.chk(S, 'autoBattle', '처음부터 쓸 수 있다 (끄면 "자동 전투를 연다"가 켜진 아이템·아티팩트를 얻어야 열림)')));
-      f.appendChild(U.row('전투 범위', U.num(S, 'battleRange', { min: 2, max: 20, blank: true, ph: '6' }), h('span', { className: 'hint' }, '전투가 시작될 때 이 칸 수 안의 적만 싸움에 낀다 (멀리 있는 적은 다가오면 합류)')));
       f.appendChild(h('div', { className: 'hint' }, '예고된 칸은 그 사이에 벗어나면 맞지 않습니다. 적을 기절시키면 예고한 공격이 끊깁니다. 카드마다 "예고 단계"를 따로 줄 수 있습니다(카드 탭).'));
-      f.appendChild(U.row('속성 배율', '강할 때 ×', U.num(S, 'elemStrong', { min: 1, max: 5, step: 0.1 }), '약할 때 ×', U.num(S, 'elemWeak', { min: 0, max: 1, step: 0.1 })));
       // 난이도
       f.appendChild(h('h3', null, '난이도 (둘 이상이면 제목 화면에서 고름)'));
       S.difficulties = S.difficulties || [];
@@ -323,31 +324,19 @@
       f.appendChild(U.row('레벨업', '최대 체력 +', U.num(S, 'lvHp', { min: 0 })));
       f.appendChild(U.row('대장간', U.chk(S, 'forgeOnly', '강화·합성·인챈트는 대장간(NPC 이벤트 명령)에서만 할 수 있다')));
       f.appendChild(U.row('인챈트 떼기', '금 ', U.num(S, 'removeEnchantCost', { min: 0 })));
-      f.appendChild(U.row('화면 색', '판', U.col(S, 'panelColor', o), '강조', U.col(S, 'accentColor', o)));
-      f.appendChild(U.row('게임 창', U.num(S, 'winW', { min: 640, max: 3840, step: 10, ph: '1280' }), '×', U.num(S, 'winH', { min: 360, max: 2160, step: 10, ph: '720' }), U.chk(S, 'fullscreen', '전체 화면으로 시작'), U.chk(S, 'pixelPerfect', '정수 배율만 (픽셀 또렷하게)')));
-      f.appendChild(U.row('배경음', '제목', U.pick(S, 'titleBgm', P.music), '탐험', U.pick(S, 'fieldBgm', P.music), '전투', U.pick(S, 'battleBgm', P.music)));
       // 방 방식 전투 (runtime/rooms.js) · 화면 선명도
       f.appendChild(h('h3', null, '탐험 모드 · 전투 모드'));
       f.appendChild(U.row('모드 전환', U.chk(S, 'modes', '전투 중 탐험 모드로 바꿀 수 있다 (카드를 못 쓰는 대신 기믹·문을 쓸 수 있음)', { def: true, after: () => ed.render() })));
       if (S.modes !== false) f.appendChild(U.row('전환 벌칙', '탐험 모드로 바꾸면', U.num(S, 'modeLock', { min: 0, max: 99 }), '턴 동안 전투 모드로 못 돌아온다', h('span', { className: 'lbl' }, '탐험 모드 이동'), '+', U.num(S, 'exploreMove', { min: 0, max: 9 }), '칸'));
-      f.appendChild(h('h3', null, '선명도 · 크기'));
+      f.appendChild(h('h3', null, '화면 (색 · 창 · 선명도)'));
+      f.appendChild(U.row('화면 색', '판', U.col(S, 'panelColor', o), '강조', U.col(S, 'accentColor', o)));
+      f.appendChild(U.row('게임 창', U.num(S, 'winW', { min: 640, max: 3840, step: 10, ph: '1280' }), '×', U.num(S, 'winH', { min: 360, max: 2160, step: 10, ph: '720' }), U.chk(S, 'fullscreen', '전체 화면으로 시작'), U.chk(S, 'pixelPerfect', '정수 배율만 (픽셀 또렷하게)')));
       f.appendChild(U.row('그림 방식', U.sel(S, 'smooth', [['', '픽셀 그대로 (도트 그림)'], ['1', '부드럽게 (고해상도 일러스트)']], { after: () => restart() }), h('span', { className: 'hint' }, '가져온 그림(에셋)을 늘이거나 줄일 때의 기본값. 에셋 탭에서 그림마다 따로 정할 수 있어 도트와 일러스트를 섞어 쓸 수 있습니다. 직접 찍은 픽셀아트는 늘 픽셀 그대로입니다')));
       f.appendChild(U.row('화면 선명도', U.sel(S, 'hires', [[1, '1배 (640×360, 예전 방식)'], [2, '2배 (1280×720)'], [3, '3배 (1920×1080) — 권장'], [4, '4배 (2560×1440)']], { num: true, after: () => restart() }), h('span', { className: 'hint' }, '기울어진 카드·작은 글씨가 뭉개지지 않게 속 해상도를 올립니다')));
-      f.appendChild(U.row('캐릭터 기준', '맵의 한 칸 = 캐릭터 그림', U.num(S, 'unitPx', { min: 4, max: 128 }), '픽셀', h('span', { className: 'hint' }, '캐릭터마다 따로 정할 수도 있습니다 (캐릭터 탭 → 그림 → 크기)')));
       if (CE.fxForm) f.appendChild(CE.fxForm(S, restart)); // 연출: 타격 정지·흔들림·조각 (editor/fx.js)
-      // 카드 손맛 (runtime/feel.js)
-      f.appendChild(h('h3', null, '카드 손맛'));
-      const FL = S.feel, fo = { after: () => restart() };
-      f.appendChild(U.row('손맛 연출', U.chk(FL, 'on', '켜기 (끄면 카드가 한 줄로 서고, 눌러서 고른 뒤 칸을 눌러 씁니다)', { after: () => { restart(); ed.render(); } })));
-      if (FL.on !== false) {
-        f.appendChild(U.row('손패 모양', U.sel(FL, 'hand', [['fan', '부채꼴 (양 끝이 기울고, 올린 카드가 커지며 떠오름)'], ['flat', '한 줄 (기울지 않음)']], fo)));
-        f.appendChild(U.row('카드 내기', U.chk(FL, 'drag', '끌어서 내기 (카드를 잡아 위로 끌어 올려 놓으면 사용)', fo), U.chk(FL, 'arrow', '조준 화살표', fo)));
-        f.appendChild(U.row('움직임', U.chk(FL, 'anim', '뽑기·내기·버리기 때 카드가 날아다님', fo), '빠르기', U.num(FL, 'speed', Object.assign({ min: 0.3, max: 3, step: 0.1 }, fo))));
-      }
-      f.appendChild(h('div', { className: 'hint' }, '전투에서 카드를 다루는 느낌입니다. 규칙은 바뀌지 않고 보이는 것과 조작만 달라집니다.'));
-      f.appendChild(h('h3', null, '대화 연출 기본값'));
-      CE.dlgStyleEdit(f, S.dialog, { base: true, after: () => ed.render() });
-      f.appendChild(h('div', { className: 'hint' }, '모든 대화의 기본 모습입니다. NPC 마다(맵 탭), 대화 장면마다(대화 탭) 따로 바꿀 수 있습니다.'));
+      // 한 가지는 한 화면에서만 고친다: 카드 손맛은 카드 탭 "카드 크기·화면", 대화 기본값은 대화 탭, 배경음은 소리 탭으로 옮겼다
+      f.appendChild(h('h3', null, '다른 탭으로 옮긴 설정'));
+      f.appendChild(h('div', { className: 'bar' }, U.btn('카드 손맛 → 카드 탭 "카드 크기·화면"', () => CE.cardSubView('size'), 'mini'), U.btn('대화 연출 기본값 → 대화 탭', () => { ed.tab = 'dialogs'; ed.render(); }, 'mini'), U.btn('배경음 (제목·탐험·전투) → 소리 탭', () => { ed.tab = 'sound'; ed.render(); }, 'mini'), U.btn('카드 대전 규칙 → 대전·진행 탭', () => { ed.tab = 'duels'; ed.render(); }, 'mini')));
       const block = (key, label) => {
         const sc = SC[key] || (SC[key] = {});
         f.appendChild(h('h3', null, label, ' ', U.btn('미리보기', () => { show.scene = ed.sel.screen = key; restart(); }, 'mini')));

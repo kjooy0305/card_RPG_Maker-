@@ -117,6 +117,10 @@
         P.sounds.map(e => U.item(s.snd === 's:' + e.id, () => { s.snd = 's:' + e.id; CE.Audio.play(e); ed.render(); }, '♪ ', e.name))));
       list.appendChild(U.group('배경음', P.music.length, () => { const e = { id: CE.uid('bgm'), name: '새 배경음', bpm: 120, wave: 'square', vol: 0.18, tracks: ['C4 E4 G4 E4 C4 E4 G4 -', 'C2 - - - G2 - - -'] }; P.music.push(e); s.snd = 'm:' + e.id; ed.touch(); ed.render(); },
         P.music.map(e => U.item(s.snd === 'm:' + e.id, () => { s.snd = 'm:' + e.id; ed.render(); }, '♫ ', e.name))));
+      // 배경음을 어디에 틀지도 여기서 정한다 (예전에는 "화면·설정" 탭에 있었다)
+      list.appendChild(h('h3', { style: 'margin:14px 0 4px' }, '어디서 어떤 배경음을'));
+      [['titleBgm', '제목'], ['fieldBgm', '탐험'], ['battleBgm', '전투']].forEach(q => list.appendChild(h('div', { className: 'row' }, h('label', null, q[1]), U.pick(P.settings, q[0], P.music))));
+      list.appendChild(h('div', { className: 'hint' }, '맵마다 다른 배경음은 맵 이벤트 탭의 맵 정보에서, 대전·진행마다 다른 음악은 대전·진행 탭에서 고릅니다.'));
       main.appendChild(list);
       const f = h('div', { className: 'col form' });
       const id = s.snd.slice(2), sf = s.snd[0] === 's' && CE.byId(P.sounds, id), mu = s.snd[0] === 'm' && CE.byId(P.music, id);
@@ -145,7 +149,8 @@
       const side = h('div', { className: 'col side' });
       side.appendChild(h('h3', null, '언제 어떤 효과음을 낼까'));
       SFX_EVENTS.forEach(ev => side.appendChild(h('div', { className: 'row' }, h('label', null, ev[1]), U.pick(P.settings.sfx, ev[0], P.sounds), U.btn('▶', () => CE.Audio.sfx(P, P.settings.sfx[ev[0]]), 'mini'))));
-      side.appendChild(h('div', { className: 'hint' }, '카드마다 다른 소리는 이펙트에 소리를 정해 두면 됩니다. 배경음은 "화면·설정" 탭과 맵 정보에서 고릅니다.'));
+      side.appendChild(h('div', { className: 'hint' }, '카드마다 다른 소리는 이펙트에 소리를 정해 두면 됩니다.'));
+
       if (!mu) main.appendChild(side); // 배경음을 고쳤을 때는 시퀀서가 넓게 쓰도록 오른쪽 칸을 접는다
     }
   };

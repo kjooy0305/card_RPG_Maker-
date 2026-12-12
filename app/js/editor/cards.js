@@ -67,7 +67,7 @@
         const used = P.cards.filter(c => c.rarity === r.id).length;
         t.appendChild(h('tr', null,
           h('td', null, U.col(r, 'color')), h('td', null, U.txt(r, 'name', { cls: ' ' })),
-          h('td', null, '확률 ', U.num(r, 'weight', { min: 0 })), h('td', null, U.pick(r, 'style', P.cardStyles, { none: '(기본 디자인)' })), h('td', { style: 'color:var(--dim)' }, used + '장'),
+          h('td', null, '확률 ', U.num(r, 'weight', { min: 0 })), h('td', { style: 'color:var(--dim)' }, '틀: ' + ((CE.byId(P.cardStyles, r.style) || {}).name || '기본')), h('td', { style: 'color:var(--dim)' }, used + '장'),
           h('td', null, U.btn('▲', () => { if (i) { P.rarities.splice(i - 1, 0, P.rarities.splice(i, 1)[0]); ed.touch(); draw(); } }, 'mini'),
             U.btn('삭제', () => { if (used) return U.status('이 등급을 쓰는 카드가 ' + used + '장 있어서 지울 수 없습니다', 'bad'); if (P.rarities.length > 1) { P.rarities.splice(i, 1); ed.touch(); draw(); } }, 'mini bad'))));
       });
