@@ -50,7 +50,7 @@
         f.appendChild(U.row('종류', U.sel(fx, 'kind', KINDS, { after: () => ed.render() })));
         f.appendChild(U.row('장면 간격', U.num(fx, 'frameMs', { min: 20, max: 500, step: 10 }), h('span', { className: 'hint' }, '밀리초 (작을수록 빠름)')));
         f.appendChild(U.row('소리', U.pick(fx, 'sound', P.sounds), U.btn('▶', () => CE.Audio.sfx(P, fx.sound), 'mini')));
-        f.appendChild(U.row('화면 흔들림', U.chk(fx, 'shake', '맞을 때 화면을 흔든다')));
+        f.appendChild(U.row('화면 흔들림', U.chk(fx, 'shake', '맞을 때 화면을 흔든다'), h('span', { className: 'hint' }, '이 이펙트가 흔드는지만 정합니다. 흔들림 전체의 세기는 화면·설정 › 연출 (타격감)')));
         const fl = { on: !!fx.flash, color: fx.flash || '#ffffff' };
         f.appendChild(U.row('화면 번쩍임', U.chk(fl, 'on', '사용', { after: () => { fx.flash = fl.on ? fl.color : ''; } }), U.col(fl, 'color', { after: () => { if (fl.on) fx.flash = fl.color; } })));
         f.appendChild(h('h3', null, '장면 (왼쪽부터 차례로 재생)'));

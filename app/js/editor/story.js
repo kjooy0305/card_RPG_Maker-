@@ -329,7 +329,7 @@
     R.steps.forEach((list, i) => {
       const show = list.filter(important); if (!show.length) return;
       const ch = { id: CE.uid('ch'), name: (i + 1) + '단계', note: '', beats: [] };
-      show.forEach(n => ch.beats.push({ id: CE.uid('bt'), text: ((n.map && nm(P.maps, n.map) + ' — ') || '') + (n.name || KIND[n.kind]) + ': ' + n.gives.filter(gv => !gv.quiet).map(gv => gv.label).join(', '), note: n.sum ? '“' + short(n.sum, 80) + '”' : '', status: 'done', sw: (n.gives.find(gv => gv.kind === 'sw') || { f: '' }).f.replace(/^sw:/, ''), map: n.map || '', quest: (n.gives.find(gv => /^q:/.test(gv.f || '')) || { f: '' }).f.replace(/^q:/, ''), dialog: (n.gives.find(gv => /^seen:/.test(gv.f || '')) || { f: '' }).f.replace(/^seen:/, '') }));
+      show.forEach(n => ch.beats.push({ id: CE.uid('bt'), text: ((n.map && nm(P.maps, n.map) + ' — ') || '') + (n.name || KIND[n.kind]) + ': ' + n.gives.filter(gv => !gv.quiet).map(gv => gv.label).join(', '), note: '', status: 'done', sw: (n.gives.find(gv => gv.kind === 'sw') || { f: '' }).f.replace(/^sw:/, ''), map: n.map || '', quest: (n.gives.find(gv => /^q:/.test(gv.f || '')) || { f: '' }).f.replace(/^q:/, ''), dialog: (n.gives.find(gv => /^seen:/.test(gv.f || '')) || { f: '' }).f.replace(/^seen:/, '') }));
       s.chapters.push(ch); made++;
     });
     view.sub = 'outline'; view.ch = null; ed.touch(); ed.render();
@@ -352,7 +352,7 @@
             U.btn('▲', () => move(ch.beats, bi, -1), 'mini'), U.btn('▼', () => move(ch.beats, bi, 1), 'mini'), U.btn('✕', () => { ch.beats.splice(bi, 1); ed.touch(); ed.render(); }, 'mini bad')),
           h('div', { className: 'bar', style: 'margin-top:3px' }, h('span', { className: 'lbl' }, '끝나면 켜지는 스위치'), U.txt(b, 'sw', { cls: ' ', ph: '(없음)', attrs: { onchange: () => ed.render() } }),
             h('span', { className: 'lbl' }, '퀘스트'), U.pick(b, 'quest', P.quests, { after: () => ed.render() }), h('span', { className: 'lbl' }, '대화'), U.pick(b, 'dialog', P.dialogs, { after: () => ed.render() }), h('span', { className: 'lbl' }, '맵'), U.pick(b, 'map', P.maps, { after: () => ed.render() })),
-          h('div', { className: 'bar', style: 'margin-top:3px' }, U.txt(b, 'note', { ph: '메모 (대사 초안, 연출 생각…)' })),
+          h('div', { className: 'bar', style: 'margin-top:3px' }, U.txt(b, 'note', { ph: '메모 (연출 생각, 할 일) — 대사는 여기 적지 말고 대화 탭에서 쓰고 위 "대화"에 이어 두세요' })),
           stt.rows.length ? h('div', { style: 'margin-top:2px' }, stt.rows.map(r => chip(r.text, r.ok ? '#7dff8a' : '#ff7a7a', r.go))) : ''));
       });
       box.appendChild(h('div', { className: 'bar', style: 'padding-left:14px;margin-top:4px' }, U.btn('+ 장면', () => { ch.beats.push({ id: CE.uid('bt'), text: '', note: '', status: '', sw: '', quest: '', dialog: '', map: '' }); ed.touch(); ed.render(); }, 'mini')));
