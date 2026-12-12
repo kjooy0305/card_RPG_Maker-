@@ -20,7 +20,7 @@
     // 본체에 딸린 몸(조각·마디) 하나를 만든다. 스스로 걷지 않고, 쓰러져도 보상이 없다
     function part(head, x, y, name) {
       const B = G.battle, c = X.mkUnit(head.def, x, y, 'enemy');
-      c.name = head.name + ' ' + name; c.fixed = true; c.gold = 0; c.exp = 0; c.st = {}; c.aiOver = 'guard'; c.spawnT = X.now; c.face = head.face;
+      c.name = head.name + ' ' + name; c.fixed = true; c.bodyOf = head; c.gold = 0; c.exp = 0; c.st = {}; c.aiOver = 'guard'; c.spawnT = X.now; c.face = head.face;
       G.units.push(c);
       if (B && !B.units.includes(c)) B.units.push(c);
       return c;
@@ -136,7 +136,7 @@
     X.bossDied = function (u) {
       if (u.cellOf && u.cellOf.gi) return void alive(u.cellOf);
       if (!u.gi) return;
-      u.gi.parts.forEach(c => { if (c.alive) { c.alive = false; X.float(c, '소멸', '#bfe9ff'); } });
+      u.gi.parts.forEach(c => { if (c.alive) X.slay(c, '소멸'); });
       u.gi.parts = [];
     };
     X.bossRound = async function (B) { B.units.forEach(u => { if (u.alive && u.gi && u.gi.kind === 'worm') sync(u); }); return false; };

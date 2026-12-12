@@ -109,6 +109,16 @@
       return 1;
     };
     // o: { noTrigger, element(공격 속성), flat(보정 없이 그대로) }
+    // 피해 말고 다른 까닭(희생·소환 수명·스포너가 거둬 감·보스 소멸)으로 쓰러질 때의 공통 뒷정리: 집중 대상·예고 취소, "쓰러질 때" 기믹, unitDied
+    X.slay = function (u, text, src, extra) {
+      if (!u || !u.alive) return;
+      u.alive = false;
+      if (text) X.float(u, text, '#bfe9ff');
+      if (G.battle && G.battle.focus === u) G.battle.focus = null;
+      if (G.battle) X.cancelTele(u);
+      X.fire(u, 'death', { other: null });
+      X.emit('unitDied', Object.assign({ unit: u, source: src || null }, extra || {}));
+    };
     X.dealDamage = function (src, tgt, amt, o) {
       if (!tgt || !tgt.alive) return 0;
       if (tgt.invul) { X.float(tgt, '무적', '#aab0c8'); return 0; }
@@ -141,8 +151,8 @@
         if (tgt.side === 'enemy') {
           const gd = Number(tgt.gold != null ? tgt.gold : tgt.def.gold) || 0, xp = Number(tgt.exp != null ? tgt.exp : tgt.def.exp) || 0;
           if (G.battle) { G.battle.gold += gd; G.battle.exp += xp; } else { if (gd) X.addGold(gd); if (xp) X.addExp(xp); }
-          if (tgt.def.id) X.questEvent('kill', tgt.def.id, 1);
-          if (tgt.def.relicDrop && G.battle) G.battle.relicDrop = true;
+          if (tgt.def.id && !tgt.bodyOf) X.questEvent('kill', tgt.def.id, 1); // 보스의 몸 조각(bodyOf)은 본체가 아니다: 처치 퀘스트·아티팩트 드롭 없음
+          if (tgt.def.relicDrop && !tgt.bodyOf && G.battle) G.battle.relicDrop = true;
           if (tgt.spawner) X.spawnerDied(tgt);
         }
         if (G.battle && G.battle.focus === tgt) G.battle.focus = null;
@@ -156,7 +166,7 @@
         X.checkGates();
       } else {
         if (!o.noTrigger) X.fire(tgt, 'hurt', { other: real0 ? src : null });
-        X.checkPhase(tgt);
+        if (!tgt.bodyOf) X.checkPhase(tgt);
         if (tgt === G.player && real > 0) X.relicFire('hurt');
       }
       return real;
@@ -218,7 +228,7 @@
         if (d && d.kind === 'trigger' && (d.decay || 'turn') !== 'turn') continue;
         if (--u.st[id] <= 0) expire(u, id);
       }
-      if (u.alive && u.summoned && u.life > 0 && --u.life <= 0) { u.alive = false; X.float(u, '사라짐', '#bfe9ff'); }
+      if (u.alive && u.summoned && u.life > 0 && --u.life <= 0) X.slay(u, '사라짐', null, { expired: true });
     }
     // 보스 단계: 체력이 정해 둔 %(at) 아래로 내려가면 한 번씩 발동
     X.checkPhase = function (u) {
@@ -350,7 +360,7 @@
       B.energy--;
       const ok = X.rand(1, 100) <= X.recoverChance();
       removeTrap(t);
-      if (ok) { keepWear(t); B.hand.push(t.card); tfloat(t, '회수 성공', '#7dff8a'); X.sfx('card'); }
+      if (ok) { keepWear(t); B.hand.push(t.card); if (!G.deck.includes(t.card)) G.deck.push(t.card); tfloat(t, '회수 성공', '#7dff8a'); X.sfx('card'); } // 덱에도 되돌린다 (다시 설치하면 그때 또 빠진다)
       else { tfloat(t, '회수 실패 — 부서졌다', '#ff8d8d'); X.sfx('die'); }
       X.blog('설치물 회수 ' + (ok ? '성공' : '실패') + ': ' + t.def.name + ' (확률 ' + X.recoverChance() + '%)');
       refreshMove();
@@ -504,7 +514,7 @@
         else if (e.type === 'summon') c.cells.forEach(p => X.summon(e.char, p[0], p[1], u, n));
         else if (e.type === 'sacrifice') { // 범위 안의 내 소환수를 바친다. 뒤 효과에서 "바친 수마다"로 쓸 수 있다
           const inC = c.cells.map(p => X.unitAt(p[0], p[1])).filter(o => o && o.summoned && !X.hostile(u, o));
-          inC.forEach(o => { o.alive = false; X.float(o, '희생', '#d7a8ff'); X.fire(o, 'death', { other: null }); X.emit('unitDied', { unit: o, source: u, sacrificed: true }); });
+          inC.forEach(o => X.slay(o, '희생', u, { sacrificed: true }));
           c.sac = (c.sac || 0) + inC.length;
         }
         else if (e.type === 'cleanse') tg.forEach(t => { t.st = {}; X.float(t, '정화', '#bfe9ff'); });
@@ -542,8 +552,8 @@
       G.scene = 'battle';
       X.toast('전투 시작!', UI.accent); X.sfx('battle');
       X.emit('battleStart', { battle: B });
-      X.relicFire('battleStart');
       playerTurn();
+      if (G.battle === B) { X.relicFire('battleStart'); refreshMove(); } // 첫 턴의 행동력·손패·방어가 정해진 뒤에 얹는다 (먼저 발동하면 덮어써져 효과가 없었다)
     };
     X.drawCards = function (n) {
       const B = G.battle; if (!B) return;
@@ -579,7 +589,11 @@
       B.units.forEach(u => { u.skillN = 0; }); // 동료 연계 스킬: 턴마다 다시
       // 탐험 모드(rooms.js): 카드를 뽑지 않고 더 멀리 움직인다. 전투 모드로 돌아갈 수 있을 때까지 남은 턴이 줄어든다
       if (B.mode === 'explore') { if (B.modeLock > 0) B.modeLock--; if (B.movePts > 0) B.movePts += Math.max(0, Number(S.exploreMove) || 0); }
-      else if (tk && B.round > 1) { if (!B.hand.length) X.drawCards(X.rule('handSize', 5) + bo.hand); } // 손패를 다 쓰면 새로 뽑는다
+      else if (tk && B.round > 1) { // 손패를 다 쓰면 새로 뽑는다. 남은 카드가 모두 "지금 형편으로는 영영 낼 수 없는"(행동력 최대치보다 비싸거나 정신력이 모자란) 카드여도 버리고 새로 뽑는다 — 안 그러면 덱이 돌지 않아 전투가 막힌다
+        const dead = (c) => CE.instCost(P, c) > B.energyMax || (Number(c.def.mind) || 0) > X.mind();
+        if (B.hand.length && B.hand.every(dead)) { B.discard.push(...B.hand); B.hand = []; X.toast('낼 수 있는 카드가 없어 손패를 새로 뽑는다', '#8fd3ff'); }
+        if (!B.hand.length) X.drawCards(X.rule('handSize', 5) + bo.hand);
+      }
       else X.drawCards(Math.max(0, X.rule('handSize', 5) + bo.hand - B.hand.length));
       X.emit('turnStart', { unit: p, battle: B });
       X.relicFire('turnStart');
@@ -620,6 +634,7 @@
         G.units.forEach(u => { if (u.alive && u.side === 'enemy' && !u.invul && !B.units.includes(u) && man(u, G.player) <= (Number(u.def.aggro) || 4)) joinBattle(u); });
         if (Number(S.maxRounds) > 0 && B.round >= Number(S.maxRounds) * (tk ? 5 : 1)) { G.battle = null; G.last = { rounds: B.round, hp: G.player.hp, stats: B.stats || {}, lost: true, timeout: true }; X.endGame(false); return; }
         again = G.battle === B;
+      } catch (e) { X.fail('상대 차례', e); again = G.battle === B; // 스크립트·예고 fn 의 오류로 턴이 멈추지 않게: 남은 행동은 건너뛰고 내 턴으로 넘긴다
       } finally { X.lock--; }
       if (again) playerTurn();
     };
@@ -883,7 +898,15 @@
         if (!u.alive || u.side !== 'enemy') continue;
         if (u.spawner) { u.intent = null; continue; }
         if (X.stacks(u, 'stun') > 0) { u.intent = { stun: true }; continue; }
-        const dmgOf = (def) => { const de = def && def.effects.find(e => e.type === 'damage'); return de ? CE.cardValue(def, de.value) + X.stacks(u, 'power') + (u.atk || 0) : 0; };
+        // 표시하는 피해 = 실제 계산(dealDamage)과 같은 순서: 힘·공격 보정 → 주인공의 취약 → 속성 → 난이도 → 맵 배율
+        const dmgOf = (def) => {
+          const de = def && def.effects.find(e => e.type === 'damage'); if (!de) return 0;
+          let v = CE.cardValue(def, de.value) + X.stacks(u, 'power') + (u.atk || 0) + X.stacks(G.player, 'vuln');
+          v *= X.elemMult(def.element || u.def.element || '', G.player.def.element);
+          if (X.diff()) v *= (Number(X.diff().dmg) || 100) / 100;
+          if (Number(G.map.foeDmg) > 0) v *= Number(G.map.foeDmg) / 100;
+          return Math.max(0, Math.round(v));
+        };
         const tl = B.tele.find(t => t.src === u && !t.free);
         if (tl) { u.intent = { def: tl.def, dmg: dmgOf(tl.def), tele: true, left: tl.n - tl.stage, cells: tl.cells }; continue; } // 이미 예고한 공격: 타격까지 남은 턴
         if (X.bossIntent && X.bossIntent(u)) continue;
@@ -892,7 +915,7 @@
         else if (!pl.def) u.intent = { go: true };
         else {
           const de = pl.def.effects.find(e => e.type === 'damage');
-          u.intent = { def: pl.def, dmg: de ? CE.cardValue(pl.def, de.value) + X.stacks(u, 'power') + (u.atk || 0) : 0, cells: areaOf(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
+          u.intent = { def: pl.def, dmg: de ? dmgOf(pl.def) : 0, cells: areaOf(pl.def, pl.node.x, pl.node.y, pl.tx, pl.ty, u.face) };
         }
       }
     };

@@ -156,6 +156,7 @@
     P.sprites.forEach(s => { if (s.frames && !s.frames.length) delete s.frames; });
     CE.setTile(P); // 칸 크기(settings.tile)를 화면 계산에 반영
     // 개발 모드(settings.mode): full = 맵을 돌아다니는 게임(카드 대전도 섞어 쓸 수 있다) · card = 맵 없이 카드 대전과 진행만으로 만드는 게임
+    if (!P.settings.saveId) P.settings.saveId = Math.random().toString(36).slice(2, 10);
     P.settings.mode = P.settings.mode === 'card' ? 'card' : 'full';
     P.settings.duelRule = P.settings.duelRule === 'same' ? 'same' : 'turn';
     P.settings.card = Object.assign({ w: 84, h: 116, hand: 1, reward: 1, deck: 1, codex: 1, pack: 1 }, P.settings.card || {});
@@ -517,10 +518,17 @@
     const art = st.art, sp = CE.byId(P.sprites, def.art);
     if (art.show) {
       if (art.bg) { ctx.fillStyle = art.bg; ctx.fillRect(x + art.x, y + art.y, art.w, art.h); }
-      if (sp) { const sc = Math.max(1, Math.floor(Math.min((art.w - 2) / sp.w, (art.h - 2) / sp.h))); CE.drawSprite(ctx, sp, x + art.x + ((art.w - sp.w * sc) >> 1), y + art.y + ((art.h - sp.h * sc) >> 1), sc, false, CE.animFrame(sp, o.now)); }
+      if (sp) { // 픽셀 그림은 정수 배로 또렷하게, 칸보다 큰 그림·고해상도 일러스트는 칸에 꼭 맞게 부드럽게 줄여서. 어느 쪽이든 칸 밖으로 넘치지 않는다
+        const fit = Math.min((art.w - 2) / sp.w, (art.h - 2) / sp.h), hi = !!(CE.smoothOf && CE.smoothOf(sp)), sc = fit >= 1 && !hi ? Math.floor(fit) : fit;
+        const dw = sp.w * sc, dh = sp.h * sc, dx = x + art.x + (art.w - dw) / 2, dy = y + art.y + (art.h - dh) / 2, fr = CE.animFrame(sp, o.now);
+        ctx.save(); ctx.beginPath(); ctx.rect(x + art.x, y + art.y, art.w, art.h); ctx.clip();
+        if (sc === Math.floor(sc)) CE.drawSprite(ctx, sp, Math.round(dx), Math.round(dy), sc, false, fr);
+        else { const dr = () => ctx.drawImage(CE.spriteCanvas(sp, fr), dx, dy, dw, dh); if (CE.withSmooth) CE.withSmooth(ctx, true, dr); else dr(); }
+        ctx.restore();
+      }
     }
     const fr = CE.byId(P.sprites, st.frame); // 직접 그린 전체 틀 그림: 바탕·카드 그림 위, 글자 아래
-    if (fr) ctx.drawImage(CE.spriteCanvas(fr, CE.animFrame(fr, o.now)), x, y, V.CW, V.CH);
+    if (fr) { const dr = () => ctx.drawImage(CE.spriteCanvas(fr, CE.animFrame(fr, o.now)), x, y, V.CW, V.CH); if (CE.withSmooth) CE.withSmooth(ctx, !!(CE.smoothOf && CE.smoothOf(fr)), dr); else dr(); } // 고해상도 틀은 부드럽게 줄여 그린다
     const c = st.cost;
     if (c.show) {
       if (c.shape === 'round') { ctx.fillStyle = '#10121a'; ctx.fillRect(x + c.x + 1, y + c.y - 1, c.w - 2, c.h + 2); ctx.fillRect(x + c.x - 1, y + c.y + 1, c.w + 2, c.h - 2); ctx.fillStyle = c.bg; ctx.fillRect(x + c.x + 1, y + c.y, c.w - 2, c.h); ctx.fillRect(x + c.x, y + c.y + 1, c.w, c.h - 2); }
@@ -606,7 +614,7 @@
       UI: { panel: S.panelColor || '#161824', accent: S.accentColor || '#ffd75e' }
     };
     const UI = X.UI, mouse = X.mouse;
-    let raf = 0, last = 0;
+    let raf = 0, last = 0, drawErr = 0;
     X.log = (m) => { if (opts.onLog) opts.onLog(String(m)); };
     X.fail = (where, e) => { if (opts.onError) opts.onError(where, e); else console.error(where, e); };
     // 게임 시계(X.now)는 대화가 시간을 멈추면 함께 멈춘다. 기다리기(X.wait)도 게임 시계를 따르므로 적의 행동·이펙트·걷기·연출이 같이 멈춘다.
@@ -651,8 +659,9 @@
 
     /* ---------- 저장 ---------- */
     const store = opts.storage || (function () { try { return g.localStorage; } catch (e) { return null; } })();
-    const saveKey = 'cardengine.save.' + (P.name || 'game');
-    X.readSave = () => { try { const s = store && store.getItem(saveKey); return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+    // 저장 열쇠는 프로젝트마다 한 번 정해 둔 id(settings.saveId) — 게임 이름을 바꿔도 세이브가 이어진다. 예전(이름으로 저장한) 세이브도 읽는다
+    const oldKey = 'cardengine.save.' + (P.name || 'game'), saveKey = S.saveId ? 'cardengine.save.#' + S.saveId : oldKey;
+    X.readSave = () => { try { const s = store && (store.getItem(saveKey) || store.getItem(oldKey)); const d = s ? JSON.parse(s) : null; return d && (d.v == null || d.v <= 2) ? d : null; } catch (e) { return null; } };
     X.writeSave = (d) => { try { store.setItem(saveKey, JSON.stringify(d)); return true; } catch (e) { return false; } };
 
     /* ---------- 그리기 도우미 ---------- */
@@ -815,7 +824,11 @@
         if (sc.draw) sc.draw();
         drawOverlay();
         if (!opts.mute) CE.Audio.music(P, typeof sc.music === 'function' ? sc.music() : sc.music);
-      } catch (e) { X.fail('그리기', e); X.dead = true; return; }
+        drawErr = 0;
+      } catch (e) { // 한두 번의 그리기 오류로 게임을 멈추지 않는다. 계속 실패할 때만 멈춘다
+        if (!drawErr) X.fail('그리기', e);
+        if (++drawErr > 90) { X.fail('그리기가 계속 실패해 게임을 멈춥니다', e); X.dead = true; return; }
+      }
       raf = requestAnimationFrame(frame);
     }
 

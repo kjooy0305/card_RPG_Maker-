@@ -221,7 +221,7 @@
       G.stock = {}; G.spawn = {}; G.opened = {}; G.shopPick = {}; G.pendingRelic = 0; G.pos = {}; G.posSkip = true;
       for (const k in G.vars) delete G.vars[k];
       G.time = 0; G.seen = {}; G.stage = null;
-      G.run = null; G.track = {}; G.tb = {};
+      G.run = null; G.track = {}; G.tb = {}; G.rc = {}; // rc = 아티팩트 "N번째마다" 카운터 (전투 밖)
     };
     // heroId: 캐릭터 선택 화면에서 고른 주인공 (주인공 진영 캐릭터가 여럿일 때). 캐릭터마다 덱·카드 규칙·나올 카드 목록이 다르다
     X.newGame = function (heroId) {
@@ -249,7 +249,7 @@
       v: 2, hero: G.player.def.id, map: G.map.id, x: G.player.x, y: G.player.y, hp: G.player.hp, gold: G.gold,
       deck: G.deck.map(pack), box: G.box.map(pack), items: G.items, sw: G.sw, quests: G.quests, cleared: G.cleared, vars: G.vars, known: G.known,
       party: G.party.map(u => ({ char: u.def.id, hp: u.hp })), relics: G.relics, equip: G.equip, stats: G.stats, statPts: G.statPts, mind: G.mind, level: G.level, exp: G.exp, visited: G.visited, gen: G.gen, codex: G.codex, diff: G.diff | 0,
-      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos(), run: G.run, track: G.track, tb: G.tb
+      time: G.time, seen: G.seen, stock: G.stock, spawn: G.spawn, opened: G.opened, pos: X.keepPos(), run: G.run, track: G.track, tb: G.tb, rc: G.rc
     });
     X.save = function (quiet) {
       if (G.battle) { X.toast('전투 중에는 저장할 수 없다'); return false; }
@@ -272,7 +272,7 @@
       X.recalcHp(); G.player.hp = Math.max(1, Math.min(G.player.maxHp, d.hp || G.player.maxHp));
       G.time = d.time || 0; G.seen = d.seen || {};
       G.stock = d.stock || {}; G.spawn = d.spawn || {}; G.opened = d.opened || {}; G.pos = d.pos || {};
-      G.run = d.run || null; G.track = d.track || {}; G.tb = d.tb || {};
+      G.run = d.run || null; G.track = d.track || {}; G.tb = d.tb || {}; G.rc = d.rc || {};
       G.party = (d.party || []).map(o => { const c = CE.byId(P.chars, o.char); if (!c) return null; const u = X.mkUnit(c, 0, 0, 'ally'); u.hp = Math.max(1, o.hp); u.follower = true; return u; }).filter(Boolean);
       X.enterMap(d.map, d.x, d.y, true);
       X.emit('gameLoad', {});

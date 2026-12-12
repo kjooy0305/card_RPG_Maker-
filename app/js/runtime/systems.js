@@ -193,7 +193,7 @@
     };
     X.spawnerDied = function (s) {
       const o = s.spo;
-      if (o.killKids) kids(s).forEach(k => { k.alive = false; X.float(k, '사라짐', '#bfe9ff'); });
+      if (o.killKids) kids(s).forEach(k => X.slay(k, '사라짐'));
       X.toast(s.name + ' 파괴!', '#7dff8a'); G.shakeT = X.now + 250;
       if (o.sw) X.setSwitch(o.sw, true);
       X.questEvent('spawner', '', 1);

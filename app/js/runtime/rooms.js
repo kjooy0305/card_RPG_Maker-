@@ -91,6 +91,7 @@
       G.units = G.units.filter(u => !u.summoned);
       G.units.forEach(u => { u.block = 0; u.st = {}; u.intent = null; });
       G.party.forEach(f => { if (!f.alive) { f.alive = true; f.hp = 1; } });
+      G.traps.forEach(t => { if (t.card && !G.deck.includes(t.card)) G.deck.push(t.card); }); // 세워 둔 설치 카드는 챙겨서 나온다 (안 그러면 덱에서 사라진다)
       G.deck.forEach(c => { c.bonus = {}; });
       X.toast('전투를 뒤로하고 방을 빠져나왔다', '#8fd3ff');
     };

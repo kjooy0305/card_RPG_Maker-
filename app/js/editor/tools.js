@@ -112,7 +112,8 @@
       const P = JSON.parse(JSON.stringify(P0));
       P.settings.startMap = mapId; P.settings.maxRounds = 40; P.scripts = P.scripts || [];
       const cv = document.createElement('canvas');
-      const game = CE.Game(cv, P, { headless: true, fast: true, auto: true, mute: true, skipTitle: true, storage: { getItem: () => null, setItem() {} }, onError: (w, e) => { if (res.errors.length < 3) res.errors.push(w + ': ' + (e && e.message || e)); } });
+      let bad = false;
+      const game = CE.Game(cv, P, { headless: true, fast: true, auto: true, mute: true, skipTitle: true, storage: { getItem: () => null, setItem() {} }, onError: (w, e) => { bad = true; if (res.errors.length < 3) res.errors.push(w + ': ' + (e && e.message || e)); } });
       const G = game.state, X = game.X;
       try {
         const foes = G.units.filter(u => u.side === 'enemy');
@@ -124,7 +125,8 @@
         X.startBattle();
         for (let t = 0; t < 4000 && G.battle; t++) await tick();
         const L = G.last || {};
-        res.n++; if (!L.lost && p.alive) { res.wins++; res.hpLeft += p.hp / p.maxHp; } if (L.timeout) res.timeouts++;
+        const broke = bad || !!G.battle; // 오류로 멈췄거나 끝나지 않은 판은 이긴 것으로 세지 않는다
+        res.n++; if (!L.lost && p.alive && !broke) { res.wins++; res.hpLeft += p.hp / p.maxHp; } if (L.timeout) res.timeouts++;
         res.rounds += L.rounds || 0;
         for (const id in L.stats || {}) res.cards[id] = (res.cards[id] || 0) + L.stats[id].n;
       } finally { game.stop(); }
