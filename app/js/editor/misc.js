@@ -264,7 +264,10 @@
       const o = { after: restart };
       const f = h('div', { className: 'col form' });
       f.appendChild(h('h3', null, '게임 설정'));
-      f.appendChild(U.row('시작 맵', U.sel(S, 'startMap', P.maps.map(m => [m.id, m.name])), h('span', { className: 'lbl' }, '주인공'), U.sel(S, 'playerChar', P.chars.filter(c => c.side === 'player').map(c => [c.id, c.name]))));
+      // 어디서 시작하나는 한 곳에서만 정한다: 맵 게임 = 맵 이벤트 탭의 "시작 맵으로", 카드 게임 = 대전·진행 탭의 진행. 여기서는 지금 값만 보여 주고 그 화면으로 건너간다
+      const startName = S.mode === 'card' ? ((CE.byId(P.runs, S.startRun) || P.runs[0] || {}).name || '(진행 없음)') : ((CE.byId(P.maps, S.startMap) || {}).name || '(정하지 않음)');
+      f.appendChild(U.row('시작', h('b', null, (S.mode === 'card' ? '진행: ' : '맵: ') + startName), U.btn('바꾸기', () => { if (S.mode === 'card') { CE.duelView.sub = 'run'; ed.tab = 'duels'; } else { if (CE.byId(P.maps, S.startMap)) ed.sel.map = S.startMap; ed.tab = 'events'; } ed.render(); }, 'mini', S.mode === 'card' ? '대전·진행 탭에서 시작 진행을 고릅니다' : '맵 이벤트 탭에서 맵을 고르고 "시작 맵으로"를 누릅니다'),
+        h('span', { className: 'lbl' }, '주인공'), U.sel(S, 'playerChar', P.chars.filter(c => c.side === 'player').map(c => [c.id, c.name])), h('span', { className: 'hint' }, '주인공 진영이 둘 이상이면 캐릭터 선택 화면에서 고릅니다')));
       f.appendChild(U.row('손패 장수', U.num(S, 'handSize', { min: 1, max: 8 }), h('span', { className: 'lbl' }, '시작 금'), U.num(S, 'startGold', { min: 0 })));
       f.appendChild(U.row('덱 장수', '최소', U.num(S, 'deckMin', { min: 1, max: 60 }), '최대', U.num(S, 'deckMax', { min: 1, max: 99 })));
       f.appendChild(U.row('강화 비용', U.num(S, 'upgradeCost', { min: 0 }), h('span', { className: 'hint' }, '금 × (지금 단계 + 1). 진화는 금 × (최대 단계 + 2)')));
