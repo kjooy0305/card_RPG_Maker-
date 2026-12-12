@@ -245,7 +245,12 @@
         if (p.heal) X.heal(u, Number(p.heal));
         if (p.ai) u.aiOver = p.ai;
         if (p.deck && p.deck.length) u.deckOver = p.deck;
-        if (p.summon) { const n = [...pathsFor(u, u.x, u.y, 2).values()].find(q => q.d > 0); if (n) X.summon(p.summon, n.x, n.y, u, 0); }
+        if (p.summon) {
+          let n = [...pathsFor(u, u.x, u.y, 2).values()].find(q => q.d > 0);
+          // 카드 대전: 자기 쪽 자리에만 부른다. 곁이 다 찼으면(걸어서 닿는 빈 칸이 없으면) 자기 쪽의 다른 빈 자리에 — 안 그러면 소환이 소리 없이 빠진다
+          if (inDuel() && X.duelFree && (!n || (n.x < 4) !== (u.x < 4))) { const q = X.duelFree(group(u))[0]; n = q ? { x: q[0], y: q[1] } : null; }
+          if (n) X.summon(p.summon, n.x, n.y, u, 0);
+        }
         X.emit('phase', { unit: u, phase: p, index: i });
       });
     };
@@ -850,7 +855,11 @@
       const B = G.battle;
       const stunned = tickStart(u);
       if (!u.alive) return;
-      if (stunned) { X.float(u, '기절', '#d7a8ff'); X.cancelTele(u, '공격 취소!'); tickEnd(u); await X.wait(300); return; } // 기절시키면 예고한 공격이 끊긴다
+      if (stunned) { // 기절시키면 예고한 공격이 끊긴다. 턴이 끝났다는 알림은 그대로 낸다 — 기절한 주인공과 같다 (안 그러면 지형 방식의 불길 위에서 기절한 적만 타지 않는다)
+        X.float(u, '기절', '#d7a8ff'); X.cancelTele(u, '공격 취소!');
+        X.emit('turnEnd', { unit: u, battle: B, stunned: true }); if (u.alive) tickEnd(u);
+        await X.wait(300); return;
+      }
       X.emit('turnStart', { unit: u, battle: B });
       if (u.spawner) { if (X.spawnerTurn(u)) await X.wait(320); if (u.alive) { X.emit('turnEnd', { unit: u, battle: B }); tickEnd(u); } return; }
       const done = () => { if (u.alive && G.battle === B) { X.emit('turnEnd', { unit: u, battle: B }); tickEnd(u); } };
@@ -879,7 +888,8 @@
         if (N > 1) {
           if (pl.tx !== u.x || pl.ty !== u.y) u.face = Math.abs(pl.tx - u.x) > Math.abs(pl.ty - u.y) ? (pl.tx > u.x ? 1 : 3) : (pl.ty > u.y ? 2 : 0);
           X.telegraph({ src: u, def: pl.def, tx: pl.tx, ty: pl.ty, cells: areaOf(pl.def, u.x, u.y, pl.tx, pl.ty, u.face), n: N, name: pl.def.name });
-          X.float(u, pl.def.name + ' 준비', '#ff8d8d'); X.blog(u.name + ': ' + pl.def.name + ' 예고 (' + (N - 1) + '턴 뒤 타격)');
+          const dark = !!(X.unitHidden && X.unitHidden(u)); // 전투 방식 "어둠"(modes.js): 가려진 적이 무엇을 준비하는지는 떠오르는 글자·전투 기록에도 나오지 않는다
+          X.float(u, dark ? '…' : pl.def.name + ' 준비', '#ff8d8d'); X.blog(dark ? '어둠 속에서 무언가 움직인다' : u.name + ': ' + pl.def.name + ' 예고 (' + (N - 1) + '턴 뒤 타격)');
           await X.wait(240);
           break;
         }
@@ -1020,28 +1030,32 @@
       return hi;
     };
     const edge = (sx, sy, m, col, w) => { ctx.fillStyle = col; if (m & 1) ctx.fillRect(sx, sy, V.TW, w); if (m & 2) ctx.fillRect(sx + V.TW - w, sy, w, V.TH); if (m & 4) ctx.fillRect(sx, sy + V.TH - w, V.TW, w); if (m & 8) ctx.fillRect(sx, sy, w, V.TH); };
+    // 칸 강조의 모양: 은은한 색 판(칸보다 한 점 안쪽) + 네 모서리의 꺾쇠. 범위의 바깥 둘레에는 가는 줄을 한 번 더 둘러 범위의 모양이 읽히게 한다
+    const plate = (sx, sy, col) => { ctx.fillStyle = col; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); };
+    const brack = (sx, sy, col, len, lw) => { if (X.corners) X.corners(sx + 1, sy + 1, V.TW - 2, V.TH - 2, col, len, lw); else { ctx.strokeStyle = col; ctx.strokeRect(sx + 1.5, sy + 1.5, V.TW - 3, V.TH - 3); } };
     X.drawHi = function (c, sx, sy) {
-      if (typeof c === 'string') { ctx.fillStyle = c; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); return; }
-      if (c.move) { ctx.fillStyle = 'rgba(120,255,150,.22)'; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); }
-      if (c.warn) { ctx.fillStyle = 'rgba(255,150,60,.32)'; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); }
+      if (typeof c === 'string') { plate(sx, sy, c); return; }
+      if (c.move) { plate(sx, sy, 'rgba(120,255,150,.17)'); brack(sx, sy, 'rgba(170,255,185,.8)', 4, 1); }
+      if (c.warn) { plate(sx, sy, 'rgba(255,150,60,.26)'); brack(sx, sy, 'rgba(255,190,110,.75)', 4, 1); }
       if (c.reach) {
         const r = c.reach;
-        ctx.fillStyle = 'rgba(88,199,255,' + (r.ok ? (r.soft ? 0.14 : 0.26) : 0.07) + ')'; ctx.fillRect(sx, sy, V.TW, V.TH);
-        edge(sx, sy, r.edges, r.soft ? 'rgba(88,199,255,.65)' : '#58c7ff', 2);
-        if (r.ok && !r.soft) { ctx.fillStyle = 'rgba(190,235,255,.9)'; ctx.fillRect(sx + V.TW / 2 - 1, sy + V.TH / 2 - 1, 2, 2); } // 쓸 수 있는 칸마다 가운데 점
+        plate(sx, sy, 'rgba(88,199,255,' + (r.ok ? (r.soft ? 0.12 : 0.22) : 0.06) + ')');
+        edge(sx, sy, r.edges, r.soft ? 'rgba(88,199,255,.45)' : 'rgba(88,199,255,.8)', 1);
+        if (r.ok) brack(sx, sy, r.soft ? 'rgba(150,220,255,.6)' : '#9fe0ff', 5, r.soft ? 1 : 2); // 쓸 수 있는 칸마다 꺾쇠
       }
       if (c.tele) {
         const tl = c.tele, k = tl.n > 2 ? Math.min(1, (tl.stage - 1) / (tl.n - 2)) : 1; // 0 = 막 예고됨(연한 붉은색) … 1 = 다음 적 차례에 타격(짙은 붉은색)
         const last = tl.left <= 1, pulse = last ? 0.5 + 0.5 * Math.sin(X.real / 130) : 0;
         const grow = tl.kind === 'grow', rgb = grow ? '190,110,255' : (Math.round(255 - 25 * k) + ',' + Math.round(150 - 125 * k) + ',' + Math.round(150 - 125 * k));
-        ctx.fillStyle = 'rgba(' + rgb + ',' + (0.05 + 0.2 * k + pulse * 0.12) + ')'; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2);
-        edge(sx + 1, sy + 1, 15, 'rgba(' + rgb + ',' + (0.6 + 0.4 * k) + ')', 1 + Math.round(k * 2));
-        if (last) { ctx.fillStyle = 'rgba(' + rgb + ',' + (0.35 + pulse * 0.5) + ')'; [[3, 3], [V.TW - 8, 3], [3, V.TH - 8], [V.TW - 8, V.TH - 8]].forEach(q => ctx.fillRect(sx + q[0] + 1, sy + q[1] + 1, 4, 4)); }
-        T.draw(ctx, grow ? '+' : last ? '!' : String(tl.left), sx + V.TW - 4, sy + 2, { align: 'right', size: 10, color: last ? '#ffffff' : '#ffd0d0', shadow: '#000000' });
+        plate(sx, sy, 'rgba(' + rgb + ',' + (0.08 + 0.2 * k + pulse * 0.12) + ')');
+        edge(sx + 1, sy + 1, 15, 'rgba(' + rgb + ',' + (0.35 + 0.3 * k) + ')', 1);
+        brack(sx, sy, 'rgba(' + rgb + ',' + (0.75 + 0.25 * Math.max(k, pulse)) + ')', 5 + Math.round(k * 2) + (last ? Math.round(pulse * 2) : 0), 1 + Math.round(k * 2)); // 타격이 가까울수록 꺾쇠가 굵고 길다
+        T.draw(ctx, grow ? '+' : last ? '!' : String(tl.left), sx + V.TW - 5, sy + 3, { align: 'right', size: 10, color: last ? '#ffffff' : '#ffd0d0', shadow: '#000000' });
       }
       if (c.area) {
-        ctx.fillStyle = 'rgba(255,140,40,' + (c.area.soft ? 0.3 : 0.5) + ')'; ctx.fillRect(sx, sy, V.TW, V.TH);
-        edge(sx, sy, c.area.edges, '#ffe27a', 2);
+        plate(sx, sy, 'rgba(255,150,50,' + (c.area.soft ? 0.24 : 0.4) + ')');
+        edge(sx, sy, c.area.edges, 'rgba(255,226,122,.85)', 1);
+        brack(sx, sy, '#ffe27a', 6, 2);
         ctx.fillStyle = '#fff3c4'; ctx.fillRect(sx + V.TW / 2 - 3, sy + V.TH / 2 - 1, 6, 2); ctx.fillRect(sx + V.TW / 2 - 1, sy + V.TH / 2 - 3, 2, 6); // 맞는 칸마다 십자 표시
       }
     };
@@ -1077,40 +1091,50 @@
       const p = G.player, B = G.battle;
       const hh = X.handH(), hw = X.handW(), hs = X.cs('hand'), hy = VH - hh - 6, mine = B.turn === 'player' && !X.lock;
       const foesLeft = B.units.filter(u => u.alive && u.side === 'enemy' && !u.invul);
+      // 카드 대전: 누를 수 있는 자리(카드의 대상 / 적 / 지형 방식이면 옮겨 갈 빈 자리)를 단추처럼 등록한다 → 방향키로 자리를 고르고 Enter 로 누를 수 있다 (core.js 의 단추 고르기).
+      // 맨 먼저 등록하므로 다른 단추·손패보다 뒤에 있고, 마우스로 누르면 예전과 똑같이 마우스가 가리킨 자리를 누른 것이 된다
+      if (B.duel && mine && !B.auto && !G.dialog && X.duelSlot) {
+        const tr = X.modeOn && X.modeOn('terrain');
+        const cells = B.sel ? reachCells(B.sel.def, p.x, p.y) : foesLeft.map(u => [u.x, u.y]).concat(tr && !tr.off && X.duelFree ? X.duelFree('P') : []);
+        cells.slice().sort((a, b) => (a[1] - b[1]) || (b[0] - a[0])).forEach(c => {
+          const s = X.duelSlot(c[0], c[1]); if (!s) return;
+          X.zone(s.x, s.y, s.w, s.h, () => {
+            if (G.dialog) return;
+            // 키보드로 골랐으면(고른 단추의 한가운데에 표시가 놓인다 — core.js) 그 자리, 마우스로 눌렀으면 예전처럼 마우스가 가리킨 자리 (세 줄 배치에서는 자리가 겹쳐 보인다)
+            const byKey = mouse.x === s.x + s.w / 2 && mouse.y === s.y + s.h / 2, hk = !byKey && X.tileHook ? X.tileHook(mouse.x, mouse.y) : null;
+            X.scenes.battle.click(hk || { x: c[0], y: c[1] });
+          });
+        });
+      }
+      // 왼쪽 위 (판·아이콘·구슬의 모양은 skin.js): 상태 판(체력·턴·남은 적) → 안내 판(느낌표 + 지금의 규칙) → 전투 방식 판. 맵 전투는 글로, 카드 대전은 아이콘으로 적는다
       X.panel(4, 4, 170, 18);
-      T.draw(ctx, [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, p.block ? { t: '  방어 ' + p.block, color: '#8fd3ff' } : null, { t: '  ' + B.round + '턴', color: '#aab0c8' }, { t: '  남은 적 ' + foesLeft.length, color: '#ffb3b3' }], 9, 7, { fitW: 160 });
+      if (B.duel) X.iconLine([{ icon: 'ic_heart' }, { t: p.hp + '/' + p.maxHp }, p.block ? { t: '  ' } : null, p.block ? { icon: 'ic_shield' } : null, p.block ? { t: String(p.block), color: '#8fd3ff' } : null, { t: '   ' }, { icon: 'ic_turn' }, { t: B.round + '턴', color: '#c8cce0' }, { t: '   ' }, { icon: 'ic_foe' }, { t: '남은 적 ' + foesLeft.length, color: '#ffb3b3' }], 10, 7, { fitW: 158 });
+      else T.draw(ctx, [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, p.block ? { t: '  방어 ' + p.block, color: '#8fd3ff' } : null, { t: '   ' + B.round + '턴', color: '#c8cce0' }, { t: '   남은 적 ' + foesLeft.length, color: '#ffb3b3' }], 10, 7, { fitW: 158 });
       X.panel(4, 26, 170, 18);
+      X.icon('ic_alert', 10, 30);
       const rule = moveRule(), mv = canMove(B);
-      if (B.duel) T.draw(ctx, [{ t: '카드 대전', color: '#ffd75e' }, { t: rule === 'tick' ? '  카드마다 상대도 행동 · 기다리면 행동력 +1' : '  턴제 · 다 냈으면 턴 종료', color: '#aab0c8' }], 9, 29, { fitW: 160 });
-      else T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
+      if (B.duel) T.draw(ctx, [{ t: '카드 대전', color: '#ffd75e' }, { t: rule === 'tick' ? '  카드마다 상대도 행동 · 기다리면 행동력 +1' : '  턴제 · 다 냈으면 턴 종료', color: '#c8cce0' }], 20, 29, { fitW: 148 });
+      else T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#c8cce0' }], 20, 29, { fitW: 148 });
       // 전투 방식(modes.js)이 알려 주는 값: 불빛·지형·속삭임까지 남은 턴
       const chips = X.modes && X.modes().length ? X.modeHud() : [];
-      if (chips.length) { X.panel(4, 48, 170, 18); T.draw(ctx, chips.map((c, i) => [{ t: (i ? '  ' : '') + c.label + ' ', color: c.color || '#ffd75e' }, { t: String(c.value), color: '#ffffff' }]).reduce((a, b) => a.concat(b), []), 9, 51, { fitW: 160 }); }
-      // 행동력: 손패 왼쪽 가운데에 "남은 행동력 / 전체 행동력"
+      if (chips.length) { X.panel(4, 48, 170, 18); T.draw(ctx, chips.map((c, i) => [{ t: (i ? '  ' : '') + c.label + ' ', color: c.color || '#ffd75e' }, { t: String(c.value), color: '#ffffff' }]).reduce((a, b) => a.concat(b), []), 10, 51, { fitW: 158 }); }
+      // 왼쪽 아래: 행동력 구슬(카드 대전은 육각 보석) "남은 행동력/전체 행동력", 그 위에 정신력 구슬
       {
         const ex = 26, ey = Math.min(VH - 36, hy + hh / 2 - 4), has = B.energy > 0;
-        ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, ey, 22, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = has ? '#1d6fa5' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, ey, 20, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = has ? '#58c7ff' : '#4a4d5c'; ctx.beginPath(); ctx.arc(ex, ey, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.arc(ex, ey - 6, 17, Math.PI * 1.9, Math.PI * 1.1, true); ctx.fill();
-        T.draw(ctx, B.energy + '/' + Math.max(B.energyMax || 0, 0), ex, ey - 8, { align: 'center', size: 14, color: has ? '#ffffff' : '#9aa0b8', shadow: '#05202e', fitW: 36 });
-        T.draw(ctx, '행동력', ex, ey + 23, { align: 'center', size: 10, color: '#8fd3ff', shadow: '#000000' });
+        X.orb(B.duel ? 'gem_energy' : 'orb_energy', ex, ey, B.energy + '/' + Math.max(B.energyMax || 0, 0), { empty: !has, label: '행동력', labelColor: '#8fd3ff' });
         const mMax = X.mindMax(), mNow = X.mind();
-        if (mMax > 0) { // 정신력: 정신력을 쓰는 카드가 있는 게임에서만 의미가 있다. 행동력 위에 작게
-          const my = ey - 38;
-          ctx.fillStyle = '#05060a'; ctx.beginPath(); ctx.arc(ex, my, 13, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = mNow > 0 ? '#7a4fb0' : '#2a2c38'; ctx.beginPath(); ctx.arc(ex, my, 11.5, 0, Math.PI * 2); ctx.fill();
-          T.draw(ctx, mNow + '/' + mMax, ex, my - 6, { align: 'center', size: 10, color: '#ffffff', fitW: 21 });
-          T.draw(ctx, '정신력', ex, my - 25, { align: 'center', size: 9, color: '#d7a8ff', shadow: '#000000' });
-        }
+        if (mMax > 0) X.orb('orb_mind', ex, ey - (B.duel ? 42 : 40), mNow + '/' + mMax, { empty: mNow <= 0, label: '정신력', labelColor: '#d7a8ff', above: true }); // 정신력: 정신력을 쓰는 카드가 있는 게임에서만 의미가 있다. 행동력 위에 작게
       }
       // 화면 밖에 있는 적과, 화면 밖에 떨어질 공격 예고를 가장자리 화살표로 알려 준다
       const inView = (s) => s[0] > -V.TW && s[0] < VW && s[1] > 30 && s[1] < hy - 20;
       foesLeft.forEach(u => { const s = scrOf(u.x, u.y); if (!inView(s)) edgeArrow(s[0] + V.TW / 2, s[1] + V.TH / 2, '#ff8d8d', u.name, hy - 30); });
-      B.tele.forEach(tl => { const c = tl.cells[0], s = scrOf(c[0], c[1]); if (!inView(s)) edgeArrow(s[0] + V.TW / 2, s[1] + V.TH / 2, '#ffd75e', '⚠ ' + (tl.n - tl.stage) + '턴', hy - 30); });
+      B.tele.forEach(tl => { if (tl.src && X.unitHidden && X.unitHidden(tl.src)) return; const c = tl.cells[0], s = scrOf(c[0], c[1]); if (!inView(s)) edgeArrow(s[0] + V.TW / 2, s[1] + V.TH / 2, '#ffd75e', '⚠ ' + (tl.n - tl.stage) + '턴', hy - 30); });
       // 겨눈 카드가 줄 피해를 맞는 캐릭터 위에 미리 보여 준다
       const A = aiming();
       if (A && A.area && !A.soft) previewHits(A).forEach((v, u) => {
-        const s = scrOf(u.x, u.y), kill = v >= u.hp + u.block, txt = kill ? '처치!' : '-' + Math.max(0, v - u.block) + (u.block ? ' (방어 ' + Math.min(u.block, v) + ')' : '');
+        // 전투 방식 "어둠"(modes.js): 가려진 적은 체력·방어를 모르므로 "처치!"나 방어 수치를 알려 주지 않고, 어둠 속 대상은 빗나갈 수 있으니 물음표를 붙인다
+        const dm = X.modeOn && X.modeOn('dark'), hid = !!(X.unitHidden && X.unitHidden(u)), dark = !!(dm && Number(dm.miss) > 0 && !X.lightAt(u.x, u.y));
+        const s = scrOf(u.x, u.y), kill = !hid && v >= u.hp + u.block, txt = hid ? '-' + v + ' ?' : (kill ? '처치!' : '-' + Math.max(0, v - u.block) + (u.block ? ' (방어 ' + Math.min(u.block, v) + ')' : '')) + (dark ? ' ?' : '');
         const w = T.measure(txt, { size: 11 }).w + 8;
         X.panel(s[0] + V.TW / 2 - w / 2, s[1] - 50, w, 15, kill ? 'rgba(120,20,20,.92)' : 'rgba(20,12,12,.9)');
         T.draw(ctx, txt, s[0] + V.TW / 2, s[1] - 49, { align: 'center', size: 11, color: kill ? '#ffe27a' : '#ff9a9a' });
@@ -1119,31 +1143,37 @@
       // 큰 단추 하나(기다리기/턴 종료)와 "메뉴" 하나만 늘 보이고, 나머지는 메뉴 안에 넣어 맵을 가리지 않는다. 지금 할 수 있는 일(덫 해제·설치물 회수)만 따로 뜬다
       let by = hy - 26;
       const tk = tick();
-      X.button(VW - 84, by, 78, 20, mine ? (tk ? '기다리기 (E)' : '턴 종료 (E)') : '상대 차례…', X.endTurn, { off: !mine }); by -= 21;
+      X.button(VW - 84, by, 78, 20, mine ? (tk ? '기다리기 (E)' : '턴 종료 (E)') : '상대 차례…', X.endTurn, { off: !mine, icon: 'ic_hourglass', kind: 'gold' }); by -= 21;
       const small = (label, fn, o) => { X.button(VW - 84, by, 78, 17, label, fn, o); by -= 19; };
-      small(B.menu ? '메뉴 닫기' : '메뉴 (M)', () => { B.menu = !B.menu; }, { on: B.menu, color: '#c8cce0' });
+      small(B.menu ? '메뉴 닫기' : '메뉴 (M)', () => { B.menu = !B.menu; }, { on: B.menu, color: '#c8cce0', icon: 'ic_gear', kind: 'gray' });
       const its = battleItems(), left = (S.battleItems == null ? 1 : Number(S.battleItems)) - B.itemsUsed;
       const dis = X.disarmable(), ret = X.retrievable();
-      if (dis.length) small('덫 해제 (1)', () => X.disarm(dis[0]), { off: !mine || B.energy < 1, color: '#ffb86b' });
-      if (ret.length) small('회수 ' + X.recoverChance() + '% (1)', () => X.retrieve(ret[0]), { off: !mine || B.energy < 1, color: '#7dff8a' });
+      if (dis.length) small('덫 해제 (1)', () => X.disarm(dis[0]), { off: !mine || B.energy < 1, color: '#ffb86b', icon: 'ic_energy' });
+      if (ret.length) small('회수 ' + X.recoverChance() + '% (1)', () => X.retrieve(ret[0]), { off: !mine || B.energy < 1, color: '#7dff8a', icon: 'ic_energy' });
       if (X.modeActions) X.modeActions().forEach(a => small(a.label, a.run, { off: !mine || !a.enabled, on: !!a.on, color: a.color })); // 전투 방식이 더하는 단추 (매수 등)
-      if (B.auto) small('자동 끄기', () => { B.auto = false; }, { on: true, color: '#8fd3ff' });
+      if (B.auto) small('자동 끄기', () => { B.auto = false; }, { on: true, color: '#8fd3ff', icon: 'ic_auto' });
       if (B.menu) {
         const rows = [];
-        if (X.modeOn && X.modeOn()) rows.push([B.mode === 'explore' ? (B.modeLock > 0 ? '전투 모드 ' + B.modeLock + '턴 뒤' : '전투 모드로 (F)') : '탐험 모드로 (F)', () => X.setMode(B.mode === 'explore' ? 'battle' : 'explore'), { off: !mine || (B.mode === 'explore' && B.modeLock > 0), on: B.mode === 'explore', color: '#8fd3ff' }]);
-        rows.push(['예상 위험 보기 (Q)', () => { B.danger = !B.danger; }, { on: B.danger, color: '#ff9a5a' }]);
-        rows.push(['전투 기록', () => { B.showLog = !B.showLog; }, { on: B.showLog, color: '#c8cce0' }]);
-        if (its.length && Number(S.battleItems) !== 0) rows.push(['가방 (' + Math.max(0, left) + ')', () => { B.bag = !B.bag; B.menu = false; }, { off: !mine || left <= 0, color: '#7dff8a' }]);
-        if (B.redraws > 0) rows.push(['손패 다시 뽑기 (' + B.redraws + ') (R)', () => { X.redraw(); B.menu = false; }, { off: !mine, color: '#c8cce0' }]);
-        if (X.autoOk()) rows.push([B.auto ? '자동 전투 끄기' : '자동 전투', () => { B.auto = !B.auto; B.menu = false; if (B.auto) X.autoTurn(); }, { on: B.auto, color: '#8fd3ff' }]);
+        if (X.modeOn && X.modeOn()) rows.push([B.mode === 'explore' ? (B.modeLock > 0 ? '전투 모드 ' + B.modeLock + '턴 뒤' : '전투 모드로 (F)') : '탐험 모드로 (F)', () => X.setMode(B.mode === 'explore' ? 'battle' : 'explore'), { off: !mine || (B.mode === 'explore' && B.modeLock > 0), on: B.mode === 'explore', color: '#8fd3ff', icon: 'ic_move' }]);
+        rows.push(['예상 위험 보기 (Q)', () => { B.danger = !B.danger; }, { on: B.danger, color: '#ff9a5a', icon: 'ic_eye' }]);
+        rows.push(['전투 기록', () => { B.showLog = !B.showLog; }, { on: B.showLog, color: '#c8cce0', icon: 'ic_log' }]);
+        if (its.length && Number(S.battleItems) !== 0) rows.push(['가방 (' + Math.max(0, left) + ')', () => { B.bag = !B.bag; B.menu = false; }, { off: !mine || left <= 0, color: '#7dff8a', icon: 'ic_bag' }]);
+        if (B.redraws > 0) rows.push(['손패 다시 뽑기 (' + B.redraws + ') (R)', () => { X.redraw(); B.menu = false; }, { off: !mine, color: '#c8cce0', icon: 'ic_deck' }]);
+        if (X.autoOk()) rows.push([B.auto ? '자동 전투 끄기' : '자동 전투', () => { B.auto = !B.auto; B.menu = false; if (B.auto) X.autoTurn(); }, { on: B.auto, color: '#8fd3ff', icon: 'ic_auto' }]);
         const mw = 128, mx = VW - 88 - mw, my = hy - 10 - rows.length * 20;
-        X.panel(mx - 4, my - 4, mw + 8, rows.length * 20 + 6, 'rgba(10,11,18,.94)');
+        X.panel(mx - 5, my - 5, mw + 10, rows.length * 20 + 7);
         rows.forEach((r, i) => X.button(mx, my + i * 20, mw, 17, r[0], r[1], r[2]));
       }
-      T.draw(ctx, '뽑을 ' + B.draw.length + ' · 버린 ' + B.discard.length + (B.exhaust.length ? ' · 소멸 ' + B.exhaust.length : ''), VW - 8, 7, { color: '#aab0c8', align: 'right' });
+      // 오른쪽 위: 더미 판 "뽑을 · 버린 (· 소멸)", 오른쪽 아래: 더미 상자 둘 (모양은 skin.js 의 X.pile)
+      {
+        const pt = [{ icon: 'ic_deck' }, { t: '뽑을 ' + B.draw.length, color: '#dfe4f6' }, { t: '   ' }, { icon: 'ic_discard' }, { t: '버린 ' + B.discard.length, color: '#dfe4f6' }, B.exhaust.length ? { t: ' · 소멸 ' + B.exhaust.length, color: '#aab0c8' } : null], pw = X.iconLine(pt, 0, 0, { dry: true }) + 13;
+        X.panel(VW - 4 - pw, 4, pw, 18); X.iconLine(pt, VW - pw + 2, 7);
+        if (!(S.feel.on !== false && X.drawHand)) { X.pile('pile_draw', VW - 77, VH - 50, B.draw.length, '뽑을'); X.pile('pile_discard', VW - 39, VH - 50, B.discard.length, '버린'); } // 카드 손맛이 켜져 있으면 feel.js 가 같은 자리에 그린다 (카드가 날아드는 곳)
+      }
       // 순서대로(또는 싼 카드부터) 나오는 캐릭터는 다음에 나올 카드가 정해져 있으므로 미리 보여 준다
-      if (B.drawRule && B.drawRule !== 'shuffle' && B.draw.length) T.draw(ctx, '다음: ' + B.draw.slice(-3).reverse().map(c => c.def.name).join(' → '), VW - 8, 21, { color: '#8fd3ff', align: 'right' });
-      if (B.focus && B.focus.alive) T.draw(ctx, '집중 공격: ' + B.focus.name, VW - 8, 21, { color: '#ff8d8d', align: 'right' });
+      let ny = 27;
+      if (B.drawRule && B.drawRule !== 'shuffle' && B.draw.length) { T.draw(ctx, '다음: ' + B.draw.slice(-3).reverse().map(c => c.def.name).join(' → '), VW - 8, ny, { color: '#8fd3ff', align: 'right', shadow: '#000000' }); ny += 14; }
+      if (B.focus && B.focus.alive) { const ft = '집중 공격: ' + B.focus.name; X.icon('ic_sword', VW - 8 - T.measure(ft, {}).w - 12, ny + 2); T.draw(ctx, ft, VW - 8, ny, { color: '#ff8d8d', align: 'right', shadow: '#000000' }); }
       // 손패 (카드 손맛이 켜져 있으면 feel.js 가 그린다)
       let hover = -1;
       if (S.feel.on !== false && X.drawHand) { X.drawHand(mine); hover = X.handBusy() ? 0 : -1; }
@@ -1163,6 +1193,7 @@
       if (B.mode === 'explore' && (X.exploreHud || X.modeHud)) (X.exploreHud || X.modeHud)(); // 탐험 모드: 손패 자리에 안내 (rooms.js — modes.js 가 있으면 X.modeHud 는 전투 방식의 것이고, 이것은 X.exploreHud 로 옮겨진다)
       // 적 위에 마우스를 올리면 이름과 예고
       const t = mouse.tile, hu = t && mouse.y < hy - 14 && X.unitAt(t.x, t.y);
+      B.tipBox = null; // 이 프레임에 그린 캐릭터 설명 쪽지의 자리 — 전투 방식의 지형 쪽지(modes.js)가 겹치지 않게 피해 간다
       if (hu && hu !== p && !B.sel && hover < 0 && !B.bag) {
         const it = hu.intent, line = hu.side === 'enemy' && it ? (it.stun ? '기절해 있다' : it.tele ? '예고한 공격: ' + (it.def ? it.def.name : '') + (it.dmg ? ' (' + it.dmg + ' 피해)' : '') + ' — ' + (it.left <= 1 ? '다음 적 차례에 타격!' : it.left + '턴 뒤 타격') : it.def ? '다음 행동: ' + it.def.name + (it.dmg ? ' (' + it.dmg + ' 피해)' : '') + (TG.on && hostileCard(it.def) && stagesOf(it.def) > 1 ? ' 예고' : '') : it.go ? '다음 행동: 다가온다' : '다음 행동: 지켜본다') : '';
         const sts = Object.keys(hu.st).map(id => { const d = CE.byId(P.statuses, id); return d ? d.name + ' ' + hu.st[id] : ''; }).filter(Boolean).join(', ');
@@ -1172,6 +1203,7 @@
         const m = T.measure(txt, { maxW: 240 });
         const tb = G.duel && G.duel.def.view === 'table', px = tb ? 4 : 180, py = tb ? 70 : 4; // 탁자 화면: 판주 얼굴을 가리지 않게 왼쪽에
         X.panel(px, py, m.w + 12, m.h + 6); T.draw(ctx, txt, px + 6, py + 4, { maxW: 240 });
+        B.tipBox = { x: px, y: py, w: m.w + 12, h: m.h + 6 };
       }
       if (B.showLog) { // 전투 기록: 최근 것이 아래
         const lines = (B.log || []).slice(-11);
@@ -1233,6 +1265,14 @@
         else if (k === 'r' || k === 'R') X.redraw();
         else if (k === 'Escape') { B.sel = null; B.bag = false; B.menu = false; }
         else if (/^[1-9]$/.test(k) && B.hand[k - 1] && !B.auto) B.sel = B.sel === B.hand[k - 1] ? null : B.hand[k - 1];
+        else if (k === 'Tab' && !B.auto && B.mode !== 'explore') { // 집중 대상을 차례로 돌린다 (적을 누르는 것과 같다 — 마지막 다음은 "없음")
+          const es = B.units.filter(u => u.alive && u.side === 'enemy' && !u.invul), i = es.indexOf(B.focus);
+          B.focus = i + 1 < es.length ? es[i + 1] : null; X.sfx('click');
+        }
+        else if (k === 'Enter' && B.duel && B.sel && !B.auto) { // 카드 대전: 고른 카드를 집중 대상에게(쓸 수 있는 자리가 하나뿐이면 그 자리에) 낸다
+          const rc = reachCells(B.sel.def, G.player.x, G.player.y), f = B.focus && B.focus.alive ? rc.find(c => c[0] === B.focus.x && c[1] === B.focus.y) : null, c = f || (rc.length === 1 ? rc[0] : null);
+          if (c) X.playCard(G.player, B.sel, c[0], c[1]); else X.toast('방향키로 대상을 고르고 Enter (Tab: 집중 대상)', '#8fd3ff');
+        }
         else {
           // 방향키·WASD: 옆 칸으로 한 걸음 (칸을 누른 것과 같다). 카드를 골라 둔 동안에는 그 방향 옆 칸에 카드를 쓴다
           const dir = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];

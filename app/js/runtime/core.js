@@ -472,17 +472,36 @@
      틀 = 바탕·테두리·전체 틀 그림(frame, 84×116) + 부품들(코스트·이름·그림·문구·종류·등급)의 자리·크기·색. 색을 비우면 등급 색을 따른다. */
   CE.CARD_PARTS = [['cost', '코스트'], ['title', '이름'], ['art', '그림'], ['text', '능력 문구'], ['type', '종류 (공격·방어…)'], ['rar', '등급 이름']];
   // 기본 배치는 카드 크기(settings.card)에 맞춰 늘어난다. 글자 크기(size)를 0으로 두면 카드 크기에 맞춘 자동 크기다.
-  CE.cardStyleDefaults = () => {
+  /* 틀 모양은 두 가지다. 디자인의 v 로 가린다:
+     · v 2 (새 기본 — 빛나는 금속 틀): 바깥 어두운 선 → 밝은 빛 선(glow) → 금속 띠(색 = border, 비우면 edgeBy 에 따라 종류 색(types) 또는 등급 색) → 안쪽 장식 선(trim, 비우면 등급 색) → 바탕.
+       모서리는 round 만큼 깎이고, 네 모서리에 장식 그림(corner — 왼쪽 위 모양 하나를 뒤집어 가며 쓴다)이 얹힌다. 이름 뒤에는 띠(title.band), 그림 창에는 테(art.line), 문구 뒤에는 판(text.panel)이 깔린다.
+       코스트는 보석(cost.shape 'gem', 그림 = cost.sprite)이고 자리가 음수면 틀 밖으로 튀어나온다. 그림 id 가 프로젝트에 없으면 엔진 기본 그림(runtime/cardskin.js 의 CE.cardArtDefault)을 쓴다.
+     · v 없음 (예전 프로젝트의 디자인): 예전 모양 그대로 — 단색 테두리 + 머리띠 + 네모 코스트. */
+  CE.CARD_TYPE_COLORS = { attack: '#d24a40', guard: '#3d86e8', move: '#2fa8c2', skill: '#6a68e0', summon: '#d9922e', trap: '#4f9e4a' };
+  CE.cardStyleDefaults = (ver) => {
     const kx = V.CW / 84, ky = V.CH / 116, k = Math.min(kx, ky), Xs = (n) => Math.round(n * kx), Ys = (n) => Math.round(n * ky), Z = (n) => Math.round(n * k);
     const tx = Xs(3) + Z(14) + 3;
+    if (ver !== 1) {
+      const bw = 5, fsT = Math.max(7, Math.round(T.SIZE * k * 2) / 2), sm = Math.max(7, Math.round(9 * k * 2) / 2), gx = Z(14) + 1;
+      const ay = bw + fsT + 3, ah = Ys(38), ty = ay + ah + 4, ly = V.CH - bw - sm - 1;
+      return { v: 2, bg: '#141a30', border: '', edgeBy: 'type', types: Object.assign({}, CE.CARD_TYPE_COLORS), bw, glow: true, trim: '', round: 2, corner: 'cf_corner', frame: '', shadow: true,
+        head: { show: false, color: '', h: Ys(16) },
+        cost: { show: true, x: -Z(5), y: -Z(5), w: Z(19), h: Z(19), bg: '#3d86e8', color: '#ffffff', shape: 'gem', sprite: 'cf_gem', size: 0 },
+        title: { show: true, x: gx, y: bw + 1, w: V.CW - gx - bw - 1, color: '#ffffff', align: 'center', size: 0, band: '#262f56' },
+        art: { show: true, x: bw + 1, y: ay, w: V.CW - (bw + 1) * 2, h: ah, bg: '#0b1024', line: '#070a18' },
+        text: { show: true, x: bw + 4, y: ty, w: V.CW - (bw + 4) * 2, h: ly - ty - 3, color: '#e8ecf8', num: '#ffd75e', align: 'center', size: 0, panel: '#1b2242' },
+        type: { show: true, x: bw + 3, y: ly, color: '#8e9bc4', align: 'left', size: sm },
+        rar: { show: true, x: V.CW - bw - 3, y: ly, color: '', align: 'right', size: sm } };
+    }
     return { bg: '#1c1e2b', border: '', bw: 2, frame: '', shadow: true,
       head: { show: true, color: '', h: Ys(16) },
       cost: { show: true, x: Xs(3), y: Ys(3), w: Z(14), h: Z(14), bg: '#58c7ff', color: '#06202e', shape: 'box', size: 0 },
       title: { show: true, x: tx, y: Ys(4), w: V.CW - tx - 2, color: '#ffffff', align: 'left', size: 0 },
       art: { show: true, x: Xs(4), y: Ys(20), w: V.CW - Xs(4) * 2, h: Ys(36), bg: '#0d0e15' },
-      text: { show: true, x: Xs(5), y: Ys(59), w: V.CW - Xs(5) * 2, h: V.CH - Ys(59) - 3, color: '#d8dbe8', num: '#ffd75e', align: 'left', size: 0 },
-      type: { show: false, x: V.CW >> 1, y: V.CH - 13, color: '#8e94ab', align: 'center', size: 0 },
-      rar: { show: false, x: V.CW >> 1, y: V.CH - 13, color: '', align: 'center', size: 0 } };
+      text: { show: true, x: Xs(5), y: Ys(59), w: V.CW - Xs(5) * 2, h: V.CH - Ys(59) - Z(13) - 3, color: '#d8dbe8', num: '#ffd75e', align: 'left', size: 0 },
+      // 맨 아랫줄: 왼쪽에 종류, 오른쪽에 등급 (등급 색). 따로 켜지 않아도 처음부터 보인다 — 필요 없으면 부품 표에서 끈다
+      type: { show: true, x: Xs(5), y: V.CH - Z(12) - 2, color: '#8e94ab', align: 'left', size: 0 },
+      rar: { show: true, x: V.CW - Xs(5), y: V.CH - Z(12) - 2, color: '', align: 'right', size: 0 } };
   };
   // 카드 크기를 바꿀 때: 만들어 둔 디자인들의 부품 자리·크기를 같은 비율로 옮긴다
   CE.rescaleCardStyles = function (P, w0, h0, w1, h1) {
@@ -493,47 +512,95 @@
       CE.CARD_PARTS.forEach(p => { const b = st[p[0]]; if (!b) return; if (b.x != null) b.x = Math.round(b.x * kx); if (b.y != null) b.y = Math.round(b.y * ky); if (b.w != null) b.w = Math.round(b.w * (p[0] === 'cost' ? Math.min(kx, ky) : kx)); if (b.h != null) b.h = Math.round(b.h * (p[0] === 'cost' ? Math.min(kx, ky) : ky)); });
     });
   };
+  CE.mixColor = function (a, b, t) { // 두 색을 섞는다 (t = b 의 비율)
+    const p = parseInt(String(a).slice(1), 16), q = parseInt(String(b).slice(1), 16), ch = (s) => Math.round(((p >> s) & 255) * (1 - t) + ((q >> s) & 255) * t);
+    return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+  };
   CE.cardStyle = function (P, def, styleOver) {
-    const base = CE.cardStyleDefaults();
     const st = styleOver || CE.byId(P.cardStyles, def.style) || CE.byId(P.cardStyles, (CE.byId(P.rarities, def.rarity) || {}).style) || CE.byId(P.cardStyles, P.settings.cardStyle);
+    const base = CE.cardStyleDefaults(st && !(st.v >= 2) ? 1 : 2); // 예전 디자인(v 없음)은 예전 기본값 위에 얹는다 → 예전 모양 그대로
     if (!st) return base;
     for (const k in base) {
       if (base[k] && typeof base[k] === 'object') base[k] = Object.assign(base[k], st[k] || {});
       else if (st[k] != null && st[k] !== '') base[k] = st[k];
     }
     if (st.shadow === false) base.shadow = false;
+    if (st.corner === '' && base.v >= 2) base.corner = ''; // 모서리 장식 없음
     return base;
   };
   CE.drawCard = function (ctx, P, def, x, y, o) {
     o = o || {};
     const inst = o.inst || null;
     const rar = CE.byId(P.rarities, def.rarity) || { color: '#888888', name: '?' };
-    const st = CE.cardStyle(P, def, o.style), bw = Math.max(0, Math.min(8, Number(st.bw) || 0)), edge = st.border || rar.color;
+    const st = CE.cardStyle(P, def, o.style), v2 = st.v >= 2, bw = Math.max(0, Math.min(8, Number(st.bw) || 0));
+    const edge = st.border || (v2 && st.edgeBy === 'type' ? (st.types || {})[def.type] || CE.CARD_TYPE_COLORS[def.type] || '#3d86e8' : rar.color);
+    const skin = (id) => CE.byId(P.sprites, id) || (CE.cardArtDefault ? CE.cardArtDefault(id) : null); // 틀에 쓰는 그림: 프로젝트의 그림 → 없으면 엔진 기본 그림
     x |= 0; y |= 0;
+    const W = V.CW, H = V.CH, rd = v2 ? Math.max(0, Math.min(3, st.round | 0)) : 0;
+    // 모서리를 깎은 네모 (i = 카드 가장자리에서 안으로 들어간 정도, 음수면 바깥으로). 깎는 양은 안으로 들어갈수록 준다
+    const rr = (i, col, ox, oy) => {
+      const r = Math.max(0, rd - i), X0 = x + i + (ox || 0), Y0 = y + i + (oy || 0), w = W - i * 2, h = H - i * 2;
+      ctx.fillStyle = col; ctx.fillRect(X0, Y0 + r, w, h - r * 2);
+      for (let j = 0; j < r; j++) { const c = r - j - (j && r > 2 ? 1 : 0); ctx.fillRect(X0 + c, Y0 + j, w - c * 2, 1); ctx.fillRect(X0 + c, Y0 + h - 1 - j, w - c * 2, 1); }
+    };
     const fk = Math.min(V.CW / 84, V.CH / 116), fs = (b) => Number(b.size) > 0 ? Number(b.size) : Math.max(7, Math.round(T.SIZE * fk * 2) / 2); // 글자 크기: 부품마다 정하거나(size) 카드 크기에 맞춰 자동
-    if (st.shadow) { ctx.fillStyle = '#000000'; ctx.fillRect(x + 2, y + 3, V.CW, V.CH); }
-    ctx.fillStyle = edge; ctx.fillRect(x, y, V.CW, V.CH);
-    ctx.fillStyle = st.bg; ctx.fillRect(x + bw, y + bw, V.CW - bw * 2, V.CH - bw * 2);
+    if (v2) {
+      if (st.shadow) rr(0, 'rgba(0,0,0,.6)', 2, 3);
+      if (o.selected) { const sc = o.selected === true ? '#ffffff' : o.selected, a = ctx.globalAlpha; ctx.globalAlpha = a * 0.22; rr(-4, sc); ctx.globalAlpha = a * 0.5; rr(-3, sc); ctx.globalAlpha = a; rr(-2, sc); } // 고른 카드: 틀 바깥으로 번지는 빛 테두리
+      let i = 0;
+      if (bw >= 2) rr(i++, CE.mixColor(edge, '#04050c', 0.74));                       // 바깥 어두운 선
+      if (bw >= 4 && st.glow !== false) rr(i++, CE.mixColor(edge, '#ffffff', 0.58)); // 빛 선
+      const m = bw - i - (bw >= 3 ? 1 : 0);
+      if (m > 0) { // 금속 띠: 위·왼쪽은 밝고 아래·오른쪽은 어둡다
+        const r = Math.max(0, rd - i), h1 = Math.ceil(m / 2);
+        rr(i, edge);
+        ctx.fillStyle = CE.mixColor(edge, '#04050c', 0.34); ctx.fillRect(x + i + r, y + H - i - h1, W - i * 2 - r * 2, h1); ctx.fillRect(x + W - i - h1, y + i + r, h1, H - i * 2 - r * 2);
+        if (m >= 2) { ctx.fillStyle = CE.mixColor(edge, '#ffffff', 0.3); ctx.fillRect(x + i + r, y + i, W - i * 2 - r * 2 - h1, 1); ctx.fillRect(x + i, y + i + r, 1, H - i * 2 - r * 2 - h1); }
+        i += m;
+      }
+      if (bw >= 3) rr(i++, st.trim || CE.mixColor(rar.color, '#04050c', 0.25));       // 안쪽 장식 선 (등급 색)
+      rr(bw, st.bg);
+    } else {
+      if (st.shadow) { ctx.fillStyle = '#000000'; ctx.fillRect(x + 2, y + 3, V.CW, V.CH); }
+      ctx.fillStyle = edge; ctx.fillRect(x, y, V.CW, V.CH);
+      ctx.fillStyle = st.bg; ctx.fillRect(x + bw, y + bw, V.CW - bw * 2, V.CH - bw * 2);
+    }
     if (st.head.show) { ctx.fillStyle = st.head.color || CE.shade(rar.color, 0.45); ctx.fillRect(x + bw, y + bw, V.CW - bw * 2, Number(st.head.h) || 16); }
     const art = st.art, sp = CE.byId(P.sprites, def.art);
     if (art.show) {
       if (art.bg) { ctx.fillStyle = art.bg; ctx.fillRect(x + art.x, y + art.y, art.w, art.h); }
       if (sp) { // 픽셀 그림은 정수 배로 또렷하게, 칸보다 큰 그림·고해상도 일러스트는 칸에 꼭 맞게 부드럽게 줄여서. 어느 쪽이든 칸 밖으로 넘치지 않는다
-        const fit = Math.min((art.w - 2) / sp.w, (art.h - 2) / sp.h), hi = !!(CE.smoothOf && CE.smoothOf(sp)), sc = fit >= 1 && !hi ? Math.floor(fit) : fit;
+        // (새 틀: 창과 같은 크기로 그린 장면 그림은 여백 없이 창에 꼭 맞는다)
+        const full = Math.min(art.w / sp.w, art.h / sp.h), fit = v2 && full >= 1 ? full : Math.min((art.w - 2) / sp.w, (art.h - 2) / sp.h), hi = !!(CE.smoothOf && CE.smoothOf(sp)), sc = fit >= 1 && !hi ? Math.floor(fit) : fit;
         const dw = sp.w * sc, dh = sp.h * sc, dx = x + art.x + (art.w - dw) / 2, dy = y + art.y + (art.h - dh) / 2, fr = CE.animFrame(sp, o.now);
         ctx.save(); ctx.beginPath(); ctx.rect(x + art.x, y + art.y, art.w, art.h); ctx.clip();
         if (sc === Math.floor(sc)) CE.drawSprite(ctx, sp, Math.round(dx), Math.round(dy), sc, false, fr);
         else { const dr = () => ctx.drawImage(CE.spriteCanvas(sp, fr), dx, dy, dw, dh); if (CE.withSmooth) CE.withSmooth(ctx, true, dr); else dr(); }
         ctx.restore();
       }
+      if (v2 && art.line) { ctx.fillStyle = art.line; ctx.fillRect(x + art.x, y + art.y, art.w, 1); ctx.fillRect(x + art.x, y + art.y + art.h - 1, art.w, 1); ctx.fillRect(x + art.x, y + art.y, 1, art.h); ctx.fillRect(x + art.x + art.w - 1, y + art.y, 1, art.h); } // 그림 창의 테
+    }
+    if (v2) {
+      const n = st.title, tx = st.text;
+      if (n.show && n.band) { const by = y + n.y - 1, bh = fs(n) + 2; ctx.fillStyle = n.band; ctx.fillRect(x + bw, by, W - bw * 2, bh); ctx.fillStyle = CE.mixColor(n.band, '#ffffff', 0.16); ctx.fillRect(x + bw, by, W - bw * 2, 1); ctx.fillStyle = CE.mixColor(n.band, '#04050c', 0.5); ctx.fillRect(x + bw, by + bh - 1, W - bw * 2, 1); } // 이름 띠
+      if (tx.show && tx.panel) { const px = x + tx.x - 3, py = y + tx.y - 2, pw = tx.w + 6, ph = tx.h + 4; ctx.fillStyle = CE.mixColor(tx.panel, '#04050c', 0.55); ctx.fillRect(px, py, pw, ph); ctx.fillStyle = tx.panel; ctx.fillRect(px + 1, py + 1, pw - 2, ph - 2); ctx.fillStyle = CE.mixColor(tx.panel, '#ffffff', 0.12); ctx.fillRect(px + 1, py + 1, pw - 2, 1); } // 문구 판
+      const cn = st.corner ? skin(st.corner) : null; // 모서리 장식: 왼쪽 위 모양을 뒤집어 네 모서리에
+      if (cn) { const c = CE.spriteCanvas(cn, CE.animFrame(cn, o.now)); [[0, 0, 1, 1], [W, 0, -1, 1], [0, H, 1, -1], [W, H, -1, -1]].forEach(q => { ctx.save(); ctx.translate(x + q[0], y + q[1]); ctx.scale(q[2], q[3]); ctx.drawImage(c, 0, 0, cn.w, cn.h); ctx.restore(); }); }
     }
     const fr = CE.byId(P.sprites, st.frame); // 직접 그린 전체 틀 그림: 바탕·카드 그림 위, 글자 아래
     if (fr) { const dr = () => ctx.drawImage(CE.spriteCanvas(fr, CE.animFrame(fr, o.now)), x, y, V.CW, V.CH); if (CE.withSmooth) CE.withSmooth(ctx, !!(CE.smoothOf && CE.smoothOf(fr)), dr); else dr(); } // 고해상도 틀은 부드럽게 줄여 그린다
     const c = st.cost;
     if (c.show) {
+      const gem = c.shape === 'gem' ? skin(c.sprite || 'cf_gem') : null;
+      if (c.shape === 'gem') { // 보석: 그림(cost.sprite)을 칸 크기에 맞춰. 그림이 없으면 칸 색(bg)의 동그란 구슬
+        if (gem) { const dr = () => ctx.drawImage(CE.spriteCanvas(gem, CE.animFrame(gem, o.now)), x + c.x, y + c.y, c.w, c.h); if (CE.withSmooth) CE.withSmooth(ctx, !!(CE.smoothOf && CE.smoothOf(gem)) || c.w % gem.w !== 0, dr); else dr(); }
+        else { const cx = x + c.x + c.w / 2, cy = y + c.y + c.h / 2; [[c.w / 2, '#0a1030'], [c.w / 2 - 1, CE.mixColor(c.bg, '#ffffff', 0.6)], [c.w / 2 - 2.5, c.bg]].forEach(q => { ctx.fillStyle = q[1]; ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, q[0]), 0, 7); ctx.fill(); }); }
+        T.draw(ctx, String(inst ? CE.instCost(P, inst) : (def.cost || 0)), x + c.x + c.w / 2, y + c.y + Math.max(0, (c.h - fs(c)) / 2), { color: c.color, align: 'center', size: fs(c), fitW: Math.max(6, c.w - 6), bold: true, shadow: 'rgba(4,8,30,.8)' });
+      } else {
       if (c.shape === 'round') { ctx.fillStyle = '#10121a'; ctx.fillRect(x + c.x + 1, y + c.y - 1, c.w - 2, c.h + 2); ctx.fillRect(x + c.x - 1, y + c.y + 1, c.w + 2, c.h - 2); ctx.fillStyle = c.bg; ctx.fillRect(x + c.x + 1, y + c.y, c.w - 2, c.h); ctx.fillRect(x + c.x, y + c.y + 1, c.w, c.h - 2); }
       else if (c.shape !== 'none') { ctx.fillStyle = '#10121a'; ctx.fillRect(x + c.x, y + c.y, c.w, c.h); ctx.fillStyle = c.bg; ctx.fillRect(x + c.x + 1, y + c.y + 1, c.w - 2, c.h - 2); }
       T.draw(ctx, String(inst ? CE.instCost(P, inst) : (def.cost || 0)), x + c.x + (c.w >> 1), y + c.y + Math.max(0, (c.h - fs(c)) / 2), { color: c.color, align: 'center', size: fs(c), fitW: Math.max(6, c.w - 2) });
+      }
     }
     const anchor = (b) => b.align === 'center' ? x + b.x + (b.w >> 1) : b.align === 'right' ? x + b.x + b.w : x + b.x;
     const n = st.title; // (st.name 은 디자인의 이름)
@@ -553,19 +620,24 @@
     const lab = (b, text, colr) => { if (b.show) T.draw(ctx, text, b.align === 'center' ? x + b.x : b.align === 'right' ? x + b.x : x + b.x, y + b.y, { color: colr, align: b.align, size: fs(b) }); };
     lab(st.type, CE.TYPE_NAMES[def.type] || '', st.type.color);
     lab(st.rar, rar.name, st.rar.color || rar.color);
+    if (v2) { // 못 내는 카드: 깎인 모서리와 튀어나온 보석까지 같은 모양으로 어둡게
+      if (o.disabled) { rr(0, 'rgba(8,8,14,.55)'); const gem = c.show && c.shape === 'gem' ? skin(c.sprite || 'cf_gem') : null; if (gem && (c.x < 0 || c.y < 0)) { const a = ctx.globalAlpha; ctx.save(); ctx.beginPath(); ctx.rect(x + c.x, y + c.y, c.w, Math.max(0, -c.y)); ctx.rect(x + c.x, y, Math.max(0, -c.x), c.h); ctx.clip(); ctx.globalAlpha = a * 0.55; ctx.drawImage(CE.tintedCanvas(gem, '#08080e'), x + c.x, y + c.y, c.w, c.h); ctx.restore(); } }
+      return;
+    }
     if (o.disabled) { ctx.fillStyle = 'rgba(8,8,14,.55)'; ctx.fillRect(x, y, V.CW, V.CH); }
     if (o.selected) { ctx.strokeStyle = o.selected === true ? '#ffffff' : o.selected; ctx.lineWidth = 2; ctx.strokeRect(x - 1, y - 1, V.CW + 2, V.CH + 2); ctx.lineWidth = 1; }
   };
   // 기울이거나 키워서 그릴 카드: 먼저 k배 해상도로 또렷하게 그려 둔 그림을 돌려준다 (저해상도 화면에서 바로 돌리면 글자가 뭉개진다)
+  CE.CARD_PAD = 8; // 카드 둘레 여백: 틀 밖으로 튀어나온 코스트 보석·그림자·고른 카드의 빛 테두리가 잘리지 않을 만큼
   let cardBuf = null;
   CE.cardImage = function (P, def, o, k) {
     k = Math.max(1, k || 1);
-    const c = cardBuf || (cardBuf = document.createElement('canvas')), w = (V.CW + 6) * k, hh = (V.CH + 8) * k;
+    const c = cardBuf || (cardBuf = document.createElement('canvas')), pad = CE.CARD_PAD, w = (V.CW + pad * 2) * k, hh = (V.CH + pad * 2) * k;
     if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
     const x = c.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, hh); x.setTransform(k, 0, 0, k, 0, 0); x.imageSmoothingEnabled = false;
-    CE.drawCard(x, P, def, 2, 2, o);
-    return c; // 카드의 왼쪽 위는 (2,2)·k
+    CE.drawCard(x, P, def, pad, pad, o);
+    return c; // 카드의 왼쪽 위는 (CE.CARD_PAD, CE.CARD_PAD)·k
   };
   const rot = (c, d) => d === 0 ? [c[0], c[1]] : d === 1 ? [-c[1], c[0]] : d === 2 ? [-c[0], -c[1]] : [c[1], -c[0]];
   CE.cardArea = function (def, ux, uy, tx, ty, face) {
@@ -611,7 +683,7 @@
     };
     const X = {
       P, S, G, ctx, canvas, opts, K, now: 10000, real: (g.performance && g.performance.now()) || 0, lock: 0, dead: false, btns: [], scenes: {}, mouse: { x: -1, y: -1, tile: null },
-      UI: { panel: S.panelColor || '#161824', accent: S.accentColor || '#ffd75e' }
+      UI: { panel: S.panelColor || '#1c2238', accent: S.accentColor || '#e0b84a' }
     };
     const UI = X.UI, mouse = X.mouse;
     let raf = 0, last = 0, drawErr = 0;

@@ -1,6 +1,8 @@
 /* 에디터 — "대전·진행" 탭: 맵 없이 카드만 내는 대전(P.duels)과, 대전·상점·휴식·이야기를 갈림길로 이은 진행(P.runs). 실행은 runtime/duel.js
    · 전투 방식(duel.modes = [{ type, ...값 }]): 등록부 CE.BATTLE_MODES(runtime/modes.js)의 params 를 읽어 입력 칸을 저절로 만든다 → CE.editModes
-   · 탁자 시점(duel.view = 'table', duel.dealer = 판주, run.view = 'table'): 그리는 쪽은 runtime/table.js */
+   · 탁자 시점(duel.view = 'table', duel.dealer = 판주, run.view = 'table'): 그리는 쪽은 runtime/table.js
+   · 탁자 화면 그림(P.settings.tableArt = { 역할: 그림 id }): 왼쪽 목록 아래 한 곳에서만 잇는다. 역할 목록은 CE.TABLE_ART, 기본 그림은 CE.tableArtDefaults (둘 다 runtime/table.js)
+   · 마주 선 대전 그림(P.settings.duelArt): 배경 그림이 없는 대전의 기본 배경(달·성채·폐허·단상) 부품. 같은 모양의 묶음으로 그 바로 아래에서 잇는다. CE.DUEL_ART · CE.duelArtDefaults (runtime/duel.js) */
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
@@ -40,7 +42,65 @@
         h('span', { className: 'sub' }, (P.settings.mode === 'card' && (P.settings.startRun === r.id || (!CE.byId(P.runs, P.settings.startRun) && P.runs[0] === r)) ? '시작 ' : '') + (r.title ? '제목 단추 ' : '') + r.nodes.length + '칸'))));
       col.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '진행 = 대전·상점·휴식·이야기 칸을 이어 놓은 길입니다.\n\n· 칸의 "다음 칸"을 하나만 고르면 차례로 이어지고\n· 둘 이상 고르면 갈림길이 되어 플레이어가 고르며\n· "상대 고르기" 칸은 목록에서 상대를 골라 한 판 합니다.\n\n다음 칸이 없는 칸을 마치면 그 진행은 끝납니다(승리).'));
     }
+    col.appendChild(artBox(P, ART_SETS.table));
+    col.appendChild(artBox(P, ART_SETS.duel));
     return col;
+  }
+  /* ---------- 화면 그림 묶음: 역할마다 픽셀아트의 그림을 잇는다 (비우면 런타임의 기본 그림) ----------
+     탁자 화면(settings.tableArt · runtime/table.js)과 마주 선 대전(settings.duelArt · runtime/duel.js)이 같은 부품을 쓴다.
+     묶음 = { key(settings 의 이름), title, open(펼침 상태를 기억할 view 의 이름), list() → 역할 목록, defs() → 새로 구운 기본 그림들, def(역할) → 기본 그림 하나, tag(꺼낸 그림의 이름 머리), file, intro, outro } */
+  const ART_SETS = {
+    table: { key: 'tableArt', title: '탁자 화면 그림', open: 'art', list: () => CE.TABLE_ART || [], defs: () => (CE.tableArtDefaults ? CE.tableArtDefaults() : null), def: (r) => (CE.tableArtDefault ? CE.tableArtDefault(r) : null), tag: '탁자 · …', file: 'runtime/table.js', what: '탁자 화면',
+      intro: '탁자 시점 대전과 탁자 위 길 지도에 나오는 모든 그림입니다. 역할마다 픽셀아트의 그림을 잇습니다. 비워 두면 기본 그림이 나옵니다.',
+      outro: '크기는 기본 그림과 달라도 됩니다(64×64 까지). 판주를 대전마다 다른 인물로 바꾸려면 그 대전의 "판주 그림"을 고르세요 — 그러면 여기의 판주(머리·몸) 대신 그 그림 한 장이 나옵니다.\n불빛·어둠·비·그림자 같은 효과와 패의 틀·체력 띠는 그림이 아니라서 여기에 없습니다.' },
+    duel: { key: 'duelArt', title: '마주 선 대전 그림', open: 'art2', list: () => CE.DUEL_ART || [], defs: () => (CE.duelArtDefaults ? CE.duelArtDefaults() : null), def: (r) => (CE.duelArtDefault ? CE.duelArtDefault(r) : null), tag: '대전 · …', file: 'runtime/duel.js', what: '마주 선 대전',
+      intro: '마주 서서 싸우는 대전의 기본 배경(달 · 먼 성채 · 떠 있는 바위 · 폐허 · 돌 단상)을 이루는 부품입니다. 대전에 "배경 그림"을 고르지 않았을 때 이 부품들로 배경을 조립합니다. 비워 두면 기본 그림이 나옵니다.',
+      outro: '부품은 화면에 3배로 놓입니다. 크기는 기본 그림과 달라도 됩니다(64×64 까지).\n달무리·불빛·아래쪽 어둠 같은 효과와 체력 띠·꼬리표는 그림이 아니라서 여기에 없습니다. 대전마다 정한 "배경색"은 이 배경 위에 옅게 배어 듭니다.' }
+  };
+  // 아직 이어지지 않은(또는 이어 둔 그림이 지워진) 역할의 기본 그림을 픽셀아트에 넣고 잇는다 → 꺼낸 개수. 전에 꺼내 둔 그림(ta_<역할> · da_<역할>)이 남아 있으면 새로 만들지 않고 그것을 다시 잇는다
+  function artExport(P, set) {
+    const defs = set.defs(); if (!defs) return 0;
+    const TA = P.settings[set.key] && typeof P.settings[set.key] === 'object' ? P.settings[set.key] : (P.settings[set.key] = {});
+    let n = 0;
+    defs.forEach(q => {
+      if (CE.byId(P.sprites, TA[q.role])) return;
+      if (!CE.byId(P.sprites, q.sprite.id)) P.sprites.push(q.sprite);
+      TA[q.role] = q.sprite.id; n++;
+    });
+    return n;
+  }
+  CE.tableArtExport = (P) => artExport(P, ART_SETS.table);
+  CE.duelArtExport = (P) => artExport(P, ART_SETS.duel);
+  function artBox(P, set) {
+    const list = set.list(), S = P.settings;
+    if (!S[set.key] || typeof S[set.key] !== 'object') S[set.key] = {};
+    const TA = S[set.key], linked = list.filter(a => CE.byId(P.sprites, TA[a.role])).length;
+    const box = h('details', { open: !!view[set.open], ontoggle: (e) => { view[set.open] = !!e.target.open; }, style: 'margin-top:12px;border-top:1px solid var(--line);padding-top:8px' },
+      h('summary', { style: 'cursor:pointer' }, h('b', null, set.title), h('span', { className: 'sub' }, '  ' + linked + ' / ' + list.length + ' 이음')));
+    if (!list.length) { box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, set.what + ' 파일(' + set.file + ')을 읽지 못해 그림 목록이 없습니다. 이어 둔 값은 그대로 보존됩니다.')); return box; }
+    box.appendChild(h('div', { className: 'hint', style: 'margin:6px 0' }, set.intro));
+    box.appendChild(h('div', { className: 'bar' }, U.btn('기본 그림을 픽셀아트로 꺼내기', () => {
+      const n = artExport(P, set);
+      if (n) { ed.touch(); U.status(set.what + '의 기본 그림 ' + n + '개를 픽셀아트에 넣고 이었습니다 ("' + set.tag + '" — 픽셀아트 탭에서 고치면 게임에 그대로 나옵니다)'); } else U.status('모든 역할에 이미 그림이 이어져 있습니다');
+      ed.render();
+    }, linked < list.length ? 'pri' : '', '아직 이어지지 않은 역할의 기본 그림을 픽셀아트에 넣고 잇습니다. 그 뒤 픽셀아트 탭에서 고칠 수 있습니다')));
+    let group = '';
+    list.forEach(a => {
+      if (a.group !== group) { group = a.group; box.appendChild(h('div', { className: 'hint', style: 'margin:8px 0 2px;color:var(--acc2, #ffd75e)' }, group)); }
+      const cur = CE.byId(P.sprites, TA[a.role]), lost = !cur && !!TA[a.role];
+      const pick = U.spritePick(TA, a.role, { cat: a.cat, after: () => { if (!TA[a.role]) delete TA[a.role]; } });
+      if (!cur) { // 비어 있으면 기본 그림을 보여 준다
+        const def = set.def(a.role);
+        if (pick.firstChild && pick.replaceChild && def) pick.replaceChild(U.thumb(def, 28), pick.firstChild);
+        if (pick.lastChild && pick.lastChild.nodeType === 3) pick.lastChild.textContent = lost ? '(지워진 그림 → 기본 그림)' : '(기본 그림)';
+      }
+      box.appendChild(h('div', { title: a.note, style: 'margin:3px 0' },
+        h('div', { style: 'font-size:11px;color:' + (lost ? 'var(--bad)' : 'var(--dim)') }, a.name + '  ' + a.w + '×' + a.h + (a.n > 1 ? ' · ' + a.n + '장면' : '')),
+        h('div', { className: 'bar' }, pick, cur ? U.btn('✎', () => { ed.sel.sprite = cur.id; ed.sel.frame = 0; ed.tab = 'art'; ed.render(); }, 'mini', '픽셀아트 탭에서 이 그림 고치기') : ''),
+        a.n > 1 || /뒤집|되풀이|투명|모양만/.test(a.note) ? h('div', { className: 'hint', style: 'font-size:10px' }, a.note) : ''));
+    });
+    box.appendChild(h('div', { className: 'hint', style: 'margin-top:8px' }, set.outro));
+    return box;
   }
   // 캐릭터 여러 명 (같은 캐릭터를 여러 번 넣을 수 있다)
   function charRows(P, f, arr, list, addLabel, max) {
@@ -112,8 +172,8 @@
     const dl = d.dealer;
     if (!dl) { f.appendChild(h('div', { className: 'bar' }, U.btn('+ 판주 두기', () => { d.dealer = CE.newDealer(); ed.touch(); ed.render(); }, 'mini'), h('span', { className: 'hint' }, '탁자 맞은편에 앉아 말을 거는 인물입니다. 없어도 됩니다.'))); return; }
     if (!dl.lines || typeof dl.lines !== 'object') dl.lines = {};
-    f.appendChild(U.row('판주 이름', U.txt(dl, 'name'), h('span', { className: 'lbl' }, '글자 색'), U.col(dl, 'color'), U.btn('판주 없애기', () => { delete d.dealer; ed.touch(); ed.render(); }, 'mini bad')));
-    f.appendChild(U.row('판주 그림', U.spritePick(dl, 'sprite', { cat: 'char' })));
+    f.appendChild(U.row('판주 이름', U.txt(dl, 'name'), h('span', { className: 'lbl', title: '판주의 이름과 대사 쪽지의 색 (눈빛 같은 그림의 색은 그림에서 고칩니다)' }, '글자 색'), U.col(dl, 'color'), U.btn('판주 없애기', () => { delete d.dealer; ed.touch(); ed.render(); }, 'mini bad')));
+    f.appendChild(U.row('판주 그림', U.spritePick(dl, 'sprite', { cat: 'char' }), h('span', { className: 'hint' }, dl.sprite ? '이 대전에서는 이 그림 한 장이 판주로 앉습니다.' : '비우면 "탁자 화면 그림"의 판주가 나옵니다 (왼쪽 목록 아래에서 고릅니다).')));
     LINES.forEach(([k, label]) => {
       const arr = Array.isArray(dl.lines[k]) ? dl.lines[k] : [];
       f.appendChild(U.row(label, h('textarea', { className: 'grow', rows: Math.max(2, arr.length), value: arr.join('\n'), placeholder: '한 줄에 대사 하나 (비우면 말하지 않음)',
@@ -220,6 +280,10 @@
     if (S.mode === 'card') f.appendChild(U.row('시작 단추', U.btn(isMain ? '✔ 제목의 "시작하기"가 이 진행으로 들어갑니다' : '이 진행을 게임의 시작으로 쓰기', () => { S.startRun = r.id; ed.touch(); ed.render(); }, isMain ? 'on' : '')));
     f.appendChild(U.row('제목 화면', U.chk(r, 'title', '제목 화면에 따로 단추로 내놓기', rer), r.title ? [h('span', { className: 'lbl' }, '단추 글자'), U.txt(r, 'label', { ph: r.name })] : ''));
     f.appendChild(h('div', { className: 'hint' }, S.mode === 'card' ? '카드 게임 모드: 시작 단추는 맵이 아니라 진행으로 들어갑니다. 진행이 여러 개면 나머지는 제목 화면 단추로 내놓을 수 있습니다.' : '전체 모드: 맵을 돌아다니는 게임이지만, 제목 화면 단추로 내놓으면 카드 대전만 따로 할 수 있습니다. 게임 도중에는 이벤트 명령 "카드 대전"으로 대전 한 판을 끼워 넣습니다.'));
+    f.appendChild(h('h3', null, '시작할 때 더 받는 카드'));
+    f.appendChild(h('div', { className: 'hint' }, '이 진행으로 시작하면 주인공의 시작 덱에 얹어 준다 (다른 진행·맵 게임의 덱에는 들어가지 않는다).'));
+    (r.deck || (r.deck = [])).forEach((e, i) => f.appendChild(U.row('카드', U.pick(e, 'card', P.cards), U.num(e, 'n', { min: 1, max: 9 }), '장', U.btn('삭제', () => { r.deck.splice(i, 1); ed.touch(); ed.render(); }, 'mini'))));
+    f.appendChild(h('div', { className: 'bar' }, U.btn('+ 카드', () => { if (P.cards[0]) { r.deck.push({ card: P.cards[0].id, n: 1 }); ed.touch(); ed.render(); } }, 'mini')));
     f.appendChild(h('h3', null, '칸 (' + r.nodes.length + ')'));
     r.nodes.forEach((n, i) => f.appendChild(nodeBox(P, r, n, i)));
     f.appendChild(h('div', { className: 'bar' }, U.btn('+ 칸', () => { const q = { id: CE.uid('nd'), name: '칸 ' + (r.nodes.length + 1), kind: 'duel', pool: [], next: [], goods: [] }; r.nodes.push(q); if (!r.start) r.start = q.id; ed.touch(); ed.render(); }, 'pri')));
@@ -252,6 +316,15 @@
     });
     P.maps.forEach(m => modes(m.modes, '맵 "' + m.name + '"'));
     modes(P.settings.battleModes, '설정의 기본 전투 방식');
+    // 탁자 화면 그림: 이어 둔 그림이 지워졌으면 (게임에는 기본 그림이 나오지만) 알려 준다
+    Object.keys(ART_SETS).forEach(k => {
+      const set = ART_SETS[k], TA = P.settings[set.key];
+      if (TA && typeof TA === 'object') for (const role in TA) {
+        if (!TA[role] || CE.byId(P.sprites, TA[role])) continue;
+        const a = set.list().find(q => q.role === role);
+        out.push(set.title + ' "' + (a ? a.name : role) + '": 이어 둔 그림이 없습니다 (지워진 그림 — 기본 그림으로 나옵니다)');
+      }
+    });
     P.runs.forEach(r => {
       const w = '진행 "' + r.name + '"';
       if (r.nodes.length && !r.nodes.some(n => n.id === r.start)) out.push(w + ': 첫 칸이 없습니다');

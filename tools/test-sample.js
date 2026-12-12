@@ -33,7 +33,7 @@ const mkEl = (tag) => {
 };
 const sandbox = {
   console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Math, JSON, Date, performance: { now: () => Date.now() },
-  document: { createElement: mkEl, createTextNode: (t) => ({ nodeType: 3, textContent: String(t), children: [] }), getElementById: () => null, addEventListener: noop, removeEventListener: noop, fonts: { add: noop }, activeElement: null, body: mkEl('body') },
+  document: { createElement: mkEl, createTextNode: (t) => ({ nodeType: 3, textContent: String(t), children: [] }), getElementById: (id) => (id === 'status' ? (sandbox.statusEl = sandbox.statusEl || mkEl('div')) : null), addEventListener: noop, removeEventListener: noop, fonts: { add: noop }, activeElement: null, body: mkEl('body') },
   navigator: { userAgent: 'node' }, requestAnimationFrame: () => 0, cancelAnimationFrame: noop, addEventListener: noop, removeEventListener: noop,
   Image: function () { return mkEl('img'); }
 };
@@ -102,6 +102,31 @@ function checkProject(P) {
     modesOk(d.modes, w);
   });
   if (Array.isArray(P.settings.battleModes)) modesOk(P.settings.battleModes, '설정의 기본 전투 방식');
+  // 탁자 화면 그림(settings.tableArt): 역할마다 픽셀아트의 그림에 이어져 있고, 픽셀아트 탭에서 고칠 수 있는 크기(64×64 이하)인가
+  if (CE.TABLE_ART) {
+    const TA = P.settings.tableArt || {};
+    CE.TABLE_ART.forEach(a => {
+      const sp = P.sprites.find(q => q.id === TA[a.role]);
+      if (!sp) return bad('탁자 화면 그림 ' + a.role + ': 이어진 그림이 없다 (' + TA[a.role] + ')');
+      if (!(sp.w > 0 && sp.w <= 64 && sp.h > 0 && sp.h <= 64)) bad('탁자 화면 그림 ' + a.role + ': 크기 ' + sp.w + '×' + sp.h + ' 는 픽셀아트 탭에서 고칠 수 없다');
+      [sp.px].concat(sp.frames || []).forEach((px, f) => { if (!Array.isArray(px) || px.length !== sp.w * sp.h) bad('탁자 화면 그림 ' + a.role + ': 장면 ' + (f + 1) + ' 의 점 수가 맞지 않는다'); else if (px.some(c => c && !/^#[0-9a-f]{6}$/.test(c))) bad('탁자 화면 그림 ' + a.role + ': #rrggbb 가 아닌 색이 있다'); });
+      if (1 + (sp.frames || []).length !== a.n) bad('탁자 화면 그림 ' + a.role + ': 장면 수가 ' + a.n + ' 이 아니다');
+    });
+    Object.keys(TA).forEach(k => { if (!CE.TABLE_ART.some(a => a.role === k)) bad('탁자 화면 그림: 모르는 역할 ' + k); });
+  }
+  // 게임 화면 그림(settings.uiArt — runtime/skin.js): 같은 조건
+  if (CE.UI_ART) {
+    const UA = P.settings.uiArt || {};
+    CE.UI_ART.forEach(a => {
+      const sp = P.sprites.find(q => q.id === UA[a.role]);
+      if (!sp) return bad('게임 화면 그림 ' + a.role + ': 이어진 그림이 없다 (' + UA[a.role] + ')');
+      if (!(sp.w > 0 && sp.w <= 64 && sp.h > 0 && sp.h <= 64)) bad('게임 화면 그림 ' + a.role + ': 크기 ' + sp.w + '×' + sp.h + ' 는 픽셀아트 탭에서 고칠 수 없다');
+      [sp.px].concat(sp.frames || []).forEach((px, f) => { if (!Array.isArray(px) || px.length !== sp.w * sp.h) bad('게임 화면 그림 ' + a.role + ': 장면 ' + (f + 1) + ' 의 점 수가 맞지 않는다'); else if (px.some(c => c && !/^#[0-9a-f]{6}$/.test(c))) bad('게임 화면 그림 ' + a.role + ': #rrggbb 가 아닌 색이 있다'); });
+      if (1 + (sp.frames || []).length !== a.n) bad('게임 화면 그림 ' + a.role + ': 장면 수가 ' + a.n + ' 이 아니다');
+    });
+    Object.keys(UA).forEach(k => { if (!CE.UI_ART.some(a => a.role === k)) bad('게임 화면 그림: 모르는 역할 ' + k); });
+    if (new Set(P.sprites.map(s => s.id)).size !== P.sprites.length) bad('그림 id 가 겹친다');
+  }
   P.maps.forEach(mp => modesOk(mp.modes, '맵 ' + mp.id));
   P.runs.forEach(r => {
     const w = '진행 ' + r.id, by = (id) => r.nodes.find(n => n.id === id), seen = {};
@@ -236,6 +261,30 @@ function editorCheck() {
     need.forEach(k => { if (!got.some(t => t.includes(k))) bad('검사가 잡지 못했다: ' + k); });
     console.log('  망가뜨린 대전에서 검사가 잡은 것 ' + got.length + '건 (모르는 방식 · 자리 밖 · 없는 지형 · 판주 그림)');
     draw(); // 모르는 방식이 섞여 있어도 그려져야 한다
+    // (마) 탁자 화면 그림: 이어 둔 그림을 지우면 검사가 잡고, "기본 그림을 픽셀아트로 꺼내기"가 비어 있는 역할만 다시 채우는가
+    if (CE.TABLE_ART && CE.tableArtExport) {
+      const TA = P.settings.tableArt, n0 = P.sprites.length, gone = P.sprites.splice(P.sprites.findIndex(q => q.id === TA.dealer), 1)[0];
+      delete TA.back;
+      if (!CE.runProblems(P).some(t => t.includes('탁자 화면 그림'))) bad('검사가 잡지 못했다: 지워진 탁자 화면 그림');
+      draw();
+      const b = btn('기본 그림을 픽셀아트로 꺼내기'); if (!b) bad('"기본 그림을 픽셀아트로 꺼내기" 단추가 없다'); else fire(b, 'click');
+      const back = CE.byId(P.sprites, TA.dealer);
+      if (!back || back === gone || P.sprites.length !== n0 || TA.back !== 'ta_back' || CE.runProblems(P).some(t => t.includes('탁자 화면 그림'))) bad('기본 그림 꺼내기가 빈 역할을 채우지 못했다 (그림 ' + n0 + ' → ' + P.sprites.length + ')');
+      else console.log('  탁자 화면 그림: ' + CE.TABLE_ART.length + '역할 · 지워진 그림을 검사가 잡음 · 꺼내기로 판주 그림을 다시 만들고 뒤집힌 패를 다시 이음: 됨');
+    }
+    // (바) 게임 화면 그림(화면·설정 탭): 탭이 그려지고, 이어 둔 그림을 지우면 "기본 그림을 픽셀아트로 꺼내기"가 그 역할만 다시 채우는가
+    if (CE.UI_ART) {
+      load('editor/misc.js');
+      const scr = () => { const main = mkEl('div'); ed.tabs.screens.render(main, P); if (ed.cleanup) ed.cleanup(); return main; };
+      const UA = P.settings.uiArt, n0 = P.sprites.length, gone = P.sprites.splice(P.sprites.findIndex(q => q.id === UA.ic_gear), 1)[0];
+      delete UA.orb_energy;
+      const m = scr(), b = all(m).find(e => e.tagName === 'BUTTON' && text(e).includes('기본 그림을 픽셀아트로 꺼내기'));
+      if (!text(m).includes('게임 화면 그림')) bad('화면·설정 탭에 "게임 화면 그림" 묶음이 없다');
+      if (!b) bad('화면·설정 탭에 "기본 그림을 픽셀아트로 꺼내기" 단추가 없다'); else fire(b, 'click');
+      const back = CE.byId(P.sprites, UA.ic_gear);
+      if (!back || back === gone || P.sprites.length !== n0 || UA.orb_energy !== 'ui_orb_energy') bad('게임 화면 기본 그림 꺼내기가 빈 역할을 채우지 못했다 (그림 ' + n0 + ' → ' + P.sprites.length + ')');
+      else console.log('  게임 화면 그림: ' + CE.UI_ART.length + '역할 · 화면·설정 탭 그려짐 · 꺼내기로 톱니 그림을 다시 만들고 행동력 구슬을 다시 이음: 됨');
+    }
     if (!touched) bad('고쳐도 ed.touch 가 불리지 않는다');
   } catch (e) { bad('에디터 그리기 오류: ' + ((e && e.stack) || e)); }
 }

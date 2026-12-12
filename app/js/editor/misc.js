@@ -245,6 +245,52 @@
   const sample0 = CE.sampleProject;
   if (sample0) CE.sampleProject = function () { return addDemo(sample0.apply(this, arguments)); };
 
+  /* ---------- 게임 화면 그림: 역할마다 픽셀아트의 그림을 잇는다 (비우면 런타임의 기본 그림) — runtime/skin.js 의 CE.UI_ART ---------- */
+  // 아직 이어지지 않은(또는 이어 둔 그림이 지워진) 역할의 기본 그림을 픽셀아트에 넣고 잇는다 → 꺼낸 개수. 전에 꺼내 둔 그림(ui_<역할>)이 남아 있으면 새로 만들지 않고 그것을 다시 잇는다
+  CE.uiArtExport = function (P) {
+    if (!CE.uiArtDefaults) return 0;
+    const UA = P.settings.uiArt && typeof P.settings.uiArt === 'object' ? P.settings.uiArt : (P.settings.uiArt = {});
+    let n = 0;
+    CE.uiArtDefaults().forEach(q => {
+      if (CE.byId(P.sprites, UA[q.role])) return;
+      if (!CE.byId(P.sprites, q.sprite.id)) P.sprites.push(q.sprite);
+      UA[q.role] = q.sprite.id; n++;
+    });
+    return n;
+  };
+  let uiArtOpen = false;
+  function uiArtBox(P, restart) {
+    const list = CE.UI_ART || [], S = P.settings;
+    if (!S.uiArt || typeof S.uiArt !== 'object') S.uiArt = {};
+    const UA = S.uiArt, linked = list.filter(a => CE.byId(P.sprites, UA[a.role])).length;
+    const box = h('details', { open: uiArtOpen, ontoggle: (e) => { uiArtOpen = !!e.target.open; }, style: 'margin-top:10px;border-top:1px solid var(--line);padding-top:8px' },
+      h('summary', { style: 'cursor:pointer' }, h('b', null, '게임 화면 그림'), h('span', { className: 'sub' }, '  ' + linked + ' / ' + list.length + ' 이음')));
+    if (!list.length) { box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '화면 틀 파일(runtime/skin.js)을 읽지 못해 그림 목록이 없습니다. 이어 둔 값은 그대로 보존됩니다.')); return box; }
+    box.appendChild(h('div', { className: 'hint', style: 'margin:6px 0' }, '전투·탐험 화면의 틀에 나오는 그림입니다: 하트·금화·톱니 같은 아이콘, 행동력·정신력 구슬, 더미 상자, 판의 못. 역할마다 픽셀아트의 그림을 잇습니다. 비워 두면 기본 그림이 나옵니다.'));
+    box.appendChild(h('div', { className: 'bar' }, U.btn('기본 그림을 픽셀아트로 꺼내기', () => {
+      const n = CE.uiArtExport(P);
+      if (n) { ed.touch(); U.status('게임 화면의 기본 그림 ' + n + '개를 픽셀아트에 넣고 이었습니다 ("화면 · …" — 픽셀아트 탭에서 고치면 게임에 그대로 나옵니다)'); } else U.status('모든 역할에 이미 그림이 이어져 있습니다');
+      ed.render();
+    }, linked < list.length ? 'pri' : '', '아직 이어지지 않은 역할의 기본 그림을 픽셀아트에 넣고 잇습니다. 그 뒤 픽셀아트 탭에서 고칠 수 있습니다')));
+    let group = '';
+    list.forEach(a => {
+      if (a.group !== group) { group = a.group; box.appendChild(h('div', { className: 'hint', style: 'margin:8px 0 2px;color:var(--acc2, #ffd75e)' }, group)); }
+      const cur = CE.byId(P.sprites, UA[a.role]), lost = !cur && !!UA[a.role];
+      const pick = U.spritePick(UA, a.role, { cat: a.cat, after: () => { if (!UA[a.role]) delete UA[a.role]; if (restart) restart(); } });
+      if (!cur) { // 비어 있으면 기본 그림을 보여 준다
+        const def = CE.uiArtDefault ? CE.uiArtDefault(a.role) : null;
+        if (pick.firstChild && pick.replaceChild && def) pick.replaceChild(U.thumb(def, 28), pick.firstChild);
+        if (pick.lastChild && pick.lastChild.nodeType === 3) pick.lastChild.textContent = lost ? '(지워진 그림 → 기본 그림)' : '(기본 그림)';
+      }
+      box.appendChild(h('div', { className: 'bar', title: a.note, style: 'margin:2px 0' },
+        h('span', { style: 'display:inline-block;width:150px;font-size:11px;color:' + (lost ? 'var(--bad)' : 'var(--dim)') }, a.name + '  ' + a.w + '×' + a.h + (a.n > 1 ? ' · ' + a.n + '장면' : '')),
+        pick, cur ? U.btn('✎', () => { ed.sel.sprite = cur.id; ed.sel.frame = 0; ed.tab = 'art'; ed.render(); }, 'mini', '픽셀아트 탭에서 이 그림 고치기') : '',
+        h('span', { className: 'hint', style: 'font-size:10px' }, a.note)));
+    });
+    box.appendChild(h('div', { className: 'hint', style: 'margin-top:8px' }, '크기는 기본 그림과 달라도 됩니다(64×64 까지). 구슬·보석은 장면 1 = 남았을 때, 장면 2 = 0 일 때입니다. 숫자와 글자는 그림 위에 얹힙니다.\n판·단추의 틀은 크기가 제각각이라 그림이 아니라 "화면 색"(판·강조)에서 만들어집니다.'));
+    return box;
+  }
+
   ed.tabs.screens = {
     label: '화면·설정',
     render(main, P) {
@@ -337,6 +383,7 @@
       f.appendChild(U.row('그림 방식', U.sel(S, 'smooth', [['', '픽셀 그대로 (도트 그림)'], ['1', '부드럽게 (고해상도 일러스트)']], { after: () => restart() }), h('span', { className: 'hint' }, '가져온 그림(에셋)을 늘이거나 줄일 때의 기본값. 에셋 탭에서 그림마다 따로 정할 수 있어 도트와 일러스트를 섞어 쓸 수 있습니다. 직접 찍은 픽셀아트는 늘 픽셀 그대로입니다')));
       f.appendChild(U.row('화면 선명도', U.sel(S, 'hires', [[1, '1배 (640×360, 예전 방식)'], [2, '2배 (1280×720)'], [3, '3배 (1920×1080) — 권장'], [4, '4배 (2560×1440)']], { num: true, after: () => restart() }), h('span', { className: 'hint' }, '기울어진 카드·작은 글씨가 뭉개지지 않게 속 해상도를 올립니다')));
       if (CE.fxForm) f.appendChild(CE.fxForm(S, restart)); // 연출: 타격 정지·흔들림·조각 (editor/fx.js)
+      f.appendChild(uiArtBox(P, restart)); // 게임 화면 그림: 아이콘·구슬·더미 상자 (runtime/skin.js) — 여기 한 곳에서만 잇는다
       // 한 가지는 한 화면에서만 고친다: 카드 손맛은 카드 탭 "카드 크기·화면", 대화 기본값은 대화 탭, 배경음은 소리 탭으로 옮겼다
       f.appendChild(h('h3', null, '다른 탭으로 옮긴 설정'));
       f.appendChild(h('div', { className: 'bar' }, U.btn('카드 손맛 → 카드 탭 "카드 크기·화면"', () => CE.cardSubView('size'), 'mini'), U.btn('대화 연출 기본값 → 대화 탭', () => { ed.tab = 'dialogs'; ed.render(); }, 'mini'), U.btn('배경음 (제목·탐험·전투) → 소리 탭', () => { ed.tab = 'sound'; ed.render(); }, 'mini'), U.btn('카드 대전 규칙 → 대전·진행 탭', () => { ed.tab = 'duels'; ed.render(); }, 'mini')));

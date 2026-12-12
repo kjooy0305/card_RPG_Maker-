@@ -1,7 +1,27 @@
 /* 게임 런타임 — 탁자 시점 화면: 비 오는 밤 나루터 주막, 등잔 하나 켜진 평상 건너편에 탈을 쓴 판주가 앉아 있고, 내려다보이는 탁자 위에 패(카드 모양 말)가 놓인다
-   규칙은 duel.js · battle.js 그대로이고 "그리는 법"만 바꾼다. 그림은 전부 캔버스 코드로 그린다(스프라이트 에셋 없음. 정수 좌표·네모 위주·적은 색).
-   · 대전(P.duels)에 view: 'table' 이 있으면 그 대전은 탁자 화면으로 그린다 (없으면 duel.js 의 마주 선 화면 그대로). 탁자 화면은 방을 직접 그리므로 대전의 bg·color 는 쓰지 않는다.
-     dealer: { name:'판주', sprite:''(그림 id — 있으면 탈 인물 대신 이 그림), color:'#e8a33d'(눈빛·자막 색),
+   규칙은 duel.js · battle.js 그대로이고 "그리는 법"만 바꾼다.
+   · 그림은 전부 스프라이트다 — "역할 → 그림": P.settings.tableArt = { 역할: 스프라이트 id }. 그 역할이 비었거나 가리키는 그림이 지워졌으면 기본 그림(아래 ART 의 화가 함수를 작은 래스터로 구운 것)을 쓴다.
+     어느 쪽이든 그리는 길은 "스프라이트 하나"뿐이다. 픽셀아트 탭에서 고칠 수 있게 그림은 모두 64×64 이하이고, 큰 것(방·탁자·지도)은 부품을 놓고 되풀이해 조립한다.
+     CE.TABLE_ART = [{ role, group, name, cat, w, h, n(장면 수), note }] (에디터가 읽는 목록) · CE.tableArtDefaults() → [{ role, sprite:{ id:'ta_<역할>', name:'탁자 · …', cat, w, h, px, frames?, ms? } }] (새로 구운 것 — P.sprites 에 넣어 쓴다)
+     CE.tableArtDefault(역할) → 메모리에 한 번 구워 둔 기본 그림 (런타임·에디터 미리보기용. 고치지 말 것)
+       역할          크기    장면  쓰임
+       dealer        64×57   3    판주의 머리(갓·탈). 마지막 장면 = 눈 감음, 그 앞 장면들 = 평소(여럿이면 ms 간격으로 돌아 눈빛이 일렁인다). 가운데 정렬, 클수록 배율 1 · 작으면 정수 배율
+       robe          52×27   2    판주의 몸(도포). 장면 1 = 왼쪽 절반, 2 = 오른쪽 절반 (하나뿐이면 뒤집어 붙인다)
+       sleeve        34×16   1    탁자에 얹은 소매(왼쪽. 오른쪽은 뒤집는다)
+       wall          64×32   1    흙벽 (가로·세로 되풀이)          beam 16×6 · sill 16×4   도리 · 하인방 (가로 되풀이)          pillar 12×16   기둥 (세로 되풀이)
+       window        44×56   2    창틀과 띠살. 장면 1 = 왼쪽 절반, 2 = 오른쪽 절반 (하나뿐이면 뒤집는다). 빈 곳(투명)으로 창밖이 보인다
+       night         41×50   1    창밖의 밤 강 (가로 되풀이)          view 58×31  2   창밖 풍경: 장면 1 = 첫째 창(나룻배), 2 = 둘째 창(강 건너 등불)
+       lantern       13×33   1    처마 끝 주막 등          floor 16×14   마룻바닥 (되풀이)
+       wood          64×32   1    탁자 널의 나뭇결 (널마다 어긋나게 되풀이). 널 사이 금·모서리·못 자국의 색은 이 그림의 바탕색에서 떠 온다          knot 5×3   옹이
+       lamp          12×29   1    등잔대 (맨 위 두 줄이 심지 — 불꽃이 그 위에 선다)          flame 4×10  4   불꽃          candle 6×12  2   초: 장면 1 = 켜진 초, 2 = 꺼진 밑동
+       back          38×56   1    뒤집힌 패 (패 크기에 맞춰 가운데를 잘라 맞춘다)
+       mat_<지형>    —       —    지형 깔개: mat_high 40×24 · mat_cover 44×30 · mat_mire 24×24 · mat_fire 16×16 · mat_altar 16×16(2장면). 자리 크기에 맞춰 가장자리는 그대로, 가운데는 되풀이한다.
+                                  스크립트로 더한 지형도 mat_<id> 역할에 그림을 이으면 그 그림으로 깔린다 (없으면 지형 색의 네모)          fire 2×7  5   불길 한 가닥 (장면 = 높이)
+       paper         60×28   1    길 지도 종이: 바깥 두 점 = 가장자리, 안쪽 = 되풀이 무늬          piece 10×15   길 지도의 말
+       icon_<칸>     11×~11  1    칸 아이콘 (battle · elite · boss · pick · shop · rest · event · win). 모양만 쓰고 색은 칸의 상태에 따라 입힌다
+     코드로 남긴 것은 그림이 아닌 것뿐이다: 불빛 번짐·어둠 점묘·비·그림자·늪의 방울 같은 효과, 패의 틀·체력 띠·쪽지·칸 동그라미 같은 화면 표시(다른 HUD 와 같다).
+   · 대전(P.duels)에 view: 'table' 이 있으면 그 대전은 탁자 화면으로 그린다 (없으면 duel.js 의 마주 선 화면 그대로). 탁자 화면은 방을 직접 조립하므로 대전의 bg·color 는 쓰지 않는다.
+     dealer: { name:'판주', sprite:''(그림 id — 있으면 판주(머리·몸) 대신 이 그림 한 장. 비우면 tableArt 의 판주), color:'#e8a33d'(이름·자막 색. 눈빛은 그림에 그려진 색),
                lines: { start:[..], hit:[..](우리 편이 맞았을 때), hurt:[..](상대 패가 쓰러졌을 때), win:[..](판주가 이겼을 때), lose:[..](판주가 졌을 때) } } — 전부 선택
    · 진행(P.runs)에 view: 'table' 이 있으면 갈림길 화면을 탁자 위에 펼친 길 지도로 그린다 (지나온 칸은 흐리게, 지금 칸에 말, 갈 수 있는 칸은 불빛).
      고르기·숫자키·덱·메뉴는 duel.js 의 갈림길 화면과 같다 (내 클릭 영역이 같은 숫자키 처리를 부른다). G.cg.view = 'table' 로도 켤 수 있다(화면 바로 보기용).
@@ -42,6 +62,158 @@
     win: ['.#.........', '.#######...', '.########..', '.#######...', '.#####.....', '.#.........', '.#.........', '.#.........', '###........']
   };
 
+  /* ================= 그림: 기본 그림을 굽는 화가 함수들 =================
+     화면(캔버스) 없이도 돌도록 아주 작은 래스터에 네모만 찍어 px 배열을 만든다. r(x, y, w, h, 색) — 색은 '#rrggbb', 반투명 'rgba()'(밑색과 섞어 불투명하게 굳힌다), 0(지움).
+     o(f) = 장면 f 의 그림이 놓이는 원점(화가 함수가 쓰는 좌표에서 그림 왼쪽 위가 있는 곳). 그림 밖은 잘린다. */
+  function raster(w, h, ground) {
+    const out = new Array(w * h).fill(0);
+    const rgb = (c) => { const n = parseInt(String(c).slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+    const hex = (q) => '#' + ((1 << 24) | (Math.round(q[0]) << 16) | (Math.round(q[1]) << 8) | Math.round(q[2])).toString(16).slice(1);
+    return { px: out, r(x, y, rw, rh, col) {
+      let a = 1, c = col ? rgb(col) : null;
+      if (col && col[0] !== '#') { const q = (/\(([^)]+)\)/.exec(col) || ['', '0,0,0,1'])[1].split(',').map(Number); c = q.slice(0, 3); a = q.length > 3 ? q[3] : 1; col = hex(c); }
+      for (let j = Math.max(0, y); j < Math.min(h, y + rh); j++) for (let i = Math.max(0, x); i < Math.min(w, x + rw); i++) {
+        const k = j * w + i;
+        if (!col || a >= 1) { out[k] = col || 0; continue; }
+        const under = out[k] || ground; if (!under) continue;                                         // 투명한 곳에 얹힌 반투명은 버린다 (그림에는 불투명한 색만 남긴다)
+        const u = rgb(under); out[k] = hex([u[0] + (c[0] - u[0]) * a, u[1] + (c[1] - u[1]) * a, u[2] + (c[2] - u[2]) * a]);
+      }
+    } };
+  }
+  const frame = (r, x, y, w, h, col) => { r(x, y, w, 1, col); r(x, y + h - 1, w, 1, col); r(x, y + 1, 1, h - 2, col); r(x + w - 1, y + 1, 1, h - 2, col); };
+  const ICON_NAME = { battle: '대전', elite: '정예', boss: '보스', pick: '상대 고르기', shop: '상점', rest: '휴식', event: '이야기', win: '끝' };
+  const ART = [
+    /* ---- 판주 ---- */
+    { role: 'dealer', group: '판주', name: '판주', cat: 'char', w: 64, h: 57, n: 3, ms: 190, ground: C.wall, o: () => [-32, -17], note: '머리(갓·탈). 마지막 장면 = 눈 감음, 그 앞 장면들 = 평소', paint(r, f) {
+      for (let i = 0; i < 9; i++) { r(-17 - (i > 5 ? i - 5 : 0), 3 + i * 4, 1, 2, i & 1 ? '#6b4a22' : '#2e2118'); r(16 + (i > 5 ? i - 5 : 0), 3 + i * 4, 1, 2, i & 1 ? '#6b4a22' : '#2e2118'); } // 갓끈
+      // 나무 탈
+      r(-10, 0, 20, 2, C.mask); r(-12, 2, 24, 3, C.mask); r(-13, 5, 26, 15, C.mask); r(-12, 20, 24, 4, C.mask);
+      r(-13, 5, 4, 15, C.maskL); r(-12, 2, 4, 3, C.maskL); r(-12, 20, 3, 4, C.maskL); r(9, 5, 4, 15, C.maskD); r(8, 2, 4, 3, C.maskD); r(9, 20, 3, 4, C.maskD);
+      r(-8, 3, 16, 1, C.maskD); r(-6, 5, 12, 1, C.maskD);                                              // 이마 주름
+      r(-10, 9, 8, 1, C.maskD); r(-11, 10, 2, 1, C.maskD); r(2, 9, 8, 1, C.maskD); r(9, 10, 2, 1, C.maskD); // 눈썹
+      r(-10, 12, 8, 2, C.ink); r(-11, 13, 1, 2, C.ink); r(-2, 13, 1, 1, C.ink); r(2, 12, 8, 2, C.ink); r(10, 13, 1, 2, C.ink); r(1, 13, 1, 1, C.ink); // 웃는 눈구멍
+      r(-1, 10, 3, 9, C.maskL); r(2, 11, 1, 8, C.maskD); r(-3, 19, 7, 2, C.maskL); r(-3, 21, 7, 1, C.maskD); // 코
+      r(-11, 16, 1, 5, C.maskD); r(-10, 20, 1, 2, C.maskD); r(10, 16, 1, 5, C.maskD); r(9, 20, 1, 2, C.maskD); // 볼 주름
+      r(-10, 24, 20, 2, C.ink); r(-11, 23, 2, 1, C.ink); r(9, 23, 2, 1, C.ink);                         // 벌어진 입
+      r(-9, 26, 18, 4, C.mask); r(-9, 26, 3, 4, C.maskL); r(6, 26, 3, 4, C.maskD); r(-6, 30, 12, 3, C.mask); r(-6, 30, 2, 3, C.maskL); r(4, 30, 2, 3, C.maskD); r(-4, 28, 8, 1, C.maskD); // 따로 노는 턱
+      if (f < 2) { r(-7 + f, 12, 2, 1, C.amber); r(5 + f, 12, 2, 1, C.amber); r(-6, 12, 1, 1, C.core); r(6, 12, 1, 1, C.core); } // 눈구멍에 비친 등잔불 (마지막 장면은 감은 눈)
+      // 갓 (챙은 그림 폭 64 에 맞춰 잘린다)
+      r(-9, -17, 18, 15, C.ink); r(-9, -17, 1, 15, '#1d2233'); r(-8, -17, 16, 1, '#1d2233'); r(-9, -4, 18, 2, '#262c40');
+      r(-27, -3, 54, 1, C.ink); r(-35, -2, 70, 2, C.ink); r(-31, 0, 62, 1, C.ink); r(-35, -2, 30, 1, '#1d2233'); r(-22, 1, 44, 1, 'rgba(7,8,13,.55)');
+    } },
+    { role: 'robe', group: '판주', name: '판주 몸', cat: 'ui', w: 52, h: 27, n: 2, o: (f) => [f ? 0 : -52, 31], note: '도포. 장면 1 = 왼쪽 절반, 2 = 오른쪽 절반 (하나뿐이면 뒤집어 붙임)', paint(r) {
+      r(-20, 31, 40, 4, C.ink2); r(-33, 34, 66, 4, C.ink2); r(-44, 37, 88, 5, C.ink2); r(-52, 41, 104, 16, C.ink2);
+      r(-33, 34, 14, 1, '#3a2c1e'); r(-44, 37, 11, 1, '#3a2c1e'); r(-52, 41, 8, 1, '#3a2c1e');         // 등잔 쪽 어깨에 걸린 빛
+      for (let i = 0; i < 6; i++) { r(-7 + i, 33 + i * 2, 2, 2, '#6f7486'); r(5 - i, 33 + i * 2, 2, 2, '#4a4f63'); } // 동정
+      r(-30, 46, 1, 11, '#161a26'); r(24, 44, 1, 13, '#161a26');
+    } },
+    { role: 'sleeve', group: '판주', name: '판주 소매', cat: 'ui', w: 34, h: 16, o: () => [0, -3], note: '탁자에 얹은 왼쪽 소매 (오른쪽은 뒤집어 그림)', paint(r) {
+      r(4, -3, 26, 5, C.ink2); r(0, 1, 34, 11, C.ink2); r(2, 12, 30, 1, C.ink2); r(28, 3, 3, 8, '#23283b'); r(6, 4, 12, 1, '#161a26'); r(10, 8, 12, 1, '#161a26');
+    } },
+    /* ---- 방 ---- */
+    { role: 'wall', group: '방', name: '벽', cat: 'ui', w: 64, h: 32, note: '흙벽 (가로·세로로 되풀이)', paint(r) {
+      r(0, 0, 64, 32, C.wall); for (let i = 0; i < 8; i++) r(Math.floor(rnd(i, 1) * 57), Math.floor(rnd(i, 2) * 32), 2 + Math.floor(rnd(i, 3) * 6), 1, C.wall2); // 얼룩
+    } },
+    { role: 'beam', group: '방', name: '도리', cat: 'ui', w: 16, h: 6, note: '벽 맨 위의 들보 (가로로 되풀이)', paint(r) { r(0, 0, 16, 5, C.w0); r(0, 5, 16, 1, C.w1); } },
+    { role: 'sill', group: '방', name: '하인방', cat: 'ui', w: 16, h: 4, note: '창 아래 가로대 (가로로 되풀이)', paint(r) { r(0, 0, 16, 4, C.w0); r(0, 0, 16, 1, C.w1); } },
+    { role: 'pillar', group: '방', name: '기둥', cat: 'ui', w: 12, h: 16, note: '세로로 되풀이', paint(r) { r(0, 0, 12, 16, C.w0); r(0, 0, 2, 16, C.w1); } },
+    { role: 'window', group: '방', name: '창살', cat: 'ui', w: 44, h: 56, n: 2, o: (f) => [f * 44, 0], note: '창틀과 띠살. 장면 1 = 왼쪽 절반, 2 = 오른쪽 절반. 투명한 곳으로 창밖이 보임', paint(r) {
+      r(0, 0, 88, 56, C.w0); r(1, 1, 86, 54, C.w1); r(3, 3, 82, 50, 0);
+      for (let x = 8; x < 80; x += 9) r(3 + x, 3, 1, 50, C.w1);                                         // 세로 살
+      [6, 9, 12, 26, 29, 32, 41, 44, 47].forEach(o => r(3, 3 + o, 82, 1, C.w1));                        // 가로 살 (위·가운데·아래 세 묶음)
+    } },
+    { role: 'night', group: '방', name: '창밖 밤 강', cat: 'ui', w: 41, h: 50, note: '창 너머의 하늘과 강 (가로로 되풀이)', paint(r) {
+      r(0, 0, 41, 30, C.navy); r(0, 30, 41, 20, C.navy2);
+      for (let i = 0; i < 7; i++) r(2 + Math.floor(rnd(i, 148) * 31), 33 + Math.floor(rnd(i, 7) * 14), 3 + Math.floor(rnd(i, 9) * 5), 1, C.navy); // 잔물결
+    } },
+    { role: 'view', group: '방', name: '창밖 풍경', cat: 'ui', w: 58, h: 31, n: 2, o: () => [8, 10], note: '장면 1 = 첫째 창(나룻배), 2 = 둘째 창(강 건너 등불). 창살 뒤에 놓임', paint(r, f) {
+      if (!f) { r(16, 33, 36, 3, C.ink2); r(20, 36, 28, 1, C.ink2); r(31, 10, 1, 23, C.ink2); r(32, 12, 9, 1, C.ink2); r(60, 22, 2, 14, C.ink2); r(56, 24, 10, 1, C.ink2); } // 매어 둔 나룻배와 말뚝
+      else { r(58, 26, 2, 2, C.amber); r(58, 32, 1, 5, '#8a6a35'); r(59, 39, 1, 2, '#8a6a35'); r(8, 27, 30, 3, C.ink2); r(14, 24, 16, 3, C.ink2); } // 강 건너 등불 하나와 지붕 그림자
+    } },
+    { role: 'lantern', group: '방', name: '주막 등', cat: 'ui', w: 13, h: 33, o: () => [568, 5], note: '처마 끝에 매단 등', paint(r) {
+      r(574, 5, 1, 9, C.w1); r(569, 14, 11, 2, C.w1); r(568, 16, 13, 15, '#5a2f1c'); r(570, 18, 9, 11, C.ember); r(572, 20, 5, 7, '#d08a3a'); r(569, 31, 11, 2, C.w1); r(574, 33, 1, 5, '#7a2a22');
+    } },
+    { role: 'floor', group: '방', name: '마룻바닥', cat: 'ui', w: 16, h: 14, note: '탁자 바깥 바닥 (되풀이)', paint(r) { r(0, 0, 16, 14, C.ink); r(0, 0, 16, 1, '#0b0c13'); } },
+    /* ---- 탁자 ---- */
+    { role: 'wood', group: '탁자', name: '나뭇결', cat: 'ui', w: 64, h: 32, note: '탁자 널 (널마다 어긋나게 되풀이). 금·모서리 색은 이 그림의 바탕색에서 나옴', paint(r) {
+      r(0, 0, 64, 32, C.w3); for (let i = 0; i < 7; i++) r(Math.floor(rnd(i, 12) * 48), Math.floor(rnd(i, 11) * 32), 5 + Math.floor(rnd(i, 13) * 12), 1, rnd(i, 14) < 0.62 ? '#3a2719' : '#5a3f29');
+    } },
+    { role: 'knot', group: '탁자', name: '옹이', cat: 'ui', w: 5, h: 3, note: '탁자 군데군데에 놓임', paint(r) { r(0, 0, 5, 3, '#2e1e14'); r(1, 1, 3, 1, '#1e130c'); } },
+    { role: 'lamp', group: '탁자', name: '등잔대', cat: 'ui', w: 12, h: 29, o: () => [-6, -28], note: '맨 위 두 줄 = 심지 (불꽃이 그 위에 섬)', paint(r) {
+      r(0, -28, 1, 2, '#1a1410');
+      r(-6, -2, 12, 3, C.w2); r(-6, -2, 12, 1, C.w4); r(-4, -4, 8, 2, C.w3);
+      r(-1, -22, 2, 18, C.w3); r(-1, -22, 1, 18, C.w5); r(-3, -13, 6, 1, C.w4);
+      r(-6, -25, 12, 3, C.w4); r(-5, -26, 10, 1, C.w5); r(-6, -23, 12, 1, C.w2);
+    } },
+    { role: 'flame', group: '탁자', name: '불꽃', cat: 'ui', w: 4, h: 10, n: 4, ms: 110, o: () => [-2, -10], note: '등잔과 초의 불 (장면이 차례로 돎)', paint(r, f) {
+      const lean = f === 1 ? -1 : f === 3 ? 1 : 0;
+      r(-2, -6, 4, 6, C.amber); r(-1 + lean, -9 - (f & 1), 2, 3, C.amber); r(-1, -5, 2, 4, C.amberL); r(-1, -3, 2, 2, C.core);
+    } },
+    { role: 'candle', group: '탁자', name: '초', cat: 'ui', w: 6, h: 12, n: 2, note: '어둠 방식의 불빛 수. 장면 1 = 켜진 초(타 들어가면 위에서부터 잘라 씀), 2 = 꺼진 밑동', paint(r, f) {
+      const t = f ? 9 : 0;
+      r(1, t, 4, 12 - t, C.paperL); r(4, t, 1, 12 - t, C.paperD); r(1, t, 4, 1, '#efe2bd');
+      if (f) { r(0, 10, 6, 1, C.paperD); r(3, 7, 1, 2, '#1a1410'); }
+    } },
+    /* ---- 대전 ---- */
+    { role: 'back', group: '대전', name: '뒤집힌 패', cat: 'ui', w: 38, h: 56, note: '어둠 속이라 보이지 않는 상대의 패 (패 크기에 맞춰 가운데를 잘라 씀)', paint(r) {
+      const w = 36, h = 54;
+      r(0, 0, 38, 56, C.ink); r(1, 1, w, h, '#2b2238'); frame(r, 2, 2, w - 2, h - 2, '#5a4a6e');
+      for (let j = 4; j < h - 5; j += 4) for (let i = 4 + ((j >> 2) & 1) * 2; i < w - 5; i += 4) r(1 + i, 1 + j, 2, 2, '#3c3150');
+      const mx = 1 + (w >> 1), my = 1 + (h >> 1); r(mx - 1, my - 4, 2, 8, C.ember); r(mx - 4, my - 1, 8, 2, C.ember); r(mx - 1, my - 1, 2, 2, C.amberL);
+    } },
+    { role: 'mat_high', group: '대전', name: '지형 고지', cat: 'ui', w: 40, h: 24, note: '돌 받침대 (가운데가 자리 크기만큼 되풀이됨)', paint(r) {
+      const W = 40, H = 24;
+      r(0, H - 9, W, 9, '#3d3832'); r(0, H - 2, W, 2, '#2a2622'); for (let i = 5; i < W - 3; i += 9) r(i, H - 8, 1, 6, '#2a2622');
+      r(0, 0, W, H - 9, '#6a6258'); r(0, 0, W, 1, '#8a8174'); r(0, 0, 1, H - 9, '#8a8174'); r(2, H - 11, W - 4, 1, '#e2b65a');
+    } },
+    { role: 'mat_cover', group: '대전', name: '지형 엄폐', cat: 'ui', w: 44, h: 30, note: '양옆에 세운 낮은 병풍 (가운데는 투명 — 패가 놓임)', paint(r) {
+      const w = 38, h = 24, ac = '#7fa8c9';
+      r(6, 0, w - 6, 8, C.ink); r(7, 1, w - 8, 6, C.w2); for (let i = 5; i < w - 9; i += 7) r(3 + i, 2, 5, 4, '#9c8a63'); r(7, 1, w - 8, 1, ac);
+      [1, w - 1].forEach(qx => { r(qx - 1, 1, 8, h + 5, C.ink); r(qx, 2, 6, h + 3, C.w2); r(qx + 1, 3, 4, h + 1, '#9c8a63'); r(qx + 1, 21, 4, 1, C.w2); r(qx + 1, 3, 4, 1, ac); });
+    } },
+    { role: 'mat_mire', group: '대전', name: '지형 늪', cat: 'ui', w: 24, h: 24, note: '얼룩진 물웅덩이 (방울은 효과로 얹힘)', paint(r) {
+      const w = 24, h = 25;
+      r(2, 0, w - 4, h - 1, '#1c2418'); r(0, 3, w, h - 7, '#1c2418'); r(2, 2, w - 4, h - 5, '#2d3a26'); r(5, 5, w - 12, h - 12, '#374a2d'); r(3, h - 2, w - 6, 1, '#6f8f4e');
+    } },
+    { role: 'mat_fire', group: '대전', name: '지형 불길', cat: 'ui', w: 16, h: 16, note: '그을린 자리 (둘레에 "불길 한 가닥"이 놓임)', paint(r) { r(0, 0, 16, 16, '#170b07'); r(2, 2, 12, 12, '#3a160c'); } },
+    { role: 'mat_altar', group: '대전', name: '지형 제단', cat: 'ui', w: 16, h: 16, n: 2, ms: 300, note: '돌판과 네 귀퉁이 향불 (장면이 번갈아 깜빡임)', paint(r, f) {
+      r(0, 0, 16, 16, '#3f3b3a'); r(1, 1, 14, 14, '#5b5654'); r(1, 1, 14, 1, '#77706a'); frame(r, 3, 3, 10, 10, '#c79bff');
+      [[1, 1], [13, 1], [1, 13], [13, 13]].forEach((q, i) => r(q[0], q[1], 2, 2, (i + f) % 2 ? C.amber : C.core));
+    } },
+    { role: 'fire', group: '대전', name: '불길 한 가닥', cat: 'ui', w: 2, h: 7, n: 5, note: '불길 지형 둘레의 불 (장면 = 높이, 낮은 것부터)', paint(r, f) {
+      const hh = 3 + f; r(0, 7 - hh, 2, hh, '#d0481f'); r(0, 7 - Math.max(1, hh - 2), 2, Math.max(1, hh - 2), C.amber); if (hh > 4) r(0, 5, 1, 2, C.core);
+    } },
+    /* ---- 길 지도 ---- */
+    { role: 'paper', group: '길 지도', name: '지도 종이', cat: 'ui', w: 60, h: 28, note: '바깥 두 점 = 종이 가장자리, 안쪽 = 되풀이되는 무늬', paint(r) {
+      r(0, 0, 60, 28, C.paperD); r(2, 2, 56, 24, C.paper); [1, 9, 17].forEach(j => r(2, 2 + j, 56, 1, '#b09d73')); r(22, 14, 5, 1, '#a4916a');
+    } },
+    { role: 'piece', group: '길 지도', name: '말', cat: 'ui', w: 10, h: 15, o: () => [-5, -14], note: '지금 있는 칸에 서는 나무 말', paint(r) {
+      r(-5, -3, 10, 4, C.ink); r(-4, -10, 8, 8, C.ink); r(-3, -14, 6, 5, C.ink);
+      r(-4, -2, 8, 2, C.w4); r(-3, -9, 6, 7, C.amber); r(-3, -9, 2, 7, C.amberL); r(-2, -13, 4, 4, C.amberL); r(-2, -13, 1, 2, C.core); r(1, -8, 2, 6, C.ember);
+    } }
+  ].concat(Object.keys(ICONS).map(k => ({ role: 'icon_' + k, group: '길 지도', name: '칸 아이콘 ' + ICON_NAME[k], cat: 'icon', w: 11, h: ICONS[k].length, note: '모양만 쓰임 (색은 칸의 상태에 따라 입혀짐)',
+    paint(r) { ICONS[k].forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') r(i, j, 1, 1, '#2a1606'); }); } })));
+  const bake = (a) => {
+    const fr = [];
+    for (let f = 0; f < (a.n || 1); f++) { const ras = raster(a.w, a.h, a.ground), o = a.o ? a.o(f) : [0, 0]; a.paint((x, y, w, h, col) => ras.r(x - o[0], y - o[1], w, h, col), f); fr.push(ras.px); }
+    const s = { id: 'ta_' + a.role, name: '탁자 · ' + a.name, cat: a.cat, w: a.w, h: a.h, px: fr[0] };
+    if (fr.length > 1) { s.frames = fr.slice(1); s.ms = a.ms || 160; }
+    return s;
+  };
+  let DEF = null;
+  const defaults = () => { if (!DEF) { DEF = {}; ART.forEach(a => { DEF[a.role] = bake(a); }); } return DEF; };
+  CE.TABLE_ART = ART.map(a => ({ role: a.role, group: a.group, name: a.name, cat: a.cat, w: a.w, h: a.h, n: a.n || 1, note: a.note || '' }));
+  CE.tableArtDefaults = () => ART.map(a => ({ role: a.role, sprite: bake(a) }));
+  CE.tableArtDefault = (role) => defaults()[role] || null;
+  // 지형 깔개가 놓이는 곳: rect(자리 깔개 네모 x, y, w, h) → 그림이 덮는 네모 · mg = 늘이지 않는 가장자리 [왼, 위, 오른, 아래] · sh = 그림자 [x, y, w, h, 진하기]
+  const MATS = {
+    high: { rect: (x, y, w, h) => [x, y - 4, w, h + 4], mg: [2, 1, 2, 11], sh: (x, y, w, h) => [x + 1, y + h, w, 2, 0.45] },
+    cover: { rect: (x, y, w, h) => [x - 3, y - 9, w + 6, h + 6], mg: [8, 9, 8, 3], sh: (x, y, w, h) => [x + 2, y + 3, w - 4, h - 3, 0.3] },
+    mire: { rect: (x, y, w, h) => [x, y + 1, w, h - 1], mg: [6, 6, 8, 8] },
+    fire: { rect: (x, y, w, h) => [x, y + 2, w, h - 2], mg: [3, 3, 3, 3] },
+    altar: { rect: (x, y, w, h) => [x, y, w, h], mg: [4, 4, 4, 4], sh: (x, y, w, h) => [x + 1, y + h, w, 2, 0.45] }
+  };
+
   CE.parts.push(function (X) {
     const { P, S, G, ctx, mouse, UI } = X;
     const group = X.group;
@@ -67,55 +239,79 @@
       three: () => { try { const r = X.modeLayout ? X.modeLayout() : null; return !!(r && r.three); } catch (e) { return false; } }
     };
 
-    /* ================= 방과 탁자 (움직이지 않는 그림 — 한 번 그려 두고 쓴다) ================= */
-    const tblL = (y) => Math.round(140 - 120 * (y - FAR_Y) / (VH - FAR_Y)), tblR = (y) => VW - tblL(y); // 탁자의 왼쪽·오른쪽 가장자리 (아래로 올수록 넓어진다)
-    function windowAt(c, wx, wy, ww, wh, boat) { // 띠살창 너머로 보이는 밤 나루
-      R(c, wx - 3, wy - 3, ww + 6, wh + 6, C.w0); R(c, wx - 2, wy - 2, ww + 4, wh + 4, C.w1);
-      R(c, wx, wy, ww, wh, C.navy); R(c, wx, wy + 30, ww, wh - 30, C.navy2);                        // 하늘 · 강
-      for (let i = 0; i < 14; i++) R(c, wx + 2 + Math.floor(rnd(i, wx) * (ww - 10)), wy + 33 + Math.floor(rnd(i, 7) * (wh - 36)), 3 + Math.floor(rnd(i, 9) * 5), 1, C.navy); // 잔물결
-      if (boat) { R(c, wx + 16, wy + 33, 36, 3, C.ink2); R(c, wx + 20, wy + 36, 28, 1, C.ink2); R(c, wx + 31, wy + 10, 1, 23, C.ink2); R(c, wx + 32, wy + 12, 9, 1, C.ink2); R(c, wx + 60, wy + 22, 2, 14, C.ink2); R(c, wx + 56, wy + 24, 10, 1, C.ink2); } // 매어 둔 나룻배와 말뚝
-      else { R(c, wx + 58, wy + 26, 2, 2, C.amber); R(c, wx + 58, wy + 32, 1, 5, '#8a6a35'); R(c, wx + 59, wy + 39, 1, 2, '#8a6a35'); R(c, wx + 8, wy + 27, 30, 3, C.ink2); R(c, wx + 14, wy + 24, 16, 3, C.ink2); } // 강 건너 등불 하나와 지붕 그림자
-      for (let x = wx + 8; x < wx + ww - 2; x += 9) R(c, x, wy, 1, wh, C.w1);                        // 세로 살
-      [6, 9, 12, 26, 29, 32, wh - 9, wh - 6, wh - 3].forEach(o => R(c, wx, wy + o, ww, 1, C.w1));    // 가로 살 (위·가운데·아래 세 묶음)
+    /* ================= 그림 꺼내 쓰기 ================= */
+    // 역할의 그림: 프로젝트가 이어 둔 그림(P.settings.tableArt) → 없으면 기본 그림
+    const art = (role) => { const id = (S.tableArt || {})[role], sp = id ? X.sprite(id) : null; return sp && sp.px && sp.w > 0 && sp.h > 0 ? sp : defaults()[role] || null; };
+    const cvOf = (sp, f) => CE.spriteCanvas(sp, clamp(f || 0, 0, CE.frameCount(sp) - 1));
+    // 그림이 바뀌었는지: 스프라이트의 캔버스는 그림을 고치면(CE.invalidateSprite) 새로 만들어지므로 그 캔버스가 같은지만 본다
+    const seen = new WeakMap(); let seenN = 0;
+    const tok = (sp) => { let s = ''; for (let f = 0, n = CE.frameCount(sp); f < n; f++) { const c = CE.spriteCanvas(sp, f); let i = seen.get(c); if (!i) seen.set(c, i = ++seenN); s += i + '.'; } return s; };
+    const keyOf = (roles) => roles.map(q => tok(art(q))).join('|');
+    const modeCol = (sp) => { const n = {}; let best = '#000000', bn = 0; for (const c of sp.px) { if (!c) continue; const v = n[c] = (n[c] || 0) + 1; if (v > bn) { bn = v; best = c; } } return /^#[0-9a-f]{6}$/i.test(best) ? best : '#4b3322'; }; // 가장 많이 쓰인 색 = 바탕색
+    const tile = (c, sp, f, x0, y0, w, h) => { const img = cvOf(sp, f); for (let y = 0; y < h; y += sp.h) for (let x = 0; x < w; x += sp.w) { const sw = Math.min(sp.w, w - x), sh = Math.min(sp.h, h - y); c.drawImage(img, 0, 0, sw, sh, x0 + x, y0 + y, sw, sh); } }; // 되풀이해 채운다
+    const half = (c, sp, side, x, y, k) => CE.drawSprite(c, sp, x, y, k || 1, side > 0 && CE.frameCount(sp) < 2, side);     // 절반짜리 그림: 장면이 둘이면 그 장면, 하나면 뒤집어서
+    // 그림을 네모에 맞춘다: 가장자리(mg)는 그대로 두고 가운데는 모자라면 되풀이, 남으면 한가운데만 잘라 쓴다 (늘이지 않으므로 점이 뭉개지지 않는다)
+    const segs = (S0, D, a, b) => {
+      if (D === S0) return [[0, S0, 0]];
+      if (a + b >= S0 || a + b >= D) return null;
+      const out = [[0, a, 0]], ms = S0 - a - b, md = D - a - b;
+      if (md <= ms) out.push([a + ((ms - md) >> 1), md, a]); else for (let o = 0; o < md; o += ms) out.push([a, Math.min(ms, md - o), a + o]);
+      out.push([S0 - b, b, D - b]); return out;
+    };
+    function fit(sp, f, x, y, w, h, mg) {
+      const img = cvOf(sp, f), xs = segs(sp.w, w, mg[0], mg[2]), ys = segs(sp.h, h, mg[1], mg[3]);
+      if (!xs || !ys) { ctx.drawImage(img, x, y, w, h); return; }                                      // 가장자리보다 작은 그림: 통째로 맞춘다
+      for (const q of ys) for (const p of xs) if (p[1] > 0 && q[1] > 0) ctx.drawImage(img, p[0], q[0], p[1], q[1], x + p[2], y + q[2], p[1], q[1]);
     }
+
+    /* ================= 방과 탁자 (움직이지 않는 그림 — 부품을 한 번 조립해 두고 쓴다) ================= */
+    const tblL = (y) => Math.round(140 - 120 * (y - FAR_Y) / (VH - FAR_Y)), tblR = (y) => VW - tblL(y); // 탁자의 왼쪽·오른쪽 가장자리 (아래로 올수록 넓어진다)
     const WIN = [[148, 14, 82, 50], [410, 14, 82, 50]];
-    function drawRoom(c) {
-      R(c, 0, 0, VW, VH, C.ink);
-      R(c, 0, 0, VW, FAR_Y + 6, C.wall);
-      for (let i = 0; i < 180; i++) R(c, Math.floor(rnd(i, 1) * VW), Math.floor(rnd(i, 2) * FAR_Y), 2 + Math.floor(rnd(i, 3) * 7), 1, C.wall2); // 흙벽 얼룩
-      R(c, 0, 0, VW, 5, C.w0); R(c, 0, 5, VW, 1, C.w1);                                              // 도리
-      R(c, 0, 66, VW, 4, C.w0); R(c, 0, 66, VW, 1, C.w1);                                            // 하인방
-      [98, 530].forEach(x => { R(c, x, 0, 12, FAR_Y + 40, C.w0); R(c, x, 0, 2, FAR_Y + 40, C.w1); }); // 기둥
-      windowAt(c, WIN[0][0], WIN[0][1], WIN[0][2], WIN[0][3], true); windowAt(c, WIN[1][0], WIN[1][1], WIN[1][2], WIN[1][3], false);
-      R(c, 574, 5, 1, 9, C.w1); R(c, 569, 14, 11, 2, C.w1); R(c, 568, 16, 13, 15, '#5a2f1c'); R(c, 570, 18, 9, 11, C.ember); R(c, 572, 20, 5, 7, '#d08a3a'); R(c, 569, 31, 11, 2, C.w1); R(c, 574, 33, 1, 5, '#7a2a22'); // 처마 끝 주막 등
-      R(c, 40, 20, 26, 2, C.w1); R(c, 44, 8, 7, 12, C.w0); R(c, 46, 5, 3, 3, C.w0); R(c, 55, 12, 8, 8, C.w0); R(c, 57, 10, 4, 2, C.w0); // 선반 위 술병과 단지
-      // 바닥 (탁자 바깥): 어두운 마룻바닥
-      for (let y = FAR_Y + 6; y < VH; y += 14) R(c, 0, y, VW, 1, '#0b0c13');
-      // 탁자(평상): 일곱 장의 널이 건너편으로 모여든다
-      const N = 7, tone = [C.w3, '#463021', '#4e3725', '#443020', C.w3, '#4d3624', '#473122'];
+    const ROOM = ['floor', 'wall', 'beam', 'sill', 'pillar', 'night', 'view', 'window', 'lantern', 'wood', 'knot', 'lamp'];
+    function windowAt(c, k) { // 띠살창 너머로 보이는 밤 나루: 창밖 → 풍경 → 창살
+      const w = WIN[k], vw = art('view'), wn = art('window'), mx = w[0] + (w[2] >> 1);
+      tile(c, art('night'), 0, w[0], w[1], w[2], w[3]);
+      c.drawImage(cvOf(vw, k), 0, 0, Math.min(vw.w, w[2] - 8), Math.min(vw.h, w[3] - 10), w[0] + 8, w[1] + 10, Math.min(vw.w, w[2] - 8), Math.min(vw.h, w[3] - 10));
+      half(c, wn, 0, mx - wn.w, w[1] - 3); half(c, wn, 1, mx, w[1] - 3);
+    }
+    function lampStand(c) { // 등잔대 (받침 아래 가운데가 LAMP)
+      const sp = art('lamp');
+      R(c, LAMP.x - (sp.w >> 1) - 3, LAMP.y + 1, sp.w + 6, 2, 'rgba(0,0,0,.35)');
+      CE.drawSprite(c, sp, LAMP.x - (sp.w >> 1), LAMP.y + 1 - sp.h, 1, false, 0);
+    }
+    function tableTop(c) { // 탁자(평상): 일곱 장의 널이 건너편으로 모여든다. 널마다 나뭇결 그림을 어긋나게 되풀이하고 밝기를 조금씩 달리한다
+      const wd = art('wood'), W = wd.w, H = wd.h, base = modeCol(wd), N = 7, TONE = [1, 0.935, 1.05, 0.92, 1, 1.04, 0.955], memo = {};
+      const tone = (col, k) => memo[col + k] || (memo[col + k] = TONE[k] === 1 || !/^#[0-9a-f]{6}$/i.test(col) ? col : CE.shade(col, TONE[k]));
+      const seam = CE.shade(base, 0.48), edge = CE.shade(base, 0.25), hi = CE.shade(base, 1.25);
       for (let y = FAR_Y; y < VH; y++) {
         const l = tblL(y), r = tblR(y), w = r - l;
-        for (let k = 0; k < N; k++) { const a = l + Math.round(w * k / N), b = l + Math.round(w * (k + 1) / N); R(c, a, y, b - a, 1, tone[k]); if (k) R(c, a, y, 1, 1, '#24170f'); }
-        R(c, l - 1, y, 1, 1, '#120c08'); R(c, r, y, 1, 1, '#120c08'); R(c, l, y, 1, 1, C.w4);
+        for (let k = 0; k < N; k++) {
+          const a = l + Math.round(w * k / N), b = l + Math.round(w * (k + 1) / N), v = y - FAR_Y + k * 23, row = (v % H) * W, u0 = k * 19 + Math.floor(v / H) * 29;
+          let x0 = a, cur = null;
+          for (let x = a; x <= b; x++) { const col = x < b ? tone(wd.px[row + (x - a + u0) % W] || base, k) : null; if (col !== cur) { if (cur) R(c, x0, y, x - x0, 1, cur); x0 = x; cur = col; } } // 같은 색이 이어지는 만큼 한 번에
+          if (k) R(c, a, y, 1, 1, seam);
+        }
+        R(c, l - 1, y, 1, 1, edge); R(c, r, y, 1, 1, edge); R(c, l, y, 1, 1, hi);
       }
-      for (let i = 0; i < 420; i++) { // 나뭇결
-        const y = FAR_Y + 3 + Math.floor(rnd(i, 11) * (VH - FAR_Y - 4)), l = tblL(y) + 3, w = tblR(y) - l - 3, len = 5 + Math.floor(rnd(i, 13) * 16), x = l + Math.floor(rnd(i, 12) * Math.max(1, w - len));
-        R(c, x, y, len, 1, rnd(i, 14) < 0.62 ? '#3a2719' : '#5a3f29');
-      }
-      for (let i = 0; i < 6; i++) { const y = FAR_Y + 30 + Math.floor(rnd(i, 21) * 220), x = tblL(y) + 20 + Math.floor(rnd(i, 22) * (tblR(y) - tblL(y) - 46)); R(c, x, y, 5, 3, '#2e1e14'); R(c, x + 1, y + 1, 3, 1, '#1e130c'); } // 옹이
-      R(c, tblL(FAR_Y), FAR_Y, tblR(FAR_Y) - tblL(FAR_Y), 1, C.w5); R(c, tblL(FAR_Y), FAR_Y + 1, tblR(FAR_Y) - tblL(FAR_Y), 1, C.w4); R(c, tblL(FAR_Y), FAR_Y + 2, tblR(FAR_Y) - tblL(FAR_Y), 1, '#2e1e14'); // 먼 쪽 모서리
-      for (let k = 0; k < N; k++) { const y = FAR_Y + 5, l = tblL(y), w = tblR(y) - l; R(c, l + Math.round(w * (k + 0.5) / N), y, 1, 1, '#120c08'); } // 못 자국
-      lampStand(c);
+      const kn = art('knot');
+      for (let i = 0; i < 6; i++) { const y = FAR_Y + 30 + Math.floor(rnd(i, 21) * 220), x = tblL(y) + 20 + Math.floor(rnd(i, 22) * (tblR(y) - tblL(y) - 46)); CE.drawSprite(c, kn, x, y, 1, false, 0); } // 옹이
+      const fl = tblL(FAR_Y), fw = tblR(FAR_Y) - fl;
+      R(c, fl, FAR_Y, fw, 1, CE.shade(base, 1.62)); R(c, fl, FAR_Y + 1, fw, 1, hi); R(c, fl, FAR_Y + 2, fw, 1, CE.shade(base, 0.61)); // 먼 쪽 모서리
+      for (let k = 0; k < N; k++) { const y = FAR_Y + 5, l = tblL(y), w = tblR(y) - l; R(c, l + Math.round(w * (k + 0.5) / N), y, 1, 1, edge); } // 못 자국
     }
-    function lampStand(c) { // 등잔대
-      const lx = LAMP.x, ly = LAMP.y;
-      R(c, lx - 9, ly + 1, 18, 2, 'rgba(0,0,0,.35)');
-      R(c, lx - 6, ly - 2, 12, 3, C.w2); R(c, lx - 6, ly - 2, 12, 1, C.w4); R(c, lx - 4, ly - 4, 8, 2, C.w3);
-      R(c, lx - 1, ly - 22, 2, 18, C.w3); R(c, lx - 1, ly - 22, 1, 18, C.w5); R(c, lx - 3, ly - 13, 6, 1, C.w4);
-      R(c, lx - 6, ly - 25, 12, 3, C.w4); R(c, lx - 5, ly - 26, 10, 1, C.w5); R(c, lx - 6, ly - 23, 12, 1, C.w2);
+    function drawRoom(c) {
+      const wl = art('wall'), bm = art('beam'), sl = art('sill'), pl = art('pillar'), ln = art('lantern');
+      R(c, 0, 0, VW, VH, C.ink);
+      tile(c, art('floor'), 0, 0, FAR_Y + 6, VW, VH - FAR_Y - 6);                                      // 바닥 (탁자 바깥)
+      tile(c, wl, 0, 0, 0, VW, FAR_Y + 6); tile(c, bm, 0, 0, 0, VW, bm.h); tile(c, sl, 0, 0, 66, VW, sl.h); // 흙벽 · 도리 · 하인방
+      [98, 530].forEach(x => tile(c, pl, 0, x, 0, pl.w, FAR_Y + 40));                                  // 기둥
+      windowAt(c, 0); windowAt(c, 1);
+      CE.drawSprite(c, ln, 575 - ((ln.w + 1) >> 1), 5, 1, false, 0);                                   // 처마 끝 주막 등
+      tableTop(c); lampStand(c);
     }
-    function room() { // 캐시가 안 되는 곳(화면 없는 실행)에서는 매번 그대로 그린다
-      if (st.room === undefined) { st.room = mk(VW, VH); if (st.room) { try { drawRoom(st.room.getContext('2d')); } catch (e) { st.room = null; } } }
+    function room() { // 방 그림이 하나라도 바뀌면(픽셀아트를 고쳤거나 다른 그림을 이었으면) 새로 조립한다
+      const key = keyOf(ROOM);
+      if (st.roomKey !== key) { st.roomKey = key; st.room = st.room || mk(VW, VH); if (st.room) { try { drawRoom(st.room.getContext('2d')); } catch (e) { st.room = null; } } }
       if (st.room) ctx.drawImage(st.room, 0, 0, VW, VH); else drawRoom(ctx);
     }
     // 점묘(디더링)로 단계가 지는 어둠·빛: fn(x,y) = 0..1 세기. 한 번 만들어 기억해 둔다
@@ -163,10 +359,8 @@
         }
       });
     }
-    function flame(x, y, on, tint) { // 불꽃 하나 (x = 가운데, y = 심지 높이)
-      if (!on) { px(x, y - 2, 1, 2, '#1a1410'); return; }
-      const f = Math.floor(X.real / 110 + x) % 4, lean = f === 1 ? -1 : f === 3 ? 1 : 0;
-      px(x - 2, y - 6, 4, 6, tint || C.amber); px(x - 1 + lean, y - 9 - (f & 1), 2, 3, tint || C.amber); px(x - 1, y - 5, 2, 4, C.amberL); px(x - 1, y - 3, 2, 2, C.core);
+    function flame(x, y) { // 불꽃 하나 (x = 가운데, y = 불꽃이 서는 바닥)
+      const sp = art('flame'); CE.drawSprite(ctx, sp, x - (sp.w >> 1), y - sp.h, 1, false, CE.animFrame(sp, X.real + x * (sp.ms || 160)));
     }
     function glow(x, y, k) { // 불 둘레의 호박빛
       const c = dith('glow', 150, 110, [232, 150, 50], 0.3, (i, j) => 1 - Math.hypot((i - 75) / 75, (j - 55) / 55) * 1.15);
@@ -177,18 +371,19 @@
     function lights(light) { // 등잔과 (어둠 방식이면) 불빛 수만큼 켜진 초
       const dark = !!light, now = dark ? Math.max(0, Math.round(Number(light.now) || 0)) : 1;
       if (dark) st.maxLight = Math.max(st.maxLight, now, 3);
-      const lampOn = !dark || now > 0;
+      const lampOn = !dark || now > 0, top = LAMP.y + 1 - art('lamp').h;                              // 등잔대 맨 위 (심지 두 줄)
       if (dark) lampStand(ctx);                                                                      // 어둠 위에 다시 그려 불만 떠 보이지 않게
-      if (lampOn) glow(LAMP.x, LAMP.y - 30, dark ? 0.55 + 0.1 * Math.min(4, now) : 1);
-      flame(LAMP.x, LAMP.y - 26, lampOn);
+      if (lampOn) { glow(LAMP.x, top - 2, dark ? 0.55 + 0.1 * Math.min(4, now) : 1); flame(LAMP.x, top + 2); }
       if (!dark) return;
-      const n = Math.min(6, st.maxLight), burn = Number(light.burnIn);
+      const n = Math.min(6, st.maxLight), burn = Number(light.burnIn), cd = art('candle'), cx0 = cd.w >> 1;
       for (let i = 0; i < n; i++) {
         const x = 440 + i * 11, y = 98 - (i & 1) * 3, on = i < now, last = on && i === now - 1 && burn > 0;
-        const hgt = on ? (last ? clamp(3 + burn * 2, 4, 12) : 12) : 3;                                // 곧 꺼질 초는 짧다
-        px(x - 3, y, 7, 1, 'rgba(0,0,0,.35)'); px(x - 2, y - hgt, 4, hgt, C.paperL); px(x + 1, y - hgt, 1, hgt, C.paperD); px(x - 2, y - hgt, 4, 1, '#efe2bd');
-        if (!on) { px(x - 3, y - 1, 6, 1, C.paperD); px(x, y - hgt - 2, 1, 2, '#1a1410'); }
-        else { if (i % 2 === 0) glow(x, y - hgt - 4, 0.35); flame(x, y - hgt - 1, true); }
+        px(x - 3, y, 7, 1, 'rgba(0,0,0,.35)');
+        if (!on) { const f = CE.frameCount(cd) > 1 ? 1 : 0, hh = f ? cd.h : Math.max(1, cd.h >> 2); ctx.drawImage(cvOf(cd, f), 0, cd.h - hh, cd.w, hh, x - cx0, y - hh, cd.w, hh); continue; } // 꺼진 초 (장면이 하나뿐이면 밑동만)
+        const hh = Math.max(1, Math.round(cd.h * (last ? clamp(3 + burn * 2, 4, 12) : 12) / 12));      // 곧 꺼질 초는 짧다: 위에서부터 그만큼만 잘라 세운다
+        ctx.drawImage(cvOf(cd, 0), 0, 0, cd.w, hh, x - cx0, y - hh, cd.w, hh);
+        if (i % 2 === 0) glow(x, y - hh - 4, 0.35);
+        flame(x, y - hh - 1);
       }
     }
 
@@ -205,53 +400,25 @@
     X.on('unitDied', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') say('hurt'); });
     X.on('cardPlayed', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') st.sleeveT = X.real; });
     X.on('battleEnd', (e) => { const d = duelDef(); if (d && d.view === 'table') say(e.win ? 'lose' : 'win', true); });
-    // 탈을 쓴 판주. lean = 0..1 (몸을 기울여 다가온 정도)
+    // 판주. lean = 0..1 (몸을 기울여 다가온 정도 — 그림을 아래로 내리고, 바짝 다가오면 1.25배로 키운다)
+    //   대전의 판주 그림(dealer.sprite)이 있으면 그 그림 한 장, 없으면 탁자 화면 그림의 판주(머리 dealer + 몸 robe). 소매(sleeve)는 어느 쪽이든 탁자에 얹힌다
     function drawDealer(lean) {
-      const dl = dealerOf(), tint = dl.color || C.amber, t = X.real;
-      const by = Math.round(Math.sin(t / 1400) * 1.2), bx = Math.round(Math.sin(t / 2300));
-      const sp = X.sprite(dl.sprite);
-      const play = clamp(1 - (t - st.sleeveT) / 420, 0, 1), reach = Math.round(Math.sin(play * Math.PI) * 9);
-      const sleeves = () => { // 탁자 위에 얹은 두 소매 (상대가 카드를 낼 때 오른 소매가 앞으로 나온다)
-        [[-1, 0], [1, reach]].forEach(q => {
-          const sx = CX + q[0] * 56 - 17 - (q[0] > 0 ? Math.round(q[1] * 0.8) : 0), sy = 73 + q[1];
-          px(sx + 3, sy + 12, 30, 2, 'rgba(0,0,0,.4)'); px(sx + 4, sy - 3, 26, 5, C.ink2); px(sx, sy + 1, 34, 11, C.ink2); px(sx + 2, sy + 12, 30, 1, C.ink2);
-          px(sx + (q[0] < 0 ? 28 : 3), sy + 3, 3, 8, '#23283b'); px(sx + (q[0] < 0 ? 6 : 14), sy + 4, 12, 1, '#161a26'); px(sx + (q[0] < 0 ? 10 : 12), sy + 8, 12, 1, '#161a26');
-        });
-      };
-      if (sp) { // 그림을 고른 판주
-        const k = Math.max(1, Math.floor(Math.min(120 / sp.w, 76 / sp.h))) * (lean > 0.5 ? 1.25 : 1);
-        CE.drawSprite(ctx, sp, CX - sp.w * k / 2 + bx, FAR_Y + 4 - sp.h * k + by + Math.round(lean * 8), k, false, CE.animFrame(sp, X.now));
-        sleeves(); return;
+      const dl = dealerOf(), t = X.real;
+      const down = Math.round(Math.sin(t / 1400) * 1.2) + Math.round(lean * 8), bx = Math.round(Math.sin(t / 2300)), near = lean > 0.5 ? 1.25 : 1;
+      const own = X.sprite(dl.sprite), zoom = (sp) => Math.max(1, Math.floor(Math.min(120 / sp.w, 76 / sp.h)));   // 큰 그림은 1배, 작은 캐릭터 그림은 정수 배로 판주 자리에 맞춘다
+      if (own) { const k = zoom(own) * near; CE.drawSprite(ctx, own, CX - own.w * k / 2 + bx, FAR_Y + 4 - own.h * k + down, k, false, CE.animFrame(own, X.now)); }
+      else {
+        const rb = art('robe'), hd = art('dealer'), k = zoom(hd), n = CE.frameCount(hd), top = FAR_Y - 8 - hd.h * k + down, ry = Math.round(top + (FAR_Y + 10 - rb.h + down - top) * near); // 머리 꼭대기를 붙들고 키운다
+        half(ctx, rb, 0, CX - rb.w * near + bx, ry, near); half(ctx, rb, 1, CX + bx, ry, near);
+        const blink = n > 1 && ((t % 5300) < 150 || (t % 13100) < 110);                               // 가끔 눈을 감는다 = 마지막 장면
+        CE.drawSprite(ctx, hd, CX - hd.w * k * near / 2 + bx, top, k * near, false, blink ? n - 1 : n > 2 ? Math.floor(t / (hd.ms || 160)) % (n - 1) : 0);
       }
-      ctx.save();
-      const k = 1 + lean * 0.3, y0 = 30 + by + Math.round(lean * 8), robe = lean > 0.5 ? '#141826' : C.ink2, hat = lean > 0.5 ? '#161a28' : C.ink, hatL = lean > 0.5 ? '#2a3046' : '#1d2233';
-      ctx.translate(CX + bx, y0); ctx.scale(k, k);
-      const r = (x, y, w, h, col) => px(x, y, w, h, col);
-      // 도포 입은 몸
-      r(-20, 31, 40, 4, robe); r(-33, 34, 66, 4, robe); r(-44, 37, 88, 5, robe); r(-52, 41, 104, 16, robe);
-      r(-33, 34, 14, 1, '#3a2c1e'); r(-44, 37, 11, 1, '#3a2c1e'); r(-52, 41, 8, 1, '#3a2c1e');       // 등잔 쪽 어깨에 걸린 빛
-      for (let i = 0; i < 6; i++) { r(-7 + i, 33 + i * 2, 2, 2, '#6f7486'); r(5 - i, 33 + i * 2, 2, 2, '#4a4f63'); } // 동정
-      r(-30, 46, 1, 11, '#161a26'); r(24, 44, 1, 13, '#161a26');
-      // 갓끈
-      for (let i = 0; i < 9; i++) { r(-17 - (i > 5 ? i - 5 : 0), 3 + i * 4, 1, 2, i & 1 ? '#6b4a22' : '#2e2118'); r(16 + (i > 5 ? i - 5 : 0), 3 + i * 4, 1, 2, i & 1 ? '#6b4a22' : '#2e2118'); }
-      // 나무 탈
-      r(-10, 0, 20, 2, C.mask); r(-12, 2, 24, 3, C.mask); r(-13, 5, 26, 15, C.mask); r(-12, 20, 24, 4, C.mask);
-      r(-13, 5, 4, 15, C.maskL); r(-12, 2, 4, 3, C.maskL); r(-12, 20, 3, 4, C.maskL); r(9, 5, 4, 15, C.maskD); r(8, 2, 4, 3, C.maskD); r(9, 20, 3, 4, C.maskD);
-      r(-8, 3, 16, 1, C.maskD); r(-6, 5, 12, 1, C.maskD);                                              // 이마 주름
-      r(-10, 9, 8, 1, C.maskD); r(-11, 10, 2, 1, C.maskD); r(2, 9, 8, 1, C.maskD); r(9, 10, 2, 1, C.maskD); // 눈썹
-      r(-10, 12, 8, 2, C.ink); r(-11, 13, 1, 2, C.ink); r(-2, 13, 1, 1, C.ink); r(2, 12, 8, 2, C.ink); r(10, 13, 1, 2, C.ink); r(1, 13, 1, 1, C.ink); // 웃는 눈구멍
-      r(-1, 10, 3, 9, C.maskL); r(2, 11, 1, 8, C.maskD); r(-3, 19, 7, 2, C.maskL); r(-3, 21, 7, 1, C.maskD); // 코
-      r(-11, 16, 1, 5, C.maskD); r(-10, 20, 1, 2, C.maskD); r(10, 16, 1, 5, C.maskD); r(9, 20, 1, 2, C.maskD); // 볼 주름
-      r(-10, 24, 20, 2, C.ink); r(-11, 23, 2, 1, C.ink); r(9, 23, 2, 1, C.ink);                         // 벌어진 입
-      r(-9, 26, 18, 4, C.mask); r(-9, 26, 3, 4, C.maskL); r(6, 26, 3, 4, C.maskD); r(-6, 30, 12, 3, C.mask); r(-6, 30, 2, 3, C.maskL); r(4, 30, 2, 3, C.maskD); r(-4, 28, 8, 1, C.maskD); // 따로 노는 턱
-      // 눈구멍에 비친 등잔불 (가끔 깜빡인다)
-      const blink = (t % 5300) < 150 || (t % 13100) < 110, fl = Math.floor(t / 130) % 3;
-      if (!blink) { r(-7 + (fl === 1 ? 1 : 0), 12, 2, 1, tint); r(5 + (fl === 1 ? 1 : 0), 12, 2, 1, tint); if (fl !== 2) { r(-6, 12, 1, 1, C.core); r(6, 12, 1, 1, C.core); } }
-      // 갓
-      r(-9, -17, 18, 15, hat); r(-9, -17, 1, 15, hatL); r(-8, -17, 16, 1, hatL); r(-9, -4, 18, 2, '#262c40');
-      r(-27, -3, 54, 1, hat); r(-35, -2, 70, 2, hat); r(-31, 0, 62, 1, hat); r(-35, -2, 30, 1, hatL); r(-22, 1, 44, 1, 'rgba(7,8,13,.55)');
-      ctx.restore();
-      sleeves();
+      // 탁자 위에 얹은 두 소매 (상대가 카드를 낼 때 오른 소매가 앞으로 나온다)
+      const sl = art('sleeve'), play = clamp(1 - (t - st.sleeveT) / 420, 0, 1), reach = Math.round(Math.sin(play * Math.PI) * 9);
+      [[-1, 0], [1, reach]].forEach(q => {
+        const sx = CX + q[0] * 56 - (sl.w >> 1) - (q[0] > 0 ? Math.round(q[1] * 0.8) : 0), sy = 70 + q[1];
+        px(sx + 3, sy + sl.h - 1, sl.w - 4, 2, 'rgba(0,0,0,.4)'); CE.drawSprite(ctx, sl, sx, sy, 1, q[0] > 0, 0);
+      });
     }
     function subtitle() { // 판주의 한마디: 탈 옆의 종이 쪽지
       const l = st.line; if (!l) return;
@@ -303,30 +470,19 @@
     };
 
     /* ================= 대전: 그리기 ================= */
-    function terrainMat(tr, s) { // 자리 밑에 깔린 지형. 재질(돌·나무·늪·불)은 정해진 색으로 그리고, 지형의 색(tr.color)은 테두리의 강조로만 쓴다
+    function terrainMat(tr, s) { // 자리 밑에 깔린 지형: 그림(mat_<지형>)을 자리 크기에 맞춰 깐다. 지형의 색(tr.color)은 효과(방울)와 그림 없는 지형에만 쓴다
       const m = s.mini ? 3 : 6, x = s.x - m, y = s.y - 3, w = s.w + m * 2, h = s.h + (s.mini ? 5 : 9), t = X.real, ac = tr.color || '#c8cce0';
-      const studs = () => { [[x, y], [x + w - 2, y], [x, y + h - 2], [x + w - 2, y + h - 2]].forEach(q => px(q[0], q[1], 2, 2, ac)); };
-      if (tr.id === 'high') { // 고지: 돌 받침대 (패가 살짝 높이 놓인다)
-        px(x + 1, y + h, w, 2, 'rgba(0,0,0,.45)');
-        px(x, y + h - 9, w, 9, '#3d3832'); px(x, y + h - 2, w, 2, '#2a2622'); for (let i = 5; i < w - 3; i += 9) px(x + i, y + h - 8, 1, 6, '#2a2622');
-        px(x, y - 4, w, h - 5, '#6a6258'); px(x, y - 4, w, 1, '#8a8174'); px(x, y - 4, 1, h - 5, '#8a8174'); px(x + 2, y + h - 11, w - 4, 1, ac);
-      } else if (tr.id === 'cover') { // 엄폐: 양옆에 세운 낮은 병풍
-        px(x + 2, y + 3, w - 4, h - 3, 'rgba(0,0,0,.3)');
-        px(x + 3, y - 9, w - 6, 8, C.ink); px(x + 4, y - 8, w - 8, 6, C.w2); for (let i = 5; i < w - 9; i += 7) px(x + i, y - 7, 5, 4, '#9c8a63'); px(x + 4, y - 8, w - 8, 1, ac);
-        [x - 2, x + w - 4].forEach(qx => { px(qx - 1, y - 8, 8, h + 5, C.ink); px(qx, y - 7, 6, h + 3, C.w2); px(qx + 1, y - 6, 4, h + 1, '#9c8a63'); px(qx + 1, y - 6 + Math.round(h / 3), 4, 1, C.w2); px(qx + 1, y - 6 + Math.round(h * 2 / 3), 4, 1, C.w2); px(qx + 1, y - 6, 4, 1, ac); });
-      } else if (tr.id === 'mire') { // 늪: 얼룩진 물웅덩이와 방울
-        px(x + 2, y + 1, w - 4, h - 1, '#1c2418'); px(x, y + 4, w, h - 7, '#1c2418'); px(x + 2, y + 3, w - 4, h - 5, '#2d3a26'); px(x + 5, y + 6, w - 12, h - 12, '#374a2d');
+      const sp = art('mat_' + tr.id), q = MATS[tr.id] || { rect: (a, b, c, d) => [a, b, c, d], mg: [3, 3, 3, 3] };
+      if (!sp) { px(x, y, w, h, CE.shade(ac, 0.3)); box(x, y, w, h, CE.shade(ac, 0.7)); [[x, y], [x + w - 2, y], [x, y + h - 2], [x + w - 2, y + h - 2]].forEach(p => px(p[0], p[1], 2, 2, ac)); return; } // 그림이 없는 지형(스크립트로 더한 것): 색 깔개
+      if (q.sh) { const z = q.sh(x, y, w, h); px(z[0], z[1], z[2], z[3], 'rgba(0,0,0,' + z[4] + ')'); }
+      const rc = q.rect(x, y, w, h); fit(sp, CE.animFrame(sp, t), rc[0], rc[1], rc[2], rc[3], q.mg);
+      if (tr.id === 'mire') { // 늪: 올라오다 터지는 방울
         for (let i = 0; i < 6; i++) { const ph = (t / 1100 + rnd(i, s.x)) % 1, bx = x + 3 + Math.floor(rnd(i, s.x + 3) * (w - 8)), by = y + h - 4 - Math.floor(rnd(i, s.x + 5) * (i < 3 ? 6 : h - 8)); px(bx, by - Math.floor(ph * 3), ph > 0.8 ? 3 : 2, ph > 0.8 ? 1 : 2, ph > 0.8 ? ac : '#51683f'); }
-        px(x + 3, y + h - 1, w - 6, 1, ac);
-      } else if (tr.id === 'fire') { // 불길: 그을린 자리 둘레로 불이 일렁인다
-        px(x, y + 2, w, h - 2, '#170b07'); px(x + 2, y + 4, w - 4, h - 6, '#3a160c');
-        const tongue = (fx, fy, k) => { const f = Math.floor(t / 90 + k * 1.7) % 5, hh = 3 + ((f * 3 + k) % 5); px(fx, fy - hh, 2, hh, '#d0481f'); px(fx, fy - Math.max(1, hh - 2), 2, Math.max(1, hh - 2), C.amber); if (hh > 4) px(fx, fy - 2, 1, 2, C.core); };
+      } else if (tr.id === 'fire') { // 불길: 그을린 자리 둘레로 불이 일렁인다 (가닥마다 박자가 다르다)
+        const fr = art('fire'), n = CE.frameCount(fr), tongue = (fx, fy, k) => CE.drawSprite(ctx, fr, fx, fy - fr.h, 1, false, (((Math.floor(t / 90 + k * 1.7) % 5) * 3 + k) % 5) % n);
         for (let i = 0; i < w - 2; i += 3) tongue(x + 1 + i, y + h, i);
         for (let j = 8; j < h - 4; j += 6) { tongue(x, y + j, j); tongue(x + w - 2, y + j, j + 3); }
-      } else if (tr.id === 'altar') { // 제단: 돌판과 네 귀퉁이 향불
-        px(x + 1, y + h, w, 2, 'rgba(0,0,0,.45)'); px(x, y, w, h, '#3f3b3a'); px(x + 1, y + 1, w - 2, h - 2, '#5b5654'); px(x + 1, y + 1, w - 2, 1, '#77706a'); box(x + 3, y + 3, w - 6, h - 6, ac);
-        const on = Math.floor(t / 300) % 2; [[x + 1, y + 1], [x + w - 3, y + 1], [x + 1, y + h - 3], [x + w - 3, y + h - 3]].forEach((q, i) => px(q[0], q[1], 2, 2, (i + on) % 2 ? C.amber : C.core));
-      } else { px(x, y, w, h, CE.shade(ac, 0.3)); box(x, y, w, h, CE.shade(ac, 0.7)); studs(); } // 모르는 지형: 색 깔개
+      }
     }
     function hiBox(c, s) { // 강조 칸: 패 둘레의 색 테두리 (duel.js hiBox 와 같은 뜻)
       const x = s.x - 4, y = s.y - 4, w = s.w + 8, h = s.h + 8;
@@ -338,11 +494,7 @@
       }
       if (c.area) { px(x, y, w, h, 'rgba(255,140,40,' + (c.area.soft ? 0.24 : 0.42) + ')'); box(x, y, w, h, '#ffe27a', 2); }
     }
-    function cardBack(x, y, w, h) { // 뒤집힌 패 (어둠 속이라 보이지 않는 상대)
-      px(x - 1, y - 1, w + 2, h + 2, C.ink); px(x, y, w, h, '#2b2238'); box(x + 1, y + 1, w - 2, h - 2, '#5a4a6e');
-      for (let j = 4; j < h - 5; j += 4) for (let i = 4 + ((j >> 2) & 1) * 2; i < w - 5; i += 4) px(x + i, y + j, 2, 2, '#3c3150');
-      const mx = x + (w >> 1), my = y + (h >> 1); px(mx - 1, my - 4, 2, 8, C.ember); px(mx - 4, my - 1, 8, 2, C.ember); px(mx - 1, my - 1, 2, 2, C.amberL);
-    }
+    function cardBack(x, y, w, h) { fit(art('back'), 0, x - 1, y - 1, w + 2, h + 2, [3, 3, 3, 3]); } // 뒤집힌 패 (어둠 속이라 보이지 않는 상대)
     // 패 하나. labels 에 "어둠을 덮은 뒤 위에 그릴 것"(예고)을 모아 둔다
     function drawU(u, s0, L, labels) {
       const B = G.battle, since = X.now - u.atkT, fwd = s0.far ? 1 : -1, hero = u === G.player, mini = s0.mini, hid = u.side === 'enemy' && M.hidden(u);
@@ -441,8 +593,8 @@
       if (gain) { T.draw(ctx, [{ t: '얻는 것  ', color: '#7dff8a' }, { t: gain, color: '#dfe6d2' }], x + 14, ty, { maxW: w - 28 }); ty += gh; }
       if (cost) { T.draw(ctx, [{ t: '치르는 것  ', color: '#ff8d8d' }, { t: cost, color: '#e6d2d2' }], x + 14, ty, { maxW: w - 28 }); ty += chh; }
       const can = of.canRefuse !== false, by = y + h - 27, call = (fn) => () => { try { if (typeof fn === 'function') fn.call(of); } catch (e) { X.fail('탁자: 제안', e); } };
-      X.button(x + 14, by, 136, 20, '받아들인다', call(of.accept), { color: C.amberL });
-      X.button(x + w - 150, by, 136, 20, can ? '거절한다' + (of.refuseCost ? ' (정신력 -' + of.refuseCost + ')' : '') : '거절 못 함 (정신력 부족)', call(of.refuse), { off: !can, color: '#aab0c8' });
+      X.button(x + 14, by, 136, 20, '받아들인다 (1)', call(of.accept), { color: C.amberL });
+      X.button(x + w - 150, by, 136, 20, can ? '거절한다 (2)' + (of.refuseCost ? ' 정신력 -' + of.refuseCost : '') : '거절 못 함 (정신력 부족)', call(of.refuse), { off: !can, color: '#aab0c8' });
       of._drawn = true;                                                                                // 이 프레임의 제안 창은 내가 그렸다
     }
     // modes.js 는 전투 HUD 맨 위에서 X.drawOffer 를 부른다 — 탁자 대전이면 그 자리에서 내 연출로 바꿔 그린다 (기본 창이 겹쳐 그려지지 않는다)
@@ -548,24 +700,29 @@
       return (st.map = { pos, depth: rows.length - 1 });
     }
     const MAP = { y0: 98, y1: 298, w0: 172, w1: 250, rows: 7 };                                        // 지도 종이: 위(먼 쪽) 폭의 절반 w0, 아래 w1
-    function icon(name, x, y, col) { const b = ICONS[name] || ICONS.event; ctx.fillStyle = col; for (let j = 0; j < b.length; j++) for (let i = 0; i < b[j].length; i++) if (b[j][i] === '#') ctx.fillRect(x + i, y + j, 1, 1); }
+    function icon(name, x, y, col) { const sp = art('icon_' + (ICONS[name] ? name : 'event')); ctx.drawImage(CE.tintedCanvas(sp, col), x + 5 - (sp.w >> 1), y - Math.max(0, (sp.h - 11) >> 1), sp.w, sp.h); } // 칸 아이콘: 그림의 모양에 색을 입힌다
     function disc(x, y, r, col) { for (let j = -r; j <= r; j++) { const hw = Math.round(Math.sqrt(r * r - j * j + r * 0.8)); px(x - hw, y + j, hw * 2 + 1, 1, col); } }
-    function paper() {
+    function paperOn(c) { // 지도 종이: 아래로 넓어지는 종이를 한 줄씩 — 가장자리 두 점은 그림의 가장자리, 안쪽은 그림의 무늬를 되풀이 (띠마다 조금씩 어긋나게)
+      const sp = art('paper'), img = cvOf(sp, 0), iw = Math.max(1, sp.w - 4), ih = Math.max(1, sp.h - 4), n = MAP.y1 - MAP.y0;
       for (let y = MAP.y0; y < MAP.y1; y++) {
-        const k = (y - MAP.y0) / (MAP.y1 - MAP.y0), hw = Math.round(MAP.w0 + (MAP.w1 - MAP.w0) * k), jag = Math.round(rnd(y, 3) * 2);
-        px(CX - hw - jag, y, hw * 2 + jag * 2, 1, (y & 7) === 3 ? '#b09d73' : C.paper);
-        px(CX - hw - jag, y, 2, 1, C.paperD); px(CX + hw + jag - 2, y, 2, 1, C.paperD);
+        const j = y - MAP.y0, hw = Math.round(MAP.w0 + (MAP.w1 - MAP.w0) * j / n), jag = Math.round(rnd(y, 3) * 2), l = CX - hw - jag, w = hw * 2 + jag * 2;
+        const sy = j < 2 ? j : j >= n - 2 ? sp.h - (n - j) : 2 + (j - 2) % ih, ph = ((l + 2 - CX + Math.floor((j - 2) / ih) * 23) % iw + iw) % iw;
+        c.drawImage(img, 0, sy, 2, 1, l, y, 2, 1); c.drawImage(img, sp.w - 2, sy, 2, 1, l + w - 2, y, 2, 1);
+        for (let x = l + 2, u = ph; x < l + w - 2;) { const sw = Math.min(iw - u, l + w - 2 - x); c.drawImage(img, 2 + u, sy, sw, 1, x, y, sw, 1); x += sw; u = 0; }
       }
-      px(CX - MAP.w0, MAP.y0, MAP.w0 * 2, 2, C.paperD); px(CX - MAP.w1, MAP.y1 - 2, MAP.w1 * 2, 2, C.paperD); px(CX - MAP.w1 + 4, MAP.y1, MAP.w1 * 2 - 4, 3, 'rgba(0,0,0,.4)');
-      for (let y = MAP.y0 + 2; y < MAP.y1 - 2; y += 2) { px(CX - 1, y, 1, 1, '#a4916a'); }               // 접힌 자국
-      for (let i = 0; i < 26; i++) { const y = MAP.y0 + 6 + Math.floor(rnd(i, 31) * (MAP.y1 - MAP.y0 - 12)), hw = MAP.w0 + (MAP.w1 - MAP.w0) * (y - MAP.y0) / (MAP.y1 - MAP.y0) - 14; px(Math.round(CX + (rnd(i, 32) * 2 - 1) * hw), y, 2 + Math.floor(rnd(i, 33) * 6), 1, '#a4916a'); } // 얼룩
+      const fold = CE.shade(modeCol(sp), 0.9);
+      for (let y = MAP.y0 + 2; y < MAP.y1 - 2; y += 2) R(c, CX - 1, y, 1, 1, fold);                      // 접힌 자국
+    }
+    function paper() {
+      px(CX - MAP.w1 + 4, MAP.y1, MAP.w1 * 2 - 4, 3, 'rgba(0,0,0,.4)');
+      const key = tok(art('paper'));
+      if (st.paperKey !== key) { st.paperKey = key; st.paper = st.paper || mk(VW, VH); if (st.paper) { try { const g2 = st.paper.getContext('2d'); g2.clearRect(0, 0, VW, VH); paperOn(g2); } catch (e) { st.paper = null; } } }
+      if (st.paper) ctx.drawImage(st.paper, 0, 0, VW, VH); else paperOn(ctx);
     }
     function piece(x, y) { // 말: 나무를 깎은 작은 조각
-      const b = Math.round(Math.sin(X.real / 260) * 1.2);
+      const sp = art('piece');
       px(x - 5, y + 1, 11, 2, 'rgba(0,0,0,.4)');
-      y += b - 1;
-      px(x - 5, y - 3, 10, 4, C.ink); px(x - 4, y - 10, 8, 8, C.ink); px(x - 3, y - 14, 6, 5, C.ink);
-      px(x - 4, y - 2, 8, 2, C.w4); px(x - 3, y - 9, 6, 7, C.amber); px(x - 3, y - 9, 2, 7, C.amberL); px(x - 2, y - 13, 4, 4, C.amberL); px(x - 2, y - 13, 1, 2, C.core); px(x + 1, y - 8, 2, 6, C.ember);
+      CE.drawSprite(ctx, sp, x - (sp.w >> 1), y + Math.round(Math.sin(X.real / 260) * 1.2) - sp.h, 1, false, CE.animFrame(sp, X.real));
     }
     function mapDraw() {
       const cg = G.cg, r = runOf(), p = G.player, cur = nodeOf(r, cg.node), ML = mapLayout(r), dl = dealerOf();
@@ -614,7 +771,8 @@
       gloom(null, 190);
       // 위 줄: 상태 · 덱 · 메뉴 (갈림길 화면과 같다)
       const segs = [{ t: 'HP ', color: '#ff8d8d' }, { t: p.hp + '/' + p.maxHp }, { t: '  금 ', color: '#ffd75e' }, { t: String(G.gold) }, { t: '  덱 ' + G.deck.length, color: '#aab0c8' }];
-      X.panel(4, 4, T.measure(segs, {}).w + 12, 18); T.draw(ctx, segs, 9, 7, {});
+      if (X.iconLine) { const il = [{ icon: 'ic_heart' }, { t: p.hp + '/' + p.maxHp + '  ' }, { icon: 'ic_coin' }, { t: G.gold + '  ' }, { icon: 'ic_deck' }, { t: String(G.deck.length) }]; X.panel(4, 4, X.iconLine(il, 0, 0, { dry: true }) + 13, 18); X.iconLine(il, 10, 7); } // 아이콘 띠 (runtime/skin.js)
+      else { X.panel(4, 4, T.measure(segs, {}).w + 12, 18); T.draw(ctx, segs, 9, 7, {}); }
       X.button(VW - 128, 4, 58, 18, '덱', () => X.openDeck(), { color: '#8fd3ff' });
       X.button(VW - 62, 4, 58, 18, '메뉴', X.openMenu);
       T.draw(ctx, r.name || '진행', 8, 30, { color: dl.color || UI.accent, size: 17, shadow: 'rgba(0,0,0,.6)', fitW: 126 });
@@ -675,6 +833,6 @@
         if (d) X.startDuel(Object.assign({}, d, { view: 'table' }));
       } catch (e) { X.fail('화면 바로 보기', e); }
     };
-    X.tableView = { slot: (x, y) => slot(x, y), on: isTable, hub: hubTable, say };                    // 검사·스크립트용
+    X.tableView = { slot: (x, y) => slot(x, y), on: isTable, hub: hubTable, say, art };               // 검사·스크립트용 (art(역할) = 지금 쓰이는 그림)
   });
 })(typeof window !== 'undefined' ? window : globalThis);

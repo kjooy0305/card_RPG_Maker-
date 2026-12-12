@@ -42,7 +42,7 @@
         const k = Math.max(2, Math.ceil((X.K || 1) * Math.max(1, HSC))), img = CE.cardImage(P, inst.def, o, k);
         ctx.translate(x, v.y); ctx.rotate(v.r); ctx.scale(v.s * HSC, v.s * HSC);
         ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, -V.CW / 2 - 2, -V.CH / 2 - 2, img.width / k, img.height / k);
+        ctx.drawImage(img, -V.CW / 2 - CE.CARD_PAD, -V.CH / 2 - CE.CARD_PAD, img.width / k, img.height / k); // 둘레 여백(CE.CARD_PAD)까지 붙인다 — 틀 밖의 코스트 보석·빛 테두리가 잘리지 않는다
         ctx.imageSmoothingEnabled = false;
       }
       ctx.restore();
@@ -51,6 +51,7 @@
 
     function pile(p, n, label, key) {
       const up = Math.max(0, 1 - (X.real - pulse[key]) / 180) * 3, x = p.x - 13, y = p.y - 18 - up;
+      if (X.pile) return X.pile(key === 'draw' ? 'pile_draw' : 'pile_discard', p.x - 15, Math.round(p.y - 16 - up), n, label); // 더미 상자의 그림은 게임 화면 그림(skin.js)
       for (let i = Math.min(2, Math.ceil(n / 4)); i >= 0; i--) {
         ctx.fillStyle = '#05060a'; ctx.fillRect(x - i - 1, y - i - 1, 28, 38);
         ctx.fillStyle = n ? (key === 'draw' ? '#39507a' : '#5a4a6e') : '#22242f'; ctx.fillRect(x - i, y - i, 26, 36);
@@ -134,7 +135,7 @@
       // 각 카드가 가야 할 자리
       const target = (i) => {
         const c = hand[i], t = i - (n - 1) / 2;
-        const o = { x: CX + t * gap, y: HY + CH / 2 + (fan ? 6 + t * t * 1.5 : 0), r: fan ? clamp(t * 0.045, -0.24, 0.24) : 0, s: 1, a: 1 };
+        const o = { x: CX + t * gap, y: HY + CH / 2 + (fan ? 3 + Math.min(18, t * t * 1.5) : 0), r: fan ? clamp(t * 0.05, -0.24, 0.24) : 0, s: 1, a: 1 }; // 부채꼴: 가운데 카드는 아랫줄(종류·등급)까지 보이고, 장수가 많아도 양 끝이 화면 밑으로 너무 내려가지 않는다
         if (hoverI >= 0 && i !== hoverI && fan) { const d = i - hoverI; o.x += Math.sign(d) * Math.max(0, 22 - (Math.abs(d) - 1) * 10); } // 옆 카드는 비켜 준다
         if (i === hoverI || B.sel === c) { o.y = HY + CH / 2 - (B.sel === c ? 22 : 16); o.r = 0; o.s = fan ? 1.12 : 1; }
         if (D && D.inst === c && dragging) {

@@ -3,7 +3,7 @@
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const V = CE.VIEW; // 카드 크기 V.CW × V.CH 는 설정(카드 크기·화면)에 따라 바뀐다
-  const pv = { card: '', part: 'title' };
+  const pv = { card: '', part: 'title' }, M = 8; // M = 미리보기에서 카드 둘레에 두는 여백 (틀 밖으로 튀어나온 코스트 보석이 보이게)
   const users = (P, st) => ({ rar: P.rarities.filter(r => r.style === st.id), cards: P.cards.filter(c => c.style === st.id) });
 
   /* ---------- 카드 디자인 ---------- */
@@ -31,27 +31,27 @@
     colEl.appendChild(h('div', { className: 'hint', style: 'margin-top:12px' }, '등급 줄을 누르면 그 등급에 걸린 틀로 건너갑니다(없으면 기본 모양으로 하나 만들어 줍니다). 다른 틀로 바꿔 걸려면 그 틀의 "이 디자인을 쓰는 곳"에서 고릅니다.\n\n카드의 모양(틀)을 통째로 새로 짭니다: 바탕·테두리, 직접 그린 틀 그림, 그리고 코스트·이름·그림·문구가 놓이는 자리와 크기·색. 디자인은 ① 카드 한 장 ② 등급 ③ 게임 기본 순서로 정해집니다. 캐릭터별·테마별로 디자인을 여러 개 만들어 두고 카드마다 골라 쓸 수 있습니다. 하나도 없으면 엔진 기본 모양입니다.'));
   };
   CE.cardStyleForm = function (P, st) {
-    const base = CE.cardStyleDefaults();
+    const v2 = st.v >= 2, base = CE.cardStyleDefaults(v2 ? 2 : 1); // 예전 디자인(v 없음)은 예전 기본값으로 채운다 — 새 틀의 값이 섞이지 않게
     for (const k in base) { if (base[k] && typeof base[k] === 'object') st[k] = Object.assign(base[k], st[k] || {}); else if (st[k] == null) st[k] = base[k]; } // 빠진 값 채우기
-    const f = h('div', { className: 'col form' }), Z = Math.max(2, Math.min(4, Math.floor(360 / (V.CW + 8)))); // 미리보기 배율
+    const f = h('div', { className: 'col form' }), Z = Math.max(2, Math.min(4, Math.floor(360 / (V.CW + M * 2)))); // 미리보기 배율
     const sample = () => CE.byId(P.cards, pv.card) || P.cards.find(c => c.style === st.id) || P.cards.find(c => (CE.byId(P.rarities, c.rarity) || {}).style === st.id) || P.cards[0];
-    const cv = h('canvas', { width: (V.CW + 8) * Z, height: (V.CH + 8) * Z, className: 'stylecv', style: 'width:' + (V.CW + 8) * Z + 'px;height:' + (V.CH + 8) * Z + 'px' });
+    const cv = h('canvas', { width: (V.CW + M * 2) * Z, height: (V.CH + M * 2) * Z, className: 'stylecv', style: 'width:' + (V.CW + M * 2) * Z + 'px;height:' + (V.CH + M * 2) * Z + 'px' });
     const box = (k) => { const b = st[k]; return k === 'cost' || k === 'art' || k === 'text' ? [b.x, b.y, b.w, b.h] : k === 'title' ? [b.x, b.y - 1, b.w, 14] : b.align === 'center' ? [b.x - 20, b.y - 1, 40, 14] : b.align === 'right' ? [b.x - 40, b.y - 1, 40, 14] : [b.x, b.y - 1, 40, 14]; };
     const upd = () => {
       const x = cv.getContext('2d'), c = sample();
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height); x.setTransform(Z, 0, 0, Z, 0, 0); x.imageSmoothingEnabled = false;
-      if (c) CE.drawCard(x, P, c, 4, 4, { style: st });
+      if (c) CE.drawCard(x, P, c, M, M, { style: st });
       CE.CARD_PARTS.forEach(p => { // 부품 자리: 점선 네모 (고른 것은 노랑)
         if (!st[p[0]].show) return;
         const b = box(p[0]);
-        x.setLineDash([2, 2]); x.lineWidth = 0.5; x.strokeStyle = pv.part === p[0] ? '#ffe27a' : 'rgba(255,255,255,.35)'; x.strokeRect(4 + b[0] + 0.25, 4 + b[1] + 0.25, b[2] - 0.5, b[3] - 0.5); x.setLineDash([]);
+        x.setLineDash([2, 2]); x.lineWidth = 0.5; x.strokeStyle = pv.part === p[0] ? '#ffe27a' : 'rgba(255,255,255,.35)'; x.strokeRect(M + b[0] + 0.25, M + b[1] + 0.25, b[2] - 0.5, b[3] - 0.5); x.setLineDash([]);
       });
     };
     ed.onFont = upd;
     const o = { after: upd }, rer = { after: () => ed.render() };
     // 미리보기에서 부품을 끌어 옮긴다
     let drag = null;
-    const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / Z - 4, (e.clientY - r.top) / Z - 4]; };
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / Z - M, (e.clientY - r.top) / Z - M]; };
     cv.addEventListener('mousedown', (e) => {
       e.preventDefault();
       const [mx, my] = at(e), hit = CE.CARD_PARTS.map(p => p[0]).reverse().find(k => { const b = box(k); return st[k].show && mx >= b[0] && my >= b[1] && mx < b[0] + b[2] && my < b[1] + b[3]; });
@@ -73,8 +73,17 @@
     f.appendChild(U.row('이름', U.txt(st, 'name', { attrs: { onchange: () => ed.render() } })));
     f.appendChild(h('h3', null, '바탕'));
     const edgeOwn = { on: !!st.border };
-    f.appendChild(U.row('바탕색', U.col(st, 'bg', o), h('span', { className: 'lbl' }, '테두리'), U.chk(edgeOwn, 'on', '직접 고른 색', { after: (v) => { st.border = v ? '#c0cbdc' : ''; ed.render(); } }), st.border ? U.col(st, 'border', o) : h('span', { className: 'hint' }, '(등급 색을 따름)'),
+    f.appendChild(U.row('바탕색', U.col(st, 'bg', o), h('span', { className: 'lbl' }, '테두리'), U.chk(edgeOwn, 'on', '직접 고른 색', { after: (v) => { st.border = v ? '#c0cbdc' : ''; ed.render(); } }), st.border ? U.col(st, 'border', o) : v2 ? U.sel(st, 'edgeBy', [['type', '카드 종류의 색'], ['rar', '등급 색']], rer) : h('span', { className: 'hint' }, '(등급 색을 따름)'),
       h('span', { className: 'lbl' }, '두께'), U.num(st, 'bw', { min: 0, max: 8, after: upd }), U.chk(st, 'shadow', '그림자', { def: true, after: upd })));
+    if (v2) { // 새 틀(빛나는 금속 틀)의 값
+      if (!st.border && st.edgeBy === 'type') { st.types = Object.assign({}, CE.CARD_TYPE_COLORS, st.types || {}); f.appendChild(U.row('종류별 색', Object.keys(CE.TYPE_NAMES).map(k => [h('span', { className: 'lbl' }, CE.TYPE_NAMES[k]), U.col(st.types, k, o)]))); }
+      f.appendChild(U.row('틀 모양', U.chk(st, 'glow', '빛 선 (바깥의 밝은 선)', { def: true, after: upd }), h('span', { className: 'lbl' }, '안쪽 장식 선'), U.chk({ on: !!st.trim }, 'on', '직접 고른 색', { after: (v) => { st.trim = v ? '#c0cbdc' : ''; ed.render(); } }), st.trim ? U.col(st, 'trim', o) : h('span', { className: 'hint' }, '(등급 색을 따름)'),
+        h('span', { className: 'lbl' }, '모서리 깎기'), U.num(st, 'round', { min: 0, max: 3, after: upd })));
+      f.appendChild(U.row('모서리 장식', U.spritePick(st, 'corner', { cat: 'ui', after: upd }), h('span', { className: 'hint' }, '왼쪽 위 모양 하나를 그리면 나머지 세 모서리는 뒤집어 그립니다. 비우면 장식이 없습니다.')));
+      const miss = (CE.CARD_ART || []).filter(a => !CE.byId(P.sprites, a.id));
+      f.appendChild(h('div', { className: 'bar' }, U.btn('틀 그림(보석·모서리 장식)을 픽셀아트에 넣기', () => { CE.cardArtDefaults().forEach(sp => { if (!CE.byId(P.sprites, sp.id)) P.sprites.push(sp); }); ed.touch(); ed.render(); U.status('픽셀아트 탭에 "카드 틀 · …" 그림을 넣었습니다. 거기서 고치면 카드에 그대로 나옵니다', 'ok'); }, miss.length ? '' : 'mini'),
+        h('span', { className: 'hint' }, miss.length ? '지금은 엔진에 든 기본 그림 ' + miss.length + '개로 그려지고 있습니다. 넣어 두면 픽셀아트 탭에서 고칠 수 있습니다.' : '틀 그림은 모두 픽셀아트 탭("카드 틀 · …")에 있습니다.')));
+    } else f.appendChild(h('div', { className: 'bar' }, U.btn('새 틀 모양으로 바꾸기 (빛나는 금속 틀 · 보석 코스트)', async () => { if (!await U.sure('이 디자인의 바탕·부품 자리·색을 새 기본 틀로 바꿉니다. 이름과 쓰는 곳은 그대로입니다. 바꿀까요?')) return; const d = CE.cardStyleDefaults(); Object.keys(d).forEach(k => { st[k] = d[k]; }); ed.touch(); ed.render(); }, ''), h('span', { className: 'hint' }, '예전 방식의 디자인입니다 (단색 테두리 · 네모 코스트). 그대로 써도 됩니다.')));
     f.appendChild(U.row('머리띠', U.chk(st.head, 'show', '이름 뒤의 띠', { after: () => ed.render() }), st.head.show ? [h('span', { className: 'lbl' }, '높이'), U.num(st.head, 'h', { min: 0, max: V.CH, after: upd }), h('span', { className: 'lbl' }, '색'),
       U.chk({ on: !!st.head.color }, 'on', '직접 고른 색', { after: (v) => { st.head.color = v ? '#3a3f5c' : ''; ed.render(); } }), st.head.color ? U.col(st.head, 'color', o) : h('span', { className: 'hint' }, '(등급 색을 어둡게)')] : ''));
     f.appendChild(U.row('틀 그림', U.spritePick(st, 'frame', { cat: 'ui', after: upd }), U.btn(V.CW + '×' + V.CH + ' 틀 그림 새로 그리기', () => {
@@ -90,7 +99,11 @@
     CE.CARD_PARTS.forEach(([k, label]) => {
       const b = st[k], sized = k === 'cost' || k === 'art' || k === 'text', wide = sized || k === 'title', n = (key, mx) => U.num(b, key, { min: -20, max: mx, after: upd, attrs: { style: 'width:52px' } });
       const extra = [];
-      if (k === 'cost') extra.push('칸 ', U.col(b, 'bg', o), ' 모양 ', U.sel(b, 'shape', [['box', '네모'], ['round', '둥근 네모'], ['none', '숫자만']], o));
+      if (k === 'cost') extra.push('칸 ', U.col(b, 'bg', o), ' 모양 ', U.sel(b, 'shape', (v2 ? [['gem', '보석 (그림)']] : []).concat([['box', '네모'], ['round', '둥근 네모'], ['none', '숫자만']]), rer), v2 && b.shape === 'gem' ? [' 보석 그림 ', U.spritePick(b, 'sprite', { cat: 'ui', after: upd })] : '');
+      const tone = (key, label, def) => [' ' + label + ' ', U.chk({ on: !!b[key] }, 'on', '', { after: (v) => { b[key] = v ? def : ''; ed.render(); } }), b[key] ? U.col(b, key, o) : ''];
+      if (v2 && k === 'title') extra.push(tone('band', '띠', '#1d2440'));
+      if (v2 && k === 'art') extra.push(tone('line', '테', '#070a18'));
+      if (v2 && k === 'text') extra.push(tone('panel', '판', '#1b2242'));
       if (k === 'art') extra.push('바탕 ', U.chk({ on: !!b.bg }, 'on', '', { after: (v) => { b.bg = v ? '#0d0e15' : ''; ed.render(); } }), b.bg ? U.col(b, 'bg', o) : '');
       if (k === 'text') extra.push('숫자 ', U.col(b, 'num', o));
       if (k !== 'cost' && k !== 'art') extra.push(' 정렬 ', U.sel(b, 'align', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], o));
@@ -99,8 +112,8 @@
         h('td', null, k === 'art' ? '' : k === 'rar' ? [U.chk({ on: !!b.color }, 'on', '', { after: (v) => { b.color = v ? '#ffffff' : ''; ed.render(); } }), b.color ? U.col(b, 'color', o) : h('span', { className: 'hint' }, '등급 색')] : U.col(b, 'color', o)), h('td', null, extra)));
     });
     f.appendChild(t);
-    f.appendChild(h('div', { className: 'hint' }, '자리는 카드 왼쪽 위에서부터의 픽셀입니다 (카드 한 장 = ' + V.CW + '×' + V.CH + ' — "카드 크기·화면"에서 바꿉니다). 글자 크기를 비우면 카드 크기에 맞춘 자동 크기입니다. 문구 칸을 넓히고 글자색을 밝게 하면 읽기 쉬워집니다. 그림 칸을 카드 전체로 키우고 틀 그림을 얹으면 전면 그림 카드가 됩니다.'));
-    f.appendChild(U.btn('엔진 기본 배치로 되돌리기', () => { const d = CE.cardStyleDefaults(); CE.CARD_PARTS.forEach(p => { st[p[0]] = d[p[0]]; }); ed.touch(); ed.render(); }, 'mini'));
+    f.appendChild(h('div', { className: 'hint' }, (v2 ? '코스트 보석은 가로·세로를 음수로 두면 틀 밖으로 튀어나옵니다. ' : '') + '자리는 카드 왼쪽 위에서부터의 픽셀입니다 (카드 한 장 = ' + V.CW + '×' + V.CH + ' — "카드 크기·화면"에서 바꿉니다). 글자 크기를 비우면 카드 크기에 맞춘 자동 크기입니다. 문구 칸을 넓히고 글자색을 밝게 하면 읽기 쉬워집니다. 그림 칸을 카드 전체로 키우고 틀 그림을 얹으면 전면 그림 카드가 됩니다.'));
+    f.appendChild(U.btn('엔진 기본 배치로 되돌리기', () => { const d = CE.cardStyleDefaults(v2 ? 2 : 1); CE.CARD_PARTS.forEach(p => { st[p[0]] = d[p[0]]; }); ed.touch(); ed.render(); }, 'mini'));
 
     f.appendChild(h('h3', null, '이 디자인을 쓰는 곳'));
     // 어느 등급·기본에 쓸지는 여기 한 곳에서만 정한다 (왼쪽 "등급별 틀"은 지금 무엇이 걸려 있는지 보여 주고 그 틀로 건너가는 목록)
@@ -111,7 +124,7 @@
     f.appendChild(h('div', { className: 'bar' }, '폴더째 입히기: ', folders.map(fd => U.btn('📁 ' + fd, () => { P.cards.forEach(c => { if ((c.folder || '기본') === fd) c.style = st.id; }); ed.touch(); ed.render(); U.status('"' + fd + '" 폴더의 카드에 이 디자인을 입혔습니다', 'ok'); }, 'mini'))));
 
     upd();
-    const side = h('div', { className: 'col side', style: 'width:' + ((V.CW + 8) * Z + 24) + 'px' }, h('h3', null, '미리보기'), cv,
+    const side = h('div', { className: 'col side', style: 'width:' + ((V.CW + M * 2) * Z + 24) + 'px' }, h('h3', null, '미리보기'), cv,
       U.row('보기 카드', U.sel(pv, 'card', [['', '(자동)']].concat(P.cards.map(c => [c.id, c.name])), { after: upd })),
       h('div', { className: 'hint' }, '점선 네모가 부품의 자리입니다. 끌어서 옮기고, 크기·색은 왼쪽 표에서 고칩니다.'));
     return [f, side];

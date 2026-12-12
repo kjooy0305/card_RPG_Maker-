@@ -44,6 +44,12 @@
     P.maps.forEach(m => { m.objects.forEach(o => use(o.sprite)); if (m.gen) use(m.gen.chestSprite); });
     Object.values(P.screens).forEach(s => use(s.bgSprite));
     P.duels.forEach(d => { use(d.bg); if (d.dealer) use(d.dealer.sprite); }); // 카드 대전의 배경과 판주
+    P.runs.forEach(r => { if (r.dealer) use(r.dealer.sprite); });              // 길 지도의 판주
+    { const ta = P.settings.tableArt; if (ta && typeof ta === 'object') Object.values(ta).forEach(v => { if (typeof v === 'string') use(v); }); } // 탁자 화면의 그림: settings.tableArt = { 역할: 그림 id }
+    (P.cardStyles || []).forEach(cs => { if (cs && cs.corner) use(cs.corner); if (cs && cs.cost && cs.cost.sprite) use(cs.cost.sprite); }); // 카드 틀의 모서리 장식·코스트 보석 그림
+    { const da = P.settings.duelArt; if (da && typeof da === 'object') Object.values(da).forEach(v => { if (typeof v === 'string') use(v); }); }   // 마주 선 대전의 배경 부품: settings.duelArt = { 역할: 그림 id } (runtime/duel.js)
+    { const ua = P.settings.uiArt; if (ua && typeof ua === 'object') for (const role in ua) { const v = ua[role]; if (typeof v !== 'string' || !v) continue; use(v); // 게임 화면의 그림: settings.uiArt = { 역할: 그림 id } (runtime/skin.js)
+      if (!CE.byId(P.sprites, v)) add('warn', '게임 화면 그림 "' + (((CE.UI_ART || []).find(q => q.role === role) || {}).name || role) + '": 이어 둔 그림이 없습니다 (지워진 그림 — 기본 그림으로 나옵니다)', () => { ed.tab = 'screens'; }); } }
     // 대화 장면·대화 연출·초상에 쓰인 그림 (다른 세션이 넣은 대화 기능)
     const deep = (o, d) => { if (!o || typeof o !== 'object' || d > 6) return; if (Array.isArray(o)) return o.forEach(x => deep(x, d + 1)); for (const k in o) { if ((k === 'sprite' || k === 'portrait') && typeof o[k] === 'string') use(o[k]); else deep(o[k], d + 1); } };
     deep(P.dialogs, 0); deep(P.settings.dialog, 0); deep(P.settings, 0); P.chars.forEach(c => use(c.portrait)); P.maps.forEach(m => m.objects.forEach(o => deep(o.dlg, 0)));
@@ -80,7 +86,7 @@
     P.maps.forEach(m => {
       const go = () => { ed.tab = 'events'; ed.sel.map = m.id; };
       m.objects.forEach(o => {
-        if (o.type === 'portal' && !CE.byId(P.maps, o.toMap)) add('bad', '맵 "' + m.name + '": 없는 맵으로 가는 문', go);
+        if (o.type === 'portal' && !CE.byId(P.maps, o.toMap) && String(o.toMap || '')[0] !== '@') add('bad', '맵 "' + m.name + '": 없는 맵으로 가는 문', go); // '@next'(스테이지의 다음 방) 같은 약속된 이름은 맵 id 가 아니다
         if (o.type === 'unit' && !CE.byId(P.chars, o.char)) add('bad', '맵 "' + m.name + '": 없는 캐릭터가 놓여 있음', go);
         if (o.type === 'spawner' && !(o.chars || []).some(id => CE.byId(P.chars, id))) add('warn', '맵 "' + m.name + '": 나올 적을 고르지 않은 스포너 (' + o.x + ',' + o.y + ')', go);
         if (o.type === 'gate' && !CE.byId(P.tiles, o.tile) && (o.height === '' || o.height == null)) add('warn', '맵 "' + m.name + '": 바뀔 타일을 고르지 않은 통로 (' + o.x + ',' + o.y + ')', go);
@@ -89,6 +95,31 @@
       const reach = !P.maps.some(o => o !== m && (o.objects.some(x => x.type === 'portal' && x.toMap === m.id) || (o.gen && (o.gen.exitMap === m.id || o.gen.backMap === m.id)) || o.objects.some(x => (x.pages || []).some(pg => (pg.acts || []).concat((pg.choices || []).flatMap(c => c.acts || [])).some(a => a.a === 'goto' && a.k === m.id)))));
       if (reach && P.settings.startMap !== m.id) add('warn', '갈 방법이 없는 맵: ' + m.name, go);
     });
+    // 전투 방식(runtime/modes.js)이 다른 기능과 어긋나는 곳
+    {
+      const types = (l) => (Array.isArray(l) ? l : []).map(md => md && md.type).filter(Boolean);
+      const all = new Set(types(P.settings.battleModes).concat(P.duels.flatMap(d => types(d.modes)), P.maps.flatMap(m => types(m.modes))));
+      const NEED = { light: ['dark', '불빛', '어둠'], charm: ['tempt', '유혹', '유혹'] };
+      P.cards.forEach(c => {
+        const go = () => { ed.tab = 'cards'; CE.cardsView.sub = 'card'; ed.sel.card = c.id; };
+        Object.keys(NEED).forEach(t => { if (c.effects.some(e => e.type === t) && !all.has(NEED[t][0])) add('warn', NEED[t][1] + ' 효과가 달린 카드 "' + c.name + '": 전투 방식 "' + NEED[t][2] + '"이 걸린 대전·맵이 하나도 없어 그 효과는 아무 일도 하지 않습니다', go); });
+        if (c.effects.length && c.effects.every(e => NEED[e.type]) && !(c.script || '').trim()) add('info', '전투 방식이 걸린 전투에서만 쓸모 있는 카드: ' + c.name + ' (불빛·유혹 효과뿐 — 다른 효과를 함께 달아 두면 어느 전투에서나 쓸 수 있습니다)', go);
+      });
+      P.maps.forEach(m => {
+        const go = () => { ed.tab = 'events'; ed.sel.map = m.id; }, ts = types(m.modes);
+        if (ts.includes('terrain')) add('info', '맵 "' + m.name + '": 전투 방식 "지형"은 카드 대전 전용이라 맵 전투에서는 쓰이지 않습니다', go);
+        if (ts.includes('tempt')) { // 넘어오거나 떠난 적은 처치로 세지 않는다 → 그 적을 잡으라는 퀘스트는 유혹·매수로는 끝나지 않는다
+          const here = new Set(m.objects.filter(o => o.type === 'unit').map(o => o.char).concat(m.objects.flatMap(o => (o.type === 'spawner' && o.chars) || []), (m.gen && m.gen.enemies) || []));
+          P.quests.forEach(q => { if (q.goal && q.goal.t === 'kill' && here.has(q.goal.k)) add('info', '맵 "' + m.name + '": 전투 방식 "유혹"으로 넘어오거나 떠난 적은 처치로 세지 않습니다 — 퀘스트 "' + q.name + '"의 대상이 이 맵에 있습니다', go); });
+        }
+      });
+      if (types(P.settings.battleModes).includes('terrain') && !P.duels.length) add('info', '기본 전투 방식에 "지형"이 있지만 카드 대전이 없습니다 (지형은 카드 대전 전용)');
+      // 단계가 있는 적(보스)이 유혹이 걸린 전투에 나오는데 면역이 아니면, 금으로 한 번에 넘어올 수 있다
+      const base = types(P.settings.battleModes).includes('tempt'), boss = (id) => { const c = CE.byId(P.chars, id); return c && c.side === 'enemy' && (c.phases || []).length && !c.noCharm ? c : null; };
+      const warnBoss = (ids, where, go) => [...new Set(ids)].map(boss).filter(Boolean).forEach(c => add('info', where + ': 단계가 있는 적 "' + c.name + '"도 유혹·매수로 넘어옵니다 (막으려면 캐릭터 탭에서 "유혹·매수가 통하지 않는다")', go));
+      P.duels.forEach(d => { if (types(d.modes).includes('tempt') || (!types(d.modes).length && base)) warnBoss(d.foes || [], '대전 "' + d.name + '"', () => { ed.tab = 'duels'; ed.sel.duel = d.id; if (CE.duelView) CE.duelView.sub = 'duel'; }); });
+      P.maps.forEach(m => { if (types(m.modes).includes('tempt') || (!types(m.modes).length && base)) warnBoss(m.objects.filter(o => o.type === 'unit').map(o => o.char), '맵 "' + m.name + '"', () => { ed.tab = 'events'; ed.sel.map = m.id; }); });
+    }
     return out;
   };
   CE.showInspect = function () {
@@ -181,6 +212,10 @@
     Object.values(P.screens).forEach(sc => { add(sc.text); add(sc.sub); add(sc.startLabel); });
     const acts = (l) => (l || []).forEach(a => { if (a.a === 'say') { add(a.text); add(a.name); } });
     P.maps.forEach(m => { add(m.name); m.objects.forEach(o => { add(o.name); add(o.text); add(o.lockText); (o.pages || []).forEach(pg => { add(pg.text); acts(pg.acts); (pg.choices || []).forEach(ch => { add(ch.label); acts(ch.acts); }); }); }); });
+    // 카드 대전·진행: 대전 이름, 판주의 이름과 대사(탁자 화면), 진행·칸의 이름과 설명
+    const dealer = (d) => { if (!d) return; add(d.name); Object.values(d.lines || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(add)); };
+    (P.duels || []).forEach(d => { add(d.name); dealer(d.dealer); });
+    (P.runs || []).forEach(r => { add(r.name); add(r.label); dealer(r.dealer); (r.nodes || []).forEach(n => { add(n.name); add(n.desc); }); });
     return [...s];
   }
   ed.tabs.i18n = {
@@ -300,8 +335,8 @@
     const nm = (list, id) => (CE.byId(list, id) || {}).name || '';
     const table = (heads, rows) => '<table><tr>' + heads.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(x => '<td>' + x + '</td>').join('') + '</tr>').join('') + '</table>';
     const pic = (sp, k) => { if (!sp) return ''; const c = document.createElement('canvas'); c.width = sp.w * k; c.height = sp.h * k; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(CE.spriteCanvas(sp), 0, 0, c.width, c.height); return '<img src="' + c.toDataURL() + '">'; };
-    const cardPic = (c) => { const s = document.createElement('canvas'); s.width = 88; s.height = 120; CE.drawCard(s.getContext('2d'), P, c, 2, 2, {}); const b = document.createElement('canvas'); b.width = 176; b.height = 240; const x = b.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, 176, 240); return '<img src="' + b.toDataURL() + '">'; };
-    const fx = (c) => c.effects.map(e => ({ damage: '피해', block: '방어', heal: '회복', status: '기믹 ' + nm(P.statuses, e.status), move: '이동', push: '밀기', pull: '당기기', draw: '뽑기', energy: '행동력', trap: '덫 ' + nm(P.traps, e.trap), summon: '소환 ' + nm(P.chars, e.char), sacrifice: '희생', cleanse: '정화' }[e.type] || e.type) + (e.type === 'move' || e.type === 'sacrifice' ? '' : ' ' + CE.cardValue(c, e.value))).join(', ');
+    const cardPic = (c) => { const s = document.createElement('canvas'); const pad = CE.CARD_PAD || 2; s.width = 84 + pad * 2; s.height = 116 + pad * 2; CE.drawCard(s.getContext('2d'), P, c, pad, pad, {}); const b = document.createElement('canvas'); b.width = s.width * 2; b.height = s.height * 2; const x = b.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, b.width, b.height); return '<img src="' + b.toDataURL() + '">'; };
+    const fx = (c) => c.effects.map(e => ({ damage: '피해', block: '방어', heal: '회복', status: '기믹 ' + nm(P.statuses, e.status), move: '이동', push: '밀기', pull: '당기기', draw: '뽑기', energy: '행동력', trap: '덫 ' + nm(P.traps, e.trap), summon: '소환 ' + nm(P.chars, e.char), sacrifice: '희생', cleanse: '정화', mind: '정신력', light: '불빛', charm: '유혹' }[e.type] || e.type) + (e.type === 'move' || e.type === 'sacrifice' || e.type === 'cleanse' ? '' : ' ' + CE.cardValue(c, e.value))).join(', ');
     let html = '<!doctype html><html lang="ko"><meta charset="utf-8"><title>' + esc(P.name) + ' 기획 문서</title><style>body{font:14px/1.6 "Malgun Gothic",sans-serif;background:#1b1d27;color:#dfe2ee;max-width:1100px;margin:24px auto;padding:0 16px}h1{color:#ffd75e}h2{color:#ffd75e;border-bottom:1px solid #3a3f55;margin-top:32px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #2c3041;padding:4px 8px;text-align:left;vertical-align:top}th{color:#8e94ab;font-weight:normal}img{image-rendering:pixelated;vertical-align:middle}.cards{display:flex;flex-wrap:wrap;gap:8px}.dim{color:#8e94ab}</style>';
     html += '<h1>' + esc(P.name) + '</h1><p class="dim">카드픽셀 엔진 v' + CE.VERSION + ' 에서 내보낸 문서 · 카드 ' + P.cards.length + '장 · 캐릭터 ' + P.chars.length + ' · 맵 ' + P.maps.length + '</p>';
     P.rarities.forEach(r => { const cs = P.cards.filter(c => c.rarity === r.id); if (!cs.length) return; html += '<h2 style="color:' + r.color + '">카드 — ' + esc(r.name) + ' (' + cs.length + '장, 보상 확률 ' + r.weight + ')</h2><div class="cards">' + cs.map(cardPic).join('') + '</div>' +

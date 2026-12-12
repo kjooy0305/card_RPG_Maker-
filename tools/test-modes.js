@@ -7,8 +7,8 @@
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), cp = require('child_process');
 const ROOT = path.join(__dirname, '..'), JS = path.join(ROOT, 'app', 'js');
-const FILES = ['runtime/pixel.js', 'runtime/audio.js', 'runtime/core.js', 'runtime/assets.js', 'runtime/world.js', 'runtime/battle.js', 'runtime/screens.js', 'runtime/dialog.js', 'runtime/systems.js',
-  'runtime/boss.js', 'runtime/rooms.js', 'runtime/events.js', 'runtime/feel.js', 'runtime/duel.js', 'runtime/modes.js', 'runtime/fx.js', 'sample.js'];
+const FILES = ['runtime/pixel.js', 'runtime/audio.js', 'runtime/core.js', 'runtime/cardskin.js', 'runtime/assets.js', 'runtime/world.js', 'runtime/battle.js', 'runtime/screens.js', 'runtime/dialog.js', 'runtime/systems.js',
+  'runtime/boss.js', 'runtime/rooms.js', 'runtime/events.js', 'runtime/feel.js', 'runtime/duel.js', 'runtime/fx.js', 'runtime/modes.js', 'runtime/table.js', 'runtime/skin.js', 'sample.js']; // index.html · store.js 의 RUNTIME 과 같은 순서 (탁자 화면까지)
 
 /* ---------- 가짜 브라우저 ---------- */
 function fakeCtx(canvas) {

@@ -548,49 +548,122 @@
       else if (moving && walkSp) { sp = walkSp; f = Math.floor(X.now / (sp.ms || 110)) % CE.frameCount(sp); }
       let ox = 0, oy = moving && !walkSp ? -Math.abs(Math.sin(X.now / 60)) * 2 : 0;
       if (u.bump && X.now - u.bump.t < 160) { const k = Math.sin((X.now - u.bump.t) / 160 * Math.PI) * 7; ox += DIRS[u.bump.d][0] * k; oy += DIRS[u.bump.d][1] * k; }
-      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(sx + 6, sy + V.TH - 5, V.TW - 12, 4);
-      if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 2, sy + 2, V.TW - 4, V.TH - 4); ctx.lineWidth = 1; }
+      const b = sp ? CE.unitBox(P, u.def, sp) : null, top = b ? Math.round(sy + b.dy) : sy + 4; // top = 그림의 위끝 (머리 위 표시가 여기서부터 올라간다)
+      { // 발밑 그림자: 남보라빛 타원 (그림이 칸보다 넓으면 그만큼 넓게)
+        const sw = Math.round(Math.max(V.TW - 12, Math.min(b ? b.w - 8 : 0, V.TW * 1.5))), x0 = Math.round(sx + (V.TW - sw) / 2);
+        ctx.fillStyle = 'rgba(24,16,48,.34)'; ctx.fillRect(x0 + 3, sy + V.TH - 6, sw - 6, 1); ctx.fillRect(x0, sy + V.TH - 5, sw, 3); ctx.fillRect(x0 + 3, sy + V.TH - 2, sw - 6, 1);
+      }
+      if (B && B.focus === u) corners(sx + 1, sy + 1, V.TW - 2, V.TH - 2, 'rgba(255,90,90,' + (0.75 + 0.25 * Math.sin(X.real / 160)) + ')', 7, 2); // 집중 공격 대상: 붉은 꺾쇠
       if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
       if (X.fxUnit && X.fxUnit(u, sx + ox, sy + oy, sp, f)) { /* 픽셀 그림 대신 다른 화질로 그린다 (runtime/fx.js) */ }
-      else if (sp) { const b = CE.unitBox(P, u.def, sp); CE.drawSprite(ctx, sp, sx + ox + b.dx, sy + oy + b.dy, b.sc, u.face === 3, f); } // 그림 크기와 상관없이 픽셀 비율 그대로, 발이 칸 바닥에
+      else if (sp) CE.drawSprite(ctx, sp, sx + ox + b.dx, sy + oy + b.dy, b.sc, u.face === 3, f); // 그림 크기와 상관없이 픽셀 비율 그대로, 발이 칸 바닥에
       else if (u.spawner) CE.drawSpawner(ctx, u.spo.style, u.spo.color, sx, sy, X.now);
       else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : group(u) === 'N' ? '#ffd75e' : '#5bc0de'; ctx.fillRect(sx + 8 + ox, sy + 6 + oy, 16, 22); }
       ctx.globalAlpha = 1;
-      if (X.now - u.flashT < 110) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(sx + 4, sy + 2, V.TW - 8, V.TH - 4); }
-      if (group(u) === 'N') { if (u.side === 'shop') T.draw(ctx, '상점', sx + V.TW / 2, sy - 12, { color: '#ffd75e', align: 'center' }); return; }
-      if (u.spawner) { // 스포너: 다음 적이 나올 때까지 남은 수
-        const left = X.spawnLeft(u);
-        if (left != null) { X.panel(sx + 3, sy - 21, 26, 13, 'rgba(20,12,24,.85)'); T.draw(ctx, '+' + left, sx + V.TW / 2, sy - 21, { color: left <= 1 ? '#ff8d8d' : '#d7a8ff', align: 'center' }); }
-        if (u.invul && B && mouse.tile && mouse.tile.x === u.x && mouse.tile.y === u.y) T.draw(ctx, '부술 수 없다', sx + V.TW / 2, sy - 34, { color: '#aab0c8', align: 'center' });
-      }
-      if (!u.invul && (B || u.hp < u.maxHp)) {
-        ctx.fillStyle = '#05060a'; ctx.fillRect(sx + 3, sy - 6, V.TW - 6, 5);
-        ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(sx + 4, sy - 5, Math.max(0, Math.round((V.TW - 8) * u.hp / u.maxHp)), 3);
-        const el = CE.byId(P.elements, u.def.element);
-        if (el) { ctx.fillStyle = '#05060a'; ctx.fillRect(sx - 2, sy - 7, 6, 7); ctx.fillStyle = el.color || '#ffffff'; ctx.fillRect(sx - 1, sy - 6, 4, 5); }
-      }
-      if (!B) return;
-      let ix = sx + 2;
-      if (u.block) { ctx.fillStyle = '#3b79c9'; ctx.fillRect(ix, sy - 19, 15, 12); T.draw(ctx, String(u.block), ix + 7, sy - 19, { color: '#ffffff', align: 'center' }); ix += 17; }
+      if (X.now - u.flashT < 110) { const fy = Math.min(top, sy + 2); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(sx + 4, fy, V.TW - 8, sy + V.TH - 2 - fy); }
+      tagQ.push([u, sx, sy, Math.min(top, sy + 4)]);
+    }
+    /* ---------- 판 위의 표시: 캐릭터 머리 위의 체력 띠·방어 칩·기믹·행동 꼬리표, 주인공 발밑의 긴 체력 띠, 지금 차례 표시(▼) ----------
+       맵을 다 그린 뒤 한꺼번에 얹는다(tagQ) → 아랫줄의 타일·나무·캐릭터에 가려지지 않는다. 아래 도우미들은 마주 선 대전 화면(duel.js)도 같이 쓴다. */
+    const tagQ = [], INK = '#15121f', RIM = '#3a3552';
+    const HPC = { enemy: ['#e2554e', '#ff9a8a', '#4a1424'], ally: ['#59d36a', '#b4f59a', '#143a24'], summon: ['#58c7ff', '#c2ecff', '#14304a'] };
+    // 모서리 꺾쇠 (칸 강조·가리킨 칸·집중 대상). len = 꺾쇠 길이, lw = 굵기
+    const corners = X.corners = function (x, y, w, h, col, len, lw) {
+      len = len || 6; lw = lw || 2; ctx.fillStyle = col;
+      ctx.fillRect(x, y, len, lw); ctx.fillRect(x, y, lw, len); ctx.fillRect(x + w - len, y, len, lw); ctx.fillRect(x + w - lw, y, lw, len);
+      ctx.fillRect(x, y + h - lw, len, lw); ctx.fillRect(x, y + h - len, lw, len); ctx.fillRect(x + w - len, y + h - lw, len, lw); ctx.fillRect(x + w - lw, y + h - len, lw, len);
+    };
+    // 검은 꼬리표: 모서리를 한 점씩 깎은 네모 (rim = 테두리 색)
+    const tagBox = X.tagBox = function (x, y, w, h, col, rim) { ctx.fillStyle = rim || RIM; ctx.fillRect(x, y - 1, w, h + 2); ctx.fillRect(x - 1, y, w + 2, h); ctx.fillStyle = col || INK; ctx.fillRect(x, y, w, h); };
+    // 체력 띠: 짙은 테두리 안에 채워진 띠(윗줄은 밝게). 적 = 빨강, 우리 편 = 초록, 소환수 = 파랑 (o.col 로 바꿀 수 있다). o.hid = 어둠에 가려 알 수 없음(빈 띠), o.text = 띠 위에 얹는 글
+    X.hpBar = function (u, x, y, w, h, o) {
+      o = o || {};
+      const c = HPC[o.col || (u.side === 'enemy' ? 'enemy' : u.summoned ? 'summon' : 'ally')] || HPC.ally, fw = o.hid ? 0 : Math.max(u.hp > 0 ? 1 : 0, Math.min(w, Math.round(w * u.hp / Math.max(1, u.maxHp))));
+      ctx.fillStyle = INK; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+      ctx.fillStyle = o.hid ? '#2a2838' : c[2]; ctx.fillRect(x, y, w, h);
+      if (fw > 0) { ctx.fillStyle = c[0]; ctx.fillRect(x, y, fw, h); ctx.fillStyle = c[1]; ctx.fillRect(x, y, fw, 1); if (h > 3) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x, y + h - 1, fw, 1); } }
+      if (o.text) T.draw(ctx, o.text, x + w / 2, y + (h - (o.size || 9)) / 2 - 0.5, { align: 'center', size: o.size || 9, color: o.hid ? '#8e94ab' : '#ffffff', shadow: '#1a0c14' });
+    };
+    // 방어 칩: 파란 방패 + 숫자. rx = 칩의 오른쪽 끝, cy = 세로 가운데 → 칩의 폭
+    X.blockChip = function (rx, cy, n) {
+      const isz = X.icon && X.iconSize ? X.iconSize('ic_shield') : [0, 0], tw = T.measure(String(n), { size: 10 }).w, w = (isz[0] ? isz[0] + 2 : 0) + tw + 5, x = Math.round(rx - w), y = Math.round(cy - 6);
+      tagBox(x, y, w, 12, '#2f5fb8', INK); ctx.fillStyle = '#5a8ee0'; ctx.fillRect(x, y, w, 1);
+      if (isz[0]) X.icon('ic_shield', x + 2, y + Math.round((12 - isz[1]) / 2));
+      T.draw(ctx, String(n), x + w - 2, y + 0.5, { align: 'right', size: 10, color: '#ffffff', shadow: '#12284f' });
+      return w + 2;
+    };
+    // 걸린 기믹: 아이콘과 수치를 왼쪽부터 한 줄로. (x, y) = 첫 아이콘의 왼쪽 위 → 그린 것이 있으면 true
+    X.statusRow = function (u, x, y) {
+      let ix = x, any = false;
       for (const id in u.st) {
         const d = CE.byId(P.statuses, id), isp = d && X.sprite(d.icon);
-        if (d && d.hide) continue;
-        if (isp) ctx.drawImage(CE.spriteCanvas(isp), ix, sy - 19, 12, 12); else { ctx.fillStyle = '#a66bd6'; ctx.fillRect(ix, sy - 19, 12, 12); }
-        T.draw(ctx, String(u.st[id]), ix + 9, sy - 13, { color: '#ffffff' }); ix += 20;
+        if (!d || d.hide) continue;
+        const tw = T.measure(String(u.st[id]), { size: 10 }).w;
+        tagBox(ix, y, 13 + tw + 2, 12, 'rgba(21,18,31,.82)', 'rgba(21,18,31,.82)');
+        if (isp) ctx.drawImage(CE.spriteCanvas(isp), ix, y, 12, 12); else { ctx.fillStyle = '#a66bd6'; ctx.fillRect(ix + 2, y + 2, 8, 8); }
+        T.draw(ctx, String(u.st[id]), ix + 13, y + 0.5, { color: '#ffffff', size: 10 }); ix += 13 + tw + 5; any = true;
       }
-      if (u.summoned && u.life > 0) T.draw(ctx, u.life + '턴', sx + V.TW - 2, sy + V.TH - 12, { color: '#bfe9ff', align: 'right' });
-      // 적이 다음에 할 행동
-      const it = u.intent;
-      if (it && S.showIntent !== false && (B.turn === 'player' || it.tele) && u.side === 'enemy') {
-        const iy = sy - 34 + Math.sin(X.now / 300 + u.uid) * 1.5;
-        // 예고한 공격이면 "피해 · 타격까지 남은 턴"을 붉게, 아직 예고 전이면 다음에 할 행동을 보여 준다
-        const isp = it.def && X.sprite(it.def.art), hot = it.tele && it.left <= 1;
-        const lab = it.stun ? '기절' : it.custom ? it.custom : it.def ? (it.dmg ? String(it.dmg) : '!') + (it.tele ? ' ⏳' + it.left : '') : it.go ? '→' : '…';
-        const bw = Math.max(24, T.measure(lab, {}).w + (isp ? 18 : 8)), bx = sx + V.TW / 2 - bw / 2;
-        X.panel(bx, iy, bw, 13, it.tele ? (hot && Math.floor(X.real / 220) % 2 ? 'rgba(170,20,20,.95)' : 'rgba(110,16,16,.92)') : 'rgba(20,12,12,.85)');
-        if (isp) ctx.drawImage(CE.spriteCanvas(isp), bx + 1, iy + 1, 11, 11);
-        T.draw(ctx, lab, bx + (isp ? 13 : 0) + (bw - (isp ? 13 : 0)) / 2, iy, { color: it.tele ? '#ffffff' : it.dmg ? '#ff8d8d' : '#ffd75e', align: 'center' });
+      return any;
+    };
+    // 적이 다음에 할 행동: 검은 꼬리표에 아이콘 + 숫자. cx = 가로 가운데, by = 꼬리(아래 끝)가 닿는 높이 → 차지한 높이 (안 그렸으면 0)
+    //  예고한 공격이면 "피해 · 타격까지 남은 턴"을 붉은 꼬리표로, 아직 예고 전이면 다음에 할 행동을 보여 준다
+    //  아이콘: 피해를 주는 행동 = 칼, 다가오기 = 장화 (화면 스킨 runtime/skin.js 의 아이콘이 있을 때) · 그 밖에는 그 카드의 그림(작은 그림일 때만)
+    X.intentTag = function (u, cx, by) {
+      const B = G.battle, it = u.intent;
+      if (!it || S.showIntent === false || !B || !(B.turn === 'player' || it.tele) || u.side !== 'enemy') return 0;
+      const hot = it.tele && it.left <= 1, isp = it.def && X.sprite(it.def.art), plain = !it.stun && !it.custom;
+      const role = !X.icon || !X.iconSize || !plain ? '' : it.def && it.dmg ? 'ic_sword' : it.go && !it.def ? 'ic_move' : '';
+      const isz = role ? X.iconSize(role) : [0, 0], useSp = !isz[0] && plain && isp && isp.w <= 24 && isp.h <= 24, iw = isz[0] || (useSp ? 11 : 0);
+      const lab = it.stun ? '기절' : it.custom ? it.custom : it.def ? (it.dmg ? String(it.dmg) : '!') + (it.tele ? ' ⏳' + it.left : '') : it.go ? (iw ? '' : '→') : '…';
+      const tw = lab ? T.measure(lab, { size: 11 }).w : 0, inner = iw + tw + (iw && tw ? 3 : 0), w = Math.max(20, Math.ceil(inner) + 8), h = 14;
+      const x = Math.round(cx - w / 2), y = Math.round(by - 3 - h + Math.sin(X.now / 300 + u.uid) * 1.5), rim = it.tele ? '#ff8d8d' : RIM;
+      tagBox(x, y, w, h, it.tele ? (hot && Math.floor(X.real / 220) % 2 ? '#aa1c1c' : '#6e1414') : INK, rim);
+      ctx.fillStyle = rim; ctx.fillRect(Math.round(cx) - 2, y + h + 1, 4, 1); ctx.fillRect(Math.round(cx) - 1, y + h + 2, 2, 1); // 아래로 난 꼬리
+      let ix = x + Math.round((w - inner) / 2);
+      if (isz[0]) { X.icon(role, ix, y + Math.round((h - isz[1]) / 2)); ix += iw + 3; }
+      else if (useSp) { ctx.drawImage(CE.spriteCanvas(isp), ix, y + 1, 11, 11); ix += iw + 3; }
+      if (lab) T.draw(ctx, lab, ix, y + 1, { size: 11, color: it.tele ? '#ffffff' : it.dmg ? '#ff9a8a' : '#ffd75e' });
+      return h + 5;
+    };
+    // 지금 차례 표시: 머리 위에서 까딱이는 ▼ (cx = 가로 가운데, by = 아래 꼭짓점)
+    X.turnMark = function (cx, by) {
+      cx = Math.round(cx); by = Math.round(by - 1 + Math.sin(X.now / 220) * 1.5);
+      ctx.fillStyle = INK; for (let i = 0; i < 6; i++) ctx.fillRect(cx - i - 1, by - i - 1, i * 2 + 2, 1); ctx.fillRect(cx - 6, by - 7, 12, 1);
+      ctx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) ctx.fillRect(cx - i - 1, by - i - 2, i * 2 + 2, 1);
+    };
+    function unitTags(u, sx, sy, top) {
+      const B = G.battle, cx = sx + V.TW / 2;
+      if (group(u) === 'N') { // 상점: 머리 위 말풍선
+        if (u.side === 'shop') { const w = T.measure('상점', { size: 10 }).w + 8, x = Math.round(cx - w / 2), y = top - 17; tagBox(x, y, w, 13, '#f6f2e6', INK); ctx.fillStyle = INK; ctx.fillRect(Math.round(cx) - 2, y + 14, 4, 1); ctx.fillRect(Math.round(cx) - 1, y + 15, 2, 1); ctx.fillStyle = '#f6f2e6'; ctx.fillRect(Math.round(cx) - 1, y + 13, 2, 1); T.draw(ctx, '상점', cx, y + 1, { color: INK, align: 'center', size: 10 }); }
+        return;
       }
+      if (u.spawner) { // 스포너: 다음 적이 나올 때까지 남은 수
+        const left = X.spawnLeft(u);
+        if (left != null) { tagBox(sx + 4, sy - 21, 24, 13, INK, RIM); T.draw(ctx, '+' + left, cx, sy - 20, { color: left <= 1 ? '#ff8d8d' : '#d7a8ff', align: 'center', size: 11 }); }
+        if (u.invul && B && mouse.tile && mouse.tile.x === u.x && mouse.tile.y === u.y) T.draw(ctx, '부술 수 없다', cx, sy - 34, { color: '#aab0c8', align: 'center' });
+      }
+      const me = u === G.player, hid = !!(B && X.unitHidden && X.unitHidden(u)); // 어둠 속의 적(modes.js): 체력을 알 수 없다
+      let y = top - 3; // 여기서부터 위로 쌓아 올린다: 체력 띠 → 기믹 → 행동 꼬리표 / 차례 표시
+      u._tagY = null;
+      if (!u.invul && (B || u.hp < u.maxHp)) {
+        if (me) { // 주인공: 발밑의 긴 체력 띠 + 숫자, 방어 칩은 그 왼쪽
+          const bw = 44, bx = Math.round(cx - bw / 2), by = sy + V.TH - 1;
+          X.hpBar(u, bx, by, bw, 7, { text: u.hp + '/' + u.maxHp, size: 8 });
+          if (B && u.block) X.blockChip(bx - 2, by + 3.5, u.block);
+        } else {
+          const bw = V.TW - 6, bx = sx + 3; y -= 4;
+          X.hpBar(u, bx, y, bw, 4, { hid }); u._tagY = y;
+          const el = CE.byId(P.elements, u.def.element);
+          if (el) { ctx.fillStyle = INK; ctx.fillRect(bx + bw, y - 2, 6, 8); ctx.fillStyle = el.color || '#ffffff'; ctx.fillRect(bx + bw + 1, y - 1, 4, 6); } // 속성 표시
+          if (B && u.block && !hid) X.blockChip(bx - 2, y + 2, u.block);
+          y -= 3;
+        }
+      }
+      if (!B) return;
+      if (X.statusRow(u, sx + 1, y - 12)) y -= 15;
+      if (u.summoned && u.life > 0) T.draw(ctx, u.life + '턴', sx + V.TW - 2, sy + V.TH - 12, { color: '#bfe9ff', align: 'right', shadow: INK });
+      if (!hid && X.intentTag(u, cx, y)) return;
+      if (me && B.turn === 'player' && !B.duel) X.turnMark(cx, y - 1);
     }
     X.drawWorld = function (areaH) {
       const map = G.map, p = G.player;
@@ -612,9 +685,15 @@
         onTile(x, y, sx, sy) {
           const c = hi[x + ',' + y];
           if (c) { if (X.drawHi) X.drawHi(c, sx, sy); else if (typeof c === 'string') { ctx.fillStyle = c; ctx.fillRect(sx + 1, sy + 1, V.TW - 2, V.TH - 2); } } // 이동·카드 범위·적 공격 예고 (battle.js)
-          if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.strokeRect(sx + 0.5, sy + 0.5, V.TW - 1, V.TH - 1); }
+          if (mouse.tile && mouse.tile.x === x && mouse.tile.y === y) { corners(sx, sy, V.TW, V.TH, 'rgba(21,18,31,.55)', 8, 3); corners(sx + 1, sy + 1, V.TW - 2, V.TH - 2, 'rgba(255,255,255,.9)', 6, 1); } // 가리킨 칸: 흰 꺾쇠
           const po = portals.find(o => o.x === x && o.y === y);
-          if (po) { const k = (Math.sin(X.now / 250) + 1) * 3, open = X.cond(po.cond); ctx.fillStyle = open ? 'rgba(190,140,255,.75)' : 'rgba(120,120,140,.6)'; ctx.fillRect(sx + 8 - k / 2, sy + 8 - k / 2, 16 + k, 16 + k); ctx.fillStyle = '#1b1030'; ctx.fillRect(sx + 12, sy + 12, 8, 8); doorTags.push([po, sx, sy, open]); }
+          if (po) { // 문: 바닥에 깔린 보랏빛 마법진 (조건이 안 된 문은 잿빛). 바깥 테가 숨 쉬듯 커졌다 작아진다
+            const k = Math.round((Math.sin(X.now / 250) + 1) * 1.5), open = X.cond(po.cond);
+            const oct = (m, col) => { ctx.fillStyle = col; ctx.fillRect(sx + m + 3, sy + m, V.TW - m * 2 - 6, V.TH - m * 2); ctx.fillRect(sx + m, sy + m + 3, V.TW - m * 2, V.TH - m * 2 - 6); };
+            oct(5 - k, open ? 'rgba(132,87,204,.5)' : 'rgba(120,120,140,.4)'); oct(7, open ? '#b48cff' : '#8e94ab'); oct(9, '#231b3a');
+            ctx.fillStyle = open ? '#e6d4ff' : '#aab0c8'; ctx.fillRect(sx + V.TW / 2 - 2, sy + V.TH / 2 - 2, 4, 4);
+            doorTags.push([po, sx, sy, open]);
+          }
           for (const t of G.traps) {
             if (t.x !== x || t.y !== y || !X.trapVisible(t)) continue;
             X.drawStruct(t, sx, sy); // 설치물(덫·포탑·장애물·토템) 그리기는 battle.js
@@ -632,6 +711,7 @@
         }
       });
       G.anims = G.anims.filter(a => X.now - a.t < a.frames.length * a.ms);
+      tagQ.sort((a, b) => a[2] - b[2]).forEach(q => unitTags(q[0], q[1], q[2], q[3])); tagQ.length = 0; // 캐릭터 위의 표시는 맵 위에 얹는다 (위쪽 줄부터)
       doorTags.forEach(d => { const tag = X.doorTag(d[0]); if (tag) { const w = T.measure(tag[0], {}).w + 8; X.panel(d[1] + V.TW / 2 - w / 2, d[2] - 16, w, 14, 'rgba(10,11,18,.85)'); T.draw(ctx, tag[0], d[1] + V.TW / 2, d[2] - 15, { color: d[3] ? tag[1] : '#8e94ab', align: 'center' }); } }); // 다음 방이 어떤 방인지
       for (const f of G.floats) {
         const k = (X.now - f.t) / 900;

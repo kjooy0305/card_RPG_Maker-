@@ -140,11 +140,11 @@
     const mini = h('canvas', { width: 9 * 14, height: 9 * 14 });
     const upd = () => {
       // 게임과 똑같이: 설정한 카드 크기(V.CW × V.CH)를 3배 해상도로 바로 그린다 (예전에는 84×116 으로 작게 그린 것을 늘려서 흐렸고 카드 크기 설정도 반영되지 않았다)
-      const V = CE.VIEW, k = 3, x = prev.getContext('2d');
-      if (prev.width !== V.CW * k || prev.height !== V.CH * k) { prev.width = V.CW * k; prev.height = V.CH * k; }
-      prev.style.width = Math.round(V.CW * 1.5) + 'px';
+      const V = CE.VIEW, k = 3, x = prev.getContext('2d'), img = CE.cardImage(P, c, {}, k); // 둘레 여백(CE.CARD_PAD)까지 보여 준다 — 틀 밖으로 튀어나온 코스트 보석이 잘리지 않게
+      if (prev.width !== img.width || prev.height !== img.height) { prev.width = img.width; prev.height = img.height; }
+      prev.style.width = Math.round(img.width / k * 1.5) + 'px';
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, prev.width, prev.height); x.imageSmoothingEnabled = false;
-      x.drawImage(CE.cardImage(P, c, {}, k), 2 * k, 2 * k, V.CW * k, V.CH * k, 0, 0, prev.width, prev.height);
+      x.drawImage(img, 0, 0);
       const m = mini.getContext('2d');
       m.fillStyle = '#101218'; m.fillRect(0, 0, mini.width, mini.height);
       CE.drawRangeMini(m, c, 0, 0, 14);
