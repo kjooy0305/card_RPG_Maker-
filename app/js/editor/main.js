@@ -31,7 +31,7 @@
   CE.Text.onFont = () => { if (ed.onFont) { try { ed.onFont(); } catch (e) { /* 무시 */ } } };
   function mark() {
     const dot = document.getElementById('dirty');
-    if (dot) dot.textContent = ed.dirty ? '● 저장 안 됨' : '저장됨';
+    if (dot) dot.textContent = !PF.keeps() ? '' : ed.dirty ? '● 저장 안 됨' : '저장됨';
     if (dot) dot.style.color = ed.dirty ? 'var(--acc2)' : 'var(--dim)';
     if (PF.isDesktop && window.ceDesktop.setDirty) window.ceDesktop.setDirty(ed.dirty && !ed.dir);
     document.title = (ed.P ? ed.P.name + ' — ' : '') + '카드픽셀 엔진';
@@ -53,7 +53,8 @@
     top.appendChild(U.btn('검사', () => CE.showInspect(), '', '끊어진 연결, 안 쓰는 것, 얻을 수 없는 카드 찾기'));
     top.appendChild(U.btn('도움말', () => CE.showHelp(), '', 'F1'));
     top.appendChild(h('span', { id: 'dirty', style: 'font-size:12px' }));
-    top.appendChild(h('span', { className: 'path', title: ed.dir || '' }, PF.isDesktop ? (ed.dir || '아직 폴더에 저장하지 않았습니다') : '브라우저에 자동 저장됩니다'));
+    if (PF.isDesktop) top.appendChild(h('span', { className: 'path', title: ed.dir || '' }, ed.dir || '아직 폴더에 저장하지 않았습니다'));
+    else top.appendChild(U.btn(PF.keeps() ? '브라우저 저장: 켬' : '브라우저 저장: 끔', keepMenu, '', PF.keeps() ? '고친 것이 이 브라우저에 자동 저장됩니다. 누르면 끕니다.' : '고친 것은 저장되지 않고, 새로 열면 최신 샘플 게임으로 시작합니다. 남기려면 "게임 내보내기 → 프로젝트를 파일 하나로 내려받기"를 쓰거나 이 단추로 저장을 켜세요.'));
     top.appendChild(U.btn('▶ 플레이', () => ed.play(), 'go', 'F5'));
     top.appendChild(U.btn('게임 내보내기', (e) => U.menu(e.target, [
       ['HTML 한 파일 (더블클릭하면 브라우저에서 실행)', exportHtml],
@@ -73,7 +74,7 @@
   }
   async function fresh(sample, mode) {
     if (ed.dirty && !ed.dir && PF.isDesktop && !await U.sure('저장하지 않은 지금 프로젝트는 사라집니다. 계속할까요?')) return;
-    if (!PF.isDesktop && !await U.sure('브라우저에 저장된 지금 프로젝트를 새 프로젝트로 바꿉니다. 계속할까요?')) return;
+    if (!PF.isDesktop && !await U.sure(PF.keeps() ? '브라우저에 저장된 지금 프로젝트를 새 프로젝트로 바꿉니다. 계속할까요?' : '지금 고치던 것은 사라집니다 (브라우저 저장이 꺼져 있습니다). 계속할까요?')) return;
     const name = await U.ask('새 게임 이름', sample ? '샘플 모험' : '내 게임'); if (!name) return;
     const P = sample ? CE.sampleProject() : CE.blankProject(name);
     P.name = name;
@@ -92,8 +93,22 @@
       }
     } catch (e) { U.status('불러오기 실패: ' + e.message, 'bad'); }
   }
+  // 웹판: 브라우저 저장 켜고 끄기
+  function keepMenu(e) {
+    if (PF.keeps()) { PF.setKeep(false); drawTop(); mark(); U.status('브라우저 저장을 껐습니다. 지금부터 고친 것은 남지 않고, 새로 열면 최신 샘플로 시작합니다. (저장해 둔 것은 지우지 않았습니다)', 'ok'); return; }
+    U.menu(e.target, [
+      ['켜기 — 지난번에 저장해 둔 프로젝트를 불러온다', async () => {
+        let old = null; try { old = await PF.load(true); } catch (er) { /* 무시 */ }
+        PF.setKeep(true);
+        if (old) { setProject(old, null); U.status('브라우저 저장을 켜고, 저장해 둔 프로젝트를 불러왔습니다', 'ok'); }
+        else { await save(true); drawTop(); U.status('저장해 둔 프로젝트가 없어 지금 열려 있는 것을 저장했습니다', 'ok'); }
+      }],
+      ['켜기 — 지금 열려 있는 것을 저장한다 (지난번 것은 덮어씀)', async () => { PF.setKeep(true); await save(true); drawTop(); U.status('브라우저 저장을 켰습니다. 지금부터 고친 것이 자동 저장됩니다', 'ok'); }]
+    ]);
+  }
   async function save(auto) {
     clearTimeout(saveTimer);
+    if (!PF.keeps()) { if (!auto) U.status('브라우저 저장이 꺼져 있어 저장하지 않았습니다. 남기려면 위의 "브라우저 저장: 끔" 단추를 누르거나 "게임 내보내기"에서 파일로 내려받으세요.', 'bad'); return; }
     try {
       if (PF.isDesktop && !ed.dir) {
         if (auto) return;

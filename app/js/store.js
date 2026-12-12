@@ -135,11 +135,16 @@
       };
     });
   }
+  // 웹판은 기본으로 고친 것을 브라우저에 남기지 않는다 — 열 때마다 최신 샘플로 시작해 새 기능을 바로 시험할 수 있게. 위쪽 단추로 켜면 예전처럼 자동 저장
+  const KEEP = 'cardengine.keep';
   const platform = {
     isDesktop: !!desk,
+    keeps() { if (desk) return true; try { return localStorage.getItem(KEEP) === '1'; } catch (e) { return false; } },
+    setKeep(on) { try { if (on) localStorage.setItem(KEEP, '1'); else localStorage.removeItem(KEEP); } catch (e) { /* 무시 */ } },
     pickFolder: (title) => desk.pickFolder(title),
     async load(dir) {
       if (desk) return fromFiles(await desk.readProject(dir));
+      if (!this.keeps() && dir !== true) return null; // 저장 끔: 저장해 둔 것이 있어도 열지 않는다 (지우지는 않는다). dir === true 면 그래도 읽는다
       const big = await idb('get'); // 웹판: 브라우저의 큰 저장소(IndexedDB)에서 먼저 찾고, 없으면 예전 저장(localStorage)
       if (big) return big;
       const raw = localStorage.getItem(LS);
@@ -147,6 +152,7 @@
     },
     async save(P, dir) {
       if (desk) return desk.writeProject(dir, toFiles(P));
+      if (!this.keeps()) return;
       // 웹판: 그림·소리 파일이 들어가면 localStorage 한도(약 5MB)를 넘으므로 IndexedDB 에 저장한다. 못 쓰는 브라우저에서만 예전 방식
       if (await idb('put', JSON.parse(JSON.stringify(P)))) { try { localStorage.removeItem(LS); } catch (e) { /* 무시 */ } return; }
       localStorage.setItem(LS, JSON.stringify(P));
