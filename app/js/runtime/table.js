@@ -21,7 +21,7 @@
        icon_<칸>     11×~11  1    칸 아이콘 (battle · elite · boss · pick · shop · rest · event · win). 모양만 쓰고 색은 칸의 상태에 따라 입힌다
      코드로 남긴 것은 그림이 아닌 것뿐이다: 불빛 번짐·어둠 점묘·비·그림자·늪의 방울 같은 효과, 패의 틀·체력 띠·쪽지·칸 동그라미 같은 화면 표시(다른 HUD 와 같다).
    · 대전(P.duels)에 view: 'table' 이 있으면 그 대전은 탁자 화면으로 그린다 (없으면 duel.js 의 마주 선 화면 그대로). 탁자 화면은 방을 직접 조립하므로 대전의 bg·color 는 쓰지 않는다.
-     dealer: { name:'판주', sprite:''(그림 id — 있으면 판주(머리·몸) 대신 이 그림 한 장. 비우면 tableArt 의 판주), color:'#e8a33d'(이름·자막 색. 눈빛은 그림에 그려진 색),
+     dealer: { name:'판주', anim:{ talk, play, hit, hurt, win, lose: 그림 id — 그 상황에 평소 그림 대신 나오는 그림(장면 여럿이면 움직임). 비우면 평소 그림 }, sprite:''(그림 id — 있으면 판주(머리·몸) 대신 이 그림 한 장. 비우면 tableArt 의 판주), color:'#e8a33d'(이름·자막 색. 눈빛은 그림에 그려진 색),
                lines: { start:[..], hit:[..](우리 편이 맞았을 때), hurt:[..](상대 패가 쓰러졌을 때), win:[..](판주가 이겼을 때), lose:[..](판주가 졌을 때) } } — 전부 선택
    · 진행(P.runs)에 view: 'table' 이 있으면 갈림길 화면을 탁자 위에 펼친 길 지도로 그린다 (지나온 칸은 흐리게, 지금 칸에 말, 갈 수 있는 칸은 불빛).
      고르기·숫자키·덱·메뉴는 duel.js 의 갈림길 화면과 같다 (내 클릭 영역이 같은 숫자키 처리를 부른다). G.cg.view = 'table' 로도 켤 수 있다(화면 바로 보기용).
@@ -193,6 +193,15 @@
     } }
   ].concat(Object.keys(ICONS).map(k => ({ role: 'icon_' + k, group: '길 지도', name: '칸 아이콘 ' + ICON_NAME[k], cat: 'icon', w: 11, h: ICONS[k].length, note: '모양만 쓰임 (색은 칸의 상태에 따라 입혀짐)',
     paint(r) { ICONS[k].forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') r(i, j, 1, 1, '#2a1606'); }); } })));
+  // 판주의 상황별 머리: 평소 머리 그림 위에 눈·입만 덧그린다 (말할 때 · 웃을 때 = 때렸을 때·이겼을 때 · 찡그릴 때 = 맞았을 때·졌을 때)
+  (function () {
+    const base = ART.find(a => a.role === 'dealer'), jaw = (r) => { r(-10, 24, 20, 4, C.ink); r(-9, 28, 18, 4, C.mask); r(-9, 28, 3, 4, C.maskL); r(6, 28, 3, 4, C.maskD); r(-6, 32, 12, 3, C.mask); r(-6, 32, 2, 3, C.maskL); r(4, 32, 2, 3, C.maskD); r(-4, 30, 8, 1, C.maskD); };
+    const mk = (role, name, ms, note, paint) => ({ role, group: '판주', name, cat: 'char', w: base.w, h: base.h, n: 2, ms, ground: base.ground, o: base.o, note, paint });
+    ART.splice(ART.indexOf(base) + 1, 0,
+      mk('dealer_talk', '판주 · 말할 때', 150, '대사 쪽지가 떠 있는 동안 되풀이된다 (장면 1 = 입 다묾, 2 = 입 벌림)', (r, f) => { base.paint(r, 0); if (f) jaw(r); }),
+      mk('dealer_laugh', '판주 · 웃을 때', 110, '판주 쪽이 때렸을 때, 판주가 이겼을 때', (r, f) => { base.paint(r, 2); r(-9, 12, 6, 2, C.amber); r(3, 12, 6, 2, C.amber); r(-7, 12, 2, 1, C.core); r(5, 12, 2, 1, C.core); r(-10, 10, 8, 1, C.mask); r(2, 10, 8, 1, C.mask); r(-10, 8, 8, 1, C.maskD); r(2, 8, 8, 1, C.maskD); if (!f) jaw(r); }),
+      mk('dealer_hurt', '판주 · 찡그릴 때', 120, '판주 쪽이 크게 맞거나 쓰러졌을 때, 판주가 졌을 때', (r, f) => { base.paint(r, 2); r(-10, 10, 3, 1, C.ink); r(-7, 11, 5, 1, C.ink); r(7, 10, 3, 1, C.ink); r(2, 11, 5, 1, C.ink); r(-11, 23, 22, 3, C.mask); r(-7 + f, 24, 14, 1, C.ink); r(-8 + f, 25, 2, 1, C.ink); r(6 + f, 25, 2, 1, C.ink); if (f) { r(-12, 6, 1, 3, '#9fd0ff'); r(-12, 9, 2, 1, '#9fd0ff'); } }));
+  })();
   const bake = (a) => {
     const fr = [];
     for (let f = 0; f < (a.n || 1); f++) { const ras = raster(a.w, a.h, a.ground), o = a.o ? a.o(f) : [0, 0]; a.paint((x, y, w, h, col) => ras.r(x - o[0], y - o[1], w, h, col), f); fr.push(ras.px); }
@@ -220,7 +229,7 @@
     const R = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
     const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
     const box = (x, y, w, h, col, lw) => { lw = lw || 1; px(x, y, w, lw, col); px(x, y + h - lw, w, lw, col); px(x, y + lw, lw, h - lw * 2, col); px(x + w - lw, y + lw, lw, h - lw * 2, col); };
-    const st = { line: null, hitT: 0, sleeveT: -1e9, maxLight: 0, room: undefined, dith: {} };
+    const st = { line: null, act: null, hitT: 0, sleeveT: -1e9, maxLight: 0, room: undefined, dith: {} };
 
     const duelDef = () => (G.duel && G.duel.def) || null;
     const isTable = () => { const d = duelDef(); return !!(d && d.view === 'table' && G.battle && G.battle.duel); };
@@ -393,25 +402,44 @@
       if (!Array.isArray(list) || !list.length) return;
       const text = String(list[X.rand(0, list.length - 1)] || ''); if (!text) return;
       if (asToast) X.toast((dl.name || '판주') + ': ' + text, dl.color || C.amber);
-      else st.line = { text, t: X.real, ms: 1900 + Math.min(1600, text.length * 55) };
+      else { st.line = { text, t: X.real, ms: 1900 + Math.min(1600, text.length * 55) }; if (!acting()) act('talk', st.line.ms); }
     }
-    X.on('battleStart', () => { st.line = null; st.maxLight = 0; st.hitT = 0; if (isTable()) say('start'); });
-    X.on('damage', (e) => { if (!isTable() || !e.target || !(e.amount > 0) || group(e.target) !== 'P') return; if (X.real - st.hitT > 5000 && Math.random() < 0.6) { st.hitT = X.real; say('hit'); } });
-    X.on('unitDied', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') say('hurt'); });
-    X.on('cardPlayed', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') st.sleeveT = X.real; });
-    X.on('battleEnd', (e) => { const d = duelDef(); if (d && d.view === 'table') say(e.win ? 'lose' : 'win', true); });
+    // 판주의 몸짓(st.act): talk 말함 · play 카드를 냄 · hit 판주 쪽이 때림 · hurt 판주 쪽이 맞음 · win · lose. 그 동안 그 상황의 그림(dealer.anim[kind] 또는 탁자 화면 그림)과 몸짓이 나온다
+    const acting = () => !!(st.act && X.real - st.act.t < st.act.ms);
+    function act(kind, ms) { if (st.act && (st.act.kind === 'win' || st.act.kind === 'lose') && G.battle && kind !== 'win' && kind !== 'lose') return; st.act = { kind, t: X.real, ms: ms || 700 }; }
+    const ACT_ROLE = { talk: 'dealer_talk', hit: 'dealer_laugh', win: 'dealer_laugh', hurt: 'dealer_hurt', lose: 'dealer_hurt' }, ACT_ALT = { win: 'hit', lose: 'hurt' };
+    X.dealerAct = act;
+    X.on('battleStart', () => { st.line = null; st.act = null; st.maxLight = 0; st.hitT = 0; if (isTable()) say('start'); });
+    X.on('damage', (e) => { if (!isTable() || !e.target || !(e.amount > 0) || group(e.target) !== 'P') { if (isTable() && e.target && e.amount > 0 && e.target.side === 'enemy' && e.amount * 4 >= e.target.maxHp) act('hurt', 450); return; } act('hit', 650); if (X.real - st.hitT > 5000 && Math.random() < 0.6) { st.hitT = X.real; say('hit'); } });
+    X.on('unitDied', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') { act('hurt', 800); say('hurt'); } });
+    X.on('cardPlayed', (e) => { if (isTable() && e.unit && e.unit.side === 'enemy') { st.sleeveT = X.real; if (!acting()) act('play', 420); } });
+    X.on('battleEnd', (e) => { const d = duelDef(); if (d && d.view === 'table') { act(e.win ? 'lose' : 'win', 2600); say(e.win ? 'lose' : 'win', true); } });
     // 판주. lean = 0..1 (몸을 기울여 다가온 정도 — 그림을 아래로 내리고, 바짝 다가오면 1.25배로 키운다)
     //   대전의 판주 그림(dealer.sprite)이 있으면 그 그림 한 장, 없으면 탁자 화면 그림의 판주(머리 dealer + 몸 robe). 소매(sleeve)는 어느 쪽이든 탁자에 얹힌다
     function drawDealer(lean) {
       const dl = dealerOf(), t = X.real;
-      const down = Math.round(Math.sin(t / 1400) * 1.2) + Math.round(lean * 8), bx = Math.round(Math.sin(t / 2300)), near = lean > 0.5 ? 1.25 : 1;
+      let down = Math.round(Math.sin(t / 1400) * 1.2) + Math.round(lean * 8), bx = Math.round(Math.sin(t / 2300)); const near = lean > 0.5 ? 1.25 : 1;
+      const a = st.act, age = a ? t - a.t : 0, kind = a ? a.kind : '';
+      const an = dl.anim || {}, actSp = kind ? X.sprite(an[kind]) || X.sprite(an[ACT_ALT[kind]]) : null, actRole = kind && !X.sprite(dl.sprite) && ACT_ROLE[kind] && (X.sprite((S.tableArt || {})[ACT_ROLE[kind]]) || !X.sprite((S.tableArt || {}).dealer)) ? art(ACT_ROLE[kind]) : null /* 판주 머리를 직접 그린 프로젝트에서는 그 상황 그림도 직접 넣었을 때만 바꾼다 */, cur = actSp || actRole;
+      const dur = a ? Math.max(a.ms, cur && kind !== 'talk' ? CE.frameCount(cur) * (cur.ms || 160) : 0) : 0;
+      const on = !!a && age < dur;
+      if (a && !on) st.act = null;
+      // 몸짓: 맞으면 움찔 떨고, 때리거나 이기면 어깨를 들썩이고, 말할 때는 끄덕이고, 지면 고개를 떨군다
+      if (on) {
+        if (kind === 'hurt') { if (age < 260) bx += (Math.floor(age / 40) & 1) ? 2 : -2; down -= Math.round(3 * Math.max(0, 1 - age / 400)); }
+        else if (kind === 'hit' || kind === 'win') down += Math.round(Math.abs(Math.sin(age / 95)) * 2);
+        else if (kind === 'talk') down += Math.round(Math.sin(age / 120) * 0.9);
+        else if (kind === 'lose') down += Math.round(Math.min(1, age / 500) * 5);
+        else if (kind === 'play') down += Math.round(Math.sin(Math.min(1, age / 420) * Math.PI) * 2);
+      }
+      const actF = (sp) => { const n = CE.frameCount(sp), i = Math.floor(age / (sp.ms || 160)); return kind === 'win' || kind === 'lose' ? Math.min(n - 1, i) : i % n; };
       const own = X.sprite(dl.sprite), zoom = (sp) => Math.max(1, Math.floor(Math.min(120 / sp.w, 76 / sp.h)));   // 큰 그림은 1배, 작은 캐릭터 그림은 정수 배로 판주 자리에 맞춘다
-      if (own) { const k = zoom(own) * near; CE.drawSprite(ctx, own, CX - own.w * k / 2 + bx, FAR_Y + 4 - own.h * k + down, k, false, CE.animFrame(own, X.now)); }
+      if (own || (on && actSp)) { const sp = on && actSp ? actSp : own, k = zoom(sp) * near; CE.drawSprite(ctx, sp, CX - sp.w * k / 2 + bx, FAR_Y + 4 - sp.h * k + down, k, false, sp === own ? CE.animFrame(own, X.now) : actF(sp)); }
       else {
-        const rb = art('robe'), hd = art('dealer'), k = zoom(hd), n = CE.frameCount(hd), top = FAR_Y - 8 - hd.h * k + down, ry = Math.round(top + (FAR_Y + 10 - rb.h + down - top) * near); // 머리 꼭대기를 붙들고 키운다
+        const rb = art('robe'), hd0 = art('dealer'), hd = on && actRole ? actRole : hd0, k = zoom(hd0), n = CE.frameCount(hd), top = FAR_Y - 8 - hd.h * k + down, ry = Math.round(top + (FAR_Y + 10 - rb.h + down - top) * near); // 머리 꼭대기를 붙들고 키운다
         half(ctx, rb, 0, CX - rb.w * near + bx, ry, near); half(ctx, rb, 1, CX + bx, ry, near);
-        const blink = n > 1 && ((t % 5300) < 150 || (t % 13100) < 110);                               // 가끔 눈을 감는다 = 마지막 장면
-        CE.drawSprite(ctx, hd, CX - hd.w * k * near / 2 + bx, top, k * near, false, blink ? n - 1 : n > 2 ? Math.floor(t / (hd.ms || 160)) % (n - 1) : 0);
+        const blink = hd === hd0 && n > 1 && ((t % 5300) < 150 || (t % 13100) < 110);                               // 가끔 눈을 감는다 = 마지막 장면
+        CE.drawSprite(ctx, hd, CX - hd.w * k * near / 2 + bx, top, k * near, false, hd !== hd0 ? actF(hd) : blink ? n - 1 : n > 2 ? Math.floor(t / (hd.ms || 160)) % (n - 1) : 0);
       }
       // 탁자 위에 얹은 두 소매 (상대가 카드를 낼 때 오른 소매가 앞으로 나온다)
       const sl = art('sleeve'), play = clamp(1 - (t - st.sleeveT) / 420, 0, 1), reach = Math.round(Math.sin(play * Math.PI) * 9);

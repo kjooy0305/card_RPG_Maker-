@@ -435,22 +435,37 @@ sect('A3', '등불 카드(불빛·유혹)가 기존 게임에 섞일 때', async
   {
     const g = quick(box); const { G, X } = g;
     ok(hasLamp(X.cardPool()).length === 0 && X.cardPool().length > 10, '맵 게임(어느 맵에도 방식이 없음)의 보상·카드 팩 풀에는 불빛·유혹 카드가 없다', hasLamp(X.cardPool()));
-    ok(X.cardPool().some(c => c.id === 'c_downcut') && X.cardPool().some(c => c.id === 'c_brace'), '방식 없이도 쓸모 있는 새 카드(내리찍기·버티고 서기)는 그대로 나온다');
+    ok(!X.cardPool().some(c => ['c_downcut', 'c_brace', 'c_t_strike', 'c_t_block', 'c_t_cheat'].includes(c.id)), '자기 덱만 쓰는 진행(등불)의 카드는 맵 게임의 보상에 나오지 않는다');
+    ok(G.deck.length === 12 && !G.deck.some(c => /^c_t_/.test(c.def.id)), '맵 게임의 시작 덱은 주인공의 덱 그대로 (탁자 카드 없음)', G.deck.map(c => c.def.id));
     g.stop();
     const t = quick(box); t.X.startRun('rn_trial');
     ok(t.G.cg && t.G.cg.run === 'rn_trial' && hasLamp(t.X.cardPool()).length === 0, '기존 진행 "시험의 길"의 보상에도 섞이지 않는다', hasLamp(t.X.cardPool()));
     t.stop();
     const l = quick(box); l.X.startRun('rn_lamp');
     ok(hasLamp(l.X.cardPool()).length === 5, '등불 진행에서는 다섯 장 모두 보상으로 나온다', hasLamp(l.X.cardPool()));
+    ok(l.X.cardPool().length === 10 && !l.X.cardPool().some(c => c.id === 'c_slash'), '등불 진행의 보상은 그 진행의 카드 열 장에서만 나온다 (맵 모험의 베기 없음)', l.X.cardPool().map(c => c.id));
+    ok(l.G.deck.length === 13 && l.G.deck.every(c => l.X.runCards(l.P.runs.find(r => r.id === 'rn_lamp')).includes(c.def.id)), '등불 진행의 시작 덱은 그 진행의 덱 13장뿐 (주인공의 시작 덱은 들고 오지 않는다)', l.G.deck.map(c => c.def.id));
     l.stop();
-    const d = quick(box, null, (P) => { P.maps[0].modes = [{ type: 'dark' }]; });
+    const d = quick(box, null, (P) => { P.runs.find(r => r.id === 'rn_lamp').own = false; P.maps[0].modes = [{ type: 'dark' }]; }); // 카드 묶음을 나누지 않은 진행일 때의 규칙
     ok(hasLamp(d.X.cardPool()).join() === 'c_flint,c_lamp', '어느 맵에 어둠이 걸리면 맵 게임에서도 불빛 카드가 나온다 (유혹 카드는 아직 아님)', hasLamp(d.X.cardPool()));
     d.stop();
-    const e = quick(box, null, (P) => { P.maps[0].objects.push({ type: 'npc', x: 1, y: 1, name: '판주', pages: [{ list: [{ c: 'if', then: [{ c: 'duel', pool: ['du_lamp_tavern'] }] }] }] }); });
+    const e = quick(box, null, (P) => { P.runs.find(r => r.id === 'rn_lamp').own = false; P.maps[0].objects.push({ type: 'npc', x: 1, y: 1, name: '판주', pages: [{ list: [{ c: 'if', then: [{ c: 'duel', pool: ['du_lamp_tavern'] }] }] }] }); });
     ok(hasLamp(e.X.cardPool()).join() === 'c_sweet,c_drink,c_wink', '맵의 이벤트 명령 "카드 대전"이 유혹 대전을 부르면 유혹 카드가 나온다', hasLamp(e.X.cardPool()));
     e.stop();
-    const s = quick(box, null, (P) => { P.settings.battleModes = [{ type: 'tempt' }, { type: 'dark' }]; });
+    const s = quick(box, null, (P) => { P.runs.find(r => r.id === 'rn_lamp').own = false; P.settings.battleModes = [{ type: 'tempt' }, { type: 'dark' }]; });
     ok(hasLamp(s.X.cardPool()).length === 5, 'settings.battleModes 에 있으면 어디서나 나온다');
+    // 대전 전용 덱(duel.deck): 맵 모험 도중의 대전을 다른 카드로 — 그 동안만 바뀌고 끝나면 원래 덱
+    {
+      const q = quick(box, null, (P) => { P.duels.find(d => d.id === 'du_lamp_first').deck = [{ card: 'c_t_strike', n: 4 }, { card: 'c_t_block', n: 2 }]; });
+      const before = q.G.deck.slice(), pr = q.X.startDuel('du_lamp_first');
+      const pile = q.G.battle ? [].concat(q.G.battle.hand, q.G.battle.draw || [], q.G.battle.pile || []) : [];
+      ok(q.G.duel && q.G.deck.length === 6 && q.G.deck.every(c => /^c_t_/.test(c.def.id)), '전용 덱이 있는 대전에서는 그 덱 6장만 든다', q.G.deck.map(c => c.def.id));
+      ok(q.G.battle && q.G.battle.hand.length > 0 && q.G.battle.hand.every(c => /^c_t_/.test(c.def.id)), '손패도 전용 덱에서 나온다', q.G.battle && q.G.battle.hand.map(c => c.def.id));
+      q.G.units.forEach(u => { if (u.side === 'enemy') { u.hp = 0; u.alive = false; } }); q.X.checkEnd();
+      await settle(q, 400);
+      ok(!q.G.duel ? q.G.deck.length === before.length && before.every(c => q.G.deck.includes(c)) : false, '대전이 끝나면 원래 덱(맵 모험의 덱)으로 돌아온다', [!!q.G.duel, q.G.deck.length]);
+      void pr; void pile; q.stop();
+    }
     s.stop();
   }
   // 합성("일반 3장 → 희귀 무작위 1장" 규칙)의 결과에도 섞이지 않는다

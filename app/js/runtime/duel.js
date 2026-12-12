@@ -1,7 +1,7 @@
 /* 게임 런타임 — 카드 대전과 진행: 맵·이동 없이 마주 보고 카드만 내는 전투, 그리고 대전·상점·휴식·이야기를 갈림길로 이은 "진행"
-   · 카드 대전(P.duels): { id, name, foes:[캐릭터 id], allies:[캐릭터 id], rank(''|elite|boss), bg(배경 그림), color(배경색), bgm, reward(card|none), gold, modes:[전투 방식 — runtime/modes.js] }
+   · 카드 대전(P.duels): { id, name, foes:[캐릭터 id], allies:[캐릭터 id], rank(''|elite|boss), bg(배경 그림), color(배경색), bgm, reward(card|none), gold, deck:[{ card, n }](이 대전에서만 쓰는 덱 — 비우면 지금 덱), modes:[전투 방식 — runtime/modes.js] }
      규칙은 battle.js 그대로 쓰고(B.duel), 사거리 대신 대상만 고른다. 맵이 있는 게임에서도 이벤트 명령 "카드 대전"으로 끼워 넣을 수 있다 (끝나면 제자리로).
-   · 진행(P.runs): { id, name, title(제목 화면에 단추로), deck:[{ card, n }](이 진행을 시작할 때 덱에 더 받는 카드), start(첫 칸 id), nodes:[{ id, name, kind, pool:[대전 id], dialog, goods…, heal, next:[칸 id] }] }
+   · 진행(P.runs): { id, name, title(제목 화면에 단추로), deck:[{ card, n }](이 진행을 시작할 때 덱에 더 받는 카드 — own 이면 이것만으로 시작), own(자기 덱만 쓴다: 주인공의 시작 덱을 쓰지 않고 보상도 pool 에서만), pool:[카드 id](own 일 때 보상·카드 팩에 나올 카드. 비우면 시작 덱의 카드), start(첫 칸 id), nodes:[{ id, name, kind, pool:[대전 id], dialog, goods…, heal, next:[칸 id] }] }
      kind = duel(pool 에서 하나 — 여럿이면 무작위) · pick(pool 가운데 플레이어가 고른 상대와 한 판) · shop · rest · event(대화 장면) · win(끝)
      next 가 둘 이상이면 갈림길에서 고르고, 없으면 그 진행은 끝난다(승리).
    · 개발 모드가 "카드 게임"(settings.mode = card)이면 제목의 시작 단추가 맵 대신 진행(settings.startRun)으로 들어간다.
@@ -203,6 +203,7 @@
     function leave() { // 대전 전의 맵·캐릭터·설치물로 되돌린다
       const d = G.duel; if (!d || !d.world) return;
       const w = d.world; d.world = null;
+      if (d.deck0) { G.deck = d.deck0; d.deck0 = null; }
       G.map = w.map; G.units = w.units; G.traps = w.traps; G.cam.x = w.cam.x; G.cam.y = w.cam.y;
       w.keep.forEach((v, u) => { u.x = v[0]; u.y = v[1]; u.vx = v[2]; u.vy = v[3]; u.face = v[4]; u.block = 0; u.st = {}; u.intent = null; });
       if (!G.cg) G.party.forEach(f => { if (f.alive && !G.units.includes(f)) G.units.push(f); });
@@ -226,7 +227,8 @@
       const p = G.player, keep = new Map();
       [p].concat(G.party).forEach(u => keep.set(u, [u.x, u.y, u.vx, u.vy, u.face]));
       return new Promise(res => {
-        G.duel = { def, res, cb: o.onEnd || null, world: { map: G.map, units: G.units, traps: G.traps, keep, cam: { x: G.cam.x, y: G.cam.y } } };
+        const own = (def.deck || []).filter(e => CE.byId(P.cards, e.card));
+        G.duel = { def, res, cb: o.onEnd || null, deck0: own.length ? G.deck : null, world: { map: G.map, units: G.units, traps: G.traps, keep, cam: { x: G.cam.x, y: G.cam.y } } };
         G.map = CE.duelArena(def); G.units = []; G.traps = []; G.floats = []; G.anims = []; G.cam.x = 0; G.cam.y = 0;
         const put = (u, c, face) => { u.x = u.vx = c[0]; u.y = u.vy = c[1]; u.face = face; u._top = null; G.units.push(u); };
         const ps = slotsOf('P'), es = slotsOf('E');
@@ -235,6 +237,7 @@
         (def.allies || []).map(c => CE.byId(P.chars, c)).filter(Boolean).forEach(c => { if (ps.length) put(X.mkUnit(c, 0, 0, 'ally'), ps.shift(), 1); });
         foes.forEach(c => { if (es.length) put(X.mkUnit(c, 0, 0, 'enemy'), es.shift(), 3); });
         mouse.tile = null;
+        if (own.length) { G.deck = []; own.forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; i < (Number(e.n) || 1); i++) G.deck.push(X.mkCard(cd)); G.codex[cd.id] = 1; }); } // 이 대전에서만 쓰는 덱 (끝나면 원래 덱으로)
         X.startBattle();
         if (pre) G.retry = pre;
       });
@@ -414,8 +417,23 @@
       withArena(() => { S.startMap = '__duel'; try { ng0.call(X, heroId); } finally { S.startMap = sm; } });
       G.units = []; G.traps = [];
       G.cg = { run: run.id, node: (nodeOf(run, run.start) || run.nodes[0]).id, phase: 'go', path: [] };
+      if (run.own && (run.deck || []).some(e => CE.byId(P.cards, e.card))) { G.deck = []; G.box = []; } // 자기 덱만 쓰는 진행: 주인공의 시작 덱(맵 모험용)은 들고 오지 않는다
       (run.deck || []).forEach(e => { const cd = CE.byId(P.cards, e.card); for (let i = 0; cd && i < (Number(e.n) || 1); i++) { G.deck.push(X.mkCard(cd)); G.codex[cd.id] = 1; } }); // 이 진행에서만 더 들고 시작하는 카드
       X.log('진행 시작: ' + run.name);
+    };
+    // 카드 묶음 나누기: 자기 덱만 쓰는 진행(run.own)에서는 보상·카드 팩이 그 진행의 카드(run.pool, 없으면 시작 덱의 카드)에서만 나오고,
+    // 그 카드들은 진행 밖(맵 모험)의 보상에는 나오지 않는다 — 주인공의 "보상 카드 목록"에 따로 넣어 둔 것은 그대로 나온다
+    const runCards = (r) => { const ids = {}; (r.pool && r.pool.length ? r.pool : (r.deck || []).map(e => e.card)).forEach(id => { ids[id] = 1; }); return ids; };
+    X.runCards = (r) => Object.keys(runCards(r));
+    const cp0 = X.cardPool;
+    X.cardPool = function () {
+      const r = runOf();
+      if (r && r.own) { const ids = runCards(r), l = P.cards.filter(c => ids[c.id]); if (l.length) return l; }
+      const list = cp0.apply(this, arguments), hp = G.player && G.player.def && G.player.def.pool;
+      if (r || (hp && hp.length)) return list;
+      const ex = {}; P.runs.forEach(q => { if (q.own) Object.assign(ex, runCards(q)); (q.deck || []).forEach(e => { if (q.own) ex[e.card] = 1; }); });
+      const out = list.filter(c => !ex[c.id]);
+      return out.length ? out : list;
     };
     const snap0 = X.snapshot;
     X.snapshot = function () { const s = snap0.apply(this, arguments); if (G.cg) s.cg = G.cg; return s; };

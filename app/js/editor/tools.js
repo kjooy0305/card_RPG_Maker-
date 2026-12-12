@@ -43,7 +43,7 @@
     P.effects.forEach(e => (e.frames || []).forEach(use));
     P.maps.forEach(m => { m.objects.forEach(o => use(o.sprite)); if (m.gen) use(m.gen.chestSprite); });
     Object.values(P.screens).forEach(s => use(s.bgSprite));
-    P.duels.forEach(d => { use(d.bg); if (d.dealer) use(d.dealer.sprite); }); // 카드 대전의 배경과 판주
+    P.duels.forEach(d => { use(d.bg); if (d.dealer) { use(d.dealer.sprite); Object.values(d.dealer.anim || {}).forEach(use); } }); // 카드 대전의 배경과 판주
     P.runs.forEach(r => { if (r.dealer) use(r.dealer.sprite); });              // 길 지도의 판주
     { const ta = P.settings.tableArt; if (ta && typeof ta === 'object') Object.values(ta).forEach(v => { if (typeof v === 'string') use(v); }); } // 탁자 화면의 그림: settings.tableArt = { 역할: 그림 id }
     (P.cardStyles || []).forEach(cs => { if (cs && cs.corner) use(cs.corner); if (cs && cs.cost && cs.cost.sprite) use(cs.cost.sprite); }); // 카드 틀의 모서리 장식·코스트 보석 그림
@@ -55,7 +55,7 @@
     deep(P.dialogs, 0); deep(P.settings.dialog, 0); deep(P.settings, 0); P.chars.forEach(c => use(c.portrait)); P.maps.forEach(m => m.objects.forEach(o => deep(o.dlg, 0)));
     P.sprites.filter(s => !used.has(s.id)).forEach(s => add('info', '안 쓰는 그림: ' + s.name, () => { ed.tab = 'art'; ed.sel.sprite = s.id; }));
     // 카드
-    const inDeck = new Set(P.chars.flatMap(c => c.deck.map(d => d.card)).concat(P.chars.flatMap(c => (c.phases || []).flatMap(p => (p.deck || []).map(d => d.card)))));
+    const inDeck = new Set(P.chars.flatMap(c => c.deck.map(d => d.card)).concat(P.runs.flatMap(r => (r.deck || []).map(d => d.card).concat(r.pool || [])), P.duels.flatMap(d => (d.deck || []).map(e => e.card))).concat(P.chars.flatMap(c => (c.phases || []).flatMap(p => (p.deck || []).map(d => d.card)))));
     const inShop = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))).concat(P.runs.flatMap(r => r.nodes.flatMap(n => (n.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))))); // 맵의 상점 + 진행의 상점 칸
     const inRecipe = new Set(P.recipes.filter(r => !r.rule).map(r => r.result).concat(P.cards.map(c => c.evolve)));
     P.cards.forEach(c => {

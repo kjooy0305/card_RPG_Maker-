@@ -174,6 +174,12 @@
     if (!dl.lines || typeof dl.lines !== 'object') dl.lines = {};
     f.appendChild(U.row('판주 이름', U.txt(dl, 'name'), h('span', { className: 'lbl', title: '판주의 이름과 대사 쪽지의 색 (눈빛 같은 그림의 색은 그림에서 고칩니다)' }, '글자 색'), U.col(dl, 'color'), U.btn('판주 없애기', () => { delete d.dealer; ed.touch(); ed.render(); }, 'mini bad')));
     f.appendChild(U.row('판주 그림', U.spritePick(dl, 'sprite', { cat: 'char' }), h('span', { className: 'hint' }, dl.sprite ? '이 대전에서는 이 그림 한 장이 판주로 앉습니다.' : '비우면 "탁자 화면 그림"의 판주가 나옵니다 (왼쪽 목록 아래에서 고릅니다).')));
+    if (dl.sprite) {
+      if (!dl.anim || typeof dl.anim !== 'object') dl.anim = {};
+      f.appendChild(h('div', { className: 'hint' }, '상황별 그림: 그 상황 동안 판주 그림 대신 나옵니다. 장면이 여럿인 그림을 고르면 움직입니다(픽셀아트 탭에서 장면 추가). 비우면 판주 그림 그대로 — 몸짓(움찔·들썩임·끄덕임)은 그림이 없어도 나옵니다.'));
+      const ar = (list) => f.appendChild(U.row.apply(null, [list[0][1]].concat(list.reduce((a, q, i) => a.concat(i ? [h('span', { className: 'lbl' }, q[1])] : [], [U.spritePick(dl.anim, q[0], { cat: 'char' })]), []))));
+      ar([['talk', '말할 때'], ['play', '카드 낼 때']]); ar([['hit', '때렸을 때'], ['hurt', '맞았을 때']]); ar([['win', '이겼을 때'], ['lose', '졌을 때']]);
+    } else f.appendChild(h('div', { className: 'hint' }, '기본 판주의 표정(말할 때·웃을 때·찡그릴 때)은 왼쪽 목록 아래 "탁자 화면 그림"에서 고칩니다. 판주 그림을 따로 고르면 상황별 그림 칸이 여기에 나옵니다.'));
     LINES.forEach(([k, label]) => {
       const arr = Array.isArray(dl.lines[k]) ? dl.lines[k] : [];
       f.appendChild(U.row(label, h('textarea', { className: 'grow', rows: Math.max(2, arr.length), value: arr.join('\n'), placeholder: '한 줄에 대사 하나 (비우면 말하지 않음)',
@@ -207,6 +213,9 @@
     f.appendChild(h('h3', null, '전투 방식 (이 대전에만 걸리는 규칙)'));
     if (!Array.isArray(d.modes)) d.modes = [];
     f.appendChild(CE.editModes(d.modes));
+    f.appendChild(h('h3', null, '이 대전에서만 쓰는 덱'));
+    f.appendChild(h('div', { className: 'hint' }, (d.deck || []).length ? '이 대전 동안에는 아래 카드만으로 겨루고, 끝나면 원래 덱으로 돌아갑니다 (맵 모험의 덱과 섞이지 않습니다).' : '비워 두면 그때 들고 있는 덱으로 겨룹니다. 맵 모험 도중에 들어가는 대전을 다른 카드로 하게 하려면 여기에 넣으세요.'));
+    deckRows(P, f, d);
     f.appendChild(h('h3', null, '이기면'));
     f.appendChild(U.row('보상', U.sel(d, 'reward', [['card', '카드 3장 중 하나 고르기'], ['none', '카드 보상 없음']]), h('span', { className: 'lbl' }, '금 더 주기'), U.num(d, 'gold', { min: 0, max: 9999 })));
     f.appendChild(h('div', { className: 'hint' }, '상대 캐릭터마다 정해 둔 금·경험치는 따로 들어옵니다.'));
@@ -268,6 +277,11 @@
     if (lost.length) out.push(h('div', { style: 'color:var(--bad);margin-top:6px' }, '어디서도 이어지지 않는 칸: ' + lost.map(n => n.name || '?').join(', ')));
     return out;
   }
+  // 덱 줄(카드 · 장수): 진행의 시작 덱과 대전 전용 덱이 같이 쓴다
+  function deckRows(P, f, o) {
+    (o.deck || (o.deck = [])).forEach((e, i) => f.appendChild(U.row('카드', U.pick(e, 'card', P.cards), U.num(e, 'n', { min: 1, max: 9 }), '장', U.btn('삭제', () => { o.deck.splice(i, 1); ed.touch(); ed.render(); }, 'mini'))));
+    f.appendChild(h('div', { className: 'bar' }, U.btn('+ 카드', () => { if (P.cards[0]) { o.deck.push({ card: P.cards[0].id, n: 1 }); ed.touch(); ed.render(); } }, 'mini'), h('span', { className: 'hint' }, o.deck.length ? '모두 ' + o.deck.reduce((a, e) => a + (Number(e.n) || 1), 0) + '장' : '')));
+  }
   function runForm(P, r) {
     const S = P.settings, f = h('div', { className: 'col form' });
     const isMain = S.startRun === r.id || (!CE.byId(P.runs, S.startRun) && P.runs[0] === r);
@@ -280,10 +294,19 @@
     if (S.mode === 'card') f.appendChild(U.row('시작 단추', U.btn(isMain ? '✔ 제목의 "시작하기"가 이 진행으로 들어갑니다' : '이 진행을 게임의 시작으로 쓰기', () => { S.startRun = r.id; ed.touch(); ed.render(); }, isMain ? 'on' : '')));
     f.appendChild(U.row('제목 화면', U.chk(r, 'title', '제목 화면에 따로 단추로 내놓기', rer), r.title ? [h('span', { className: 'lbl' }, '단추 글자'), U.txt(r, 'label', { ph: r.name })] : ''));
     f.appendChild(h('div', { className: 'hint' }, S.mode === 'card' ? '카드 게임 모드: 시작 단추는 맵이 아니라 진행으로 들어갑니다. 진행이 여러 개면 나머지는 제목 화면 단추로 내놓을 수 있습니다.' : '전체 모드: 맵을 돌아다니는 게임이지만, 제목 화면 단추로 내놓으면 카드 대전만 따로 할 수 있습니다. 게임 도중에는 이벤트 명령 "카드 대전"으로 대전 한 판을 끼워 넣습니다.'));
-    f.appendChild(h('h3', null, '시작할 때 더 받는 카드'));
-    f.appendChild(h('div', { className: 'hint' }, '이 진행으로 시작하면 주인공의 시작 덱에 얹어 준다 (다른 진행·맵 게임의 덱에는 들어가지 않는다).'));
-    (r.deck || (r.deck = [])).forEach((e, i) => f.appendChild(U.row('카드', U.pick(e, 'card', P.cards), U.num(e, 'n', { min: 1, max: 9 }), '장', U.btn('삭제', () => { r.deck.splice(i, 1); ed.touch(); ed.render(); }, 'mini'))));
-    f.appendChild(h('div', { className: 'bar' }, U.btn('+ 카드', () => { if (P.cards[0]) { r.deck.push({ card: P.cards[0].id, n: 1 }); ed.touch(); ed.render(); } }, 'mini')));
+    f.appendChild(h('h3', null, r.own ? '이 진행의 덱' : '시작할 때 더 받는 카드'));
+    f.appendChild(U.row('카드 묶음', U.chk(r, 'own', '이 진행은 자기 덱만 쓴다 (주인공의 시작 덱 — 맵 모험용 — 을 쓰지 않는다)', rer)));
+    f.appendChild(h('div', { className: 'hint' }, r.own ? '아래 카드만으로 시작합니다. 보상·카드 팩도 이 진행의 카드에서만 나오고, 이 카드들은 맵 모험의 보상에는 나오지 않습니다.' : '이 진행으로 시작하면 주인공의 시작 덱에 얹어 준다 (다른 진행·맵 게임의 덱에는 들어가지 않는다).'));
+    deckRows(P, f, r);
+    if (r.own) {
+      if (!Array.isArray(r.pool)) r.pool = [];
+      f.appendChild(h('h3', null, '보상으로 나올 카드 ', h('span', { className: 'hint' }, r.pool.length ? r.pool.length + '장 고름' : '고르지 않으면 위 덱의 카드')));
+      const pg = h('div', { style: 'display:flex;flex-wrap:wrap;gap:2px 10px;max-height:150px;overflow:auto' });
+      P.rarities.forEach(q => P.cards.filter(c => c.rarity === q.id && c.reward !== false).forEach(c => pg.appendChild(h('label', { className: 'chk', style: 'color:' + q.color }, h('input', { type: 'checkbox', checked: r.pool.includes(c.id), onchange: (e) => {
+        const k = r.pool.indexOf(c.id); if (e.target.checked && k < 0) r.pool.push(c.id); else if (!e.target.checked && k >= 0) r.pool.splice(k, 1); ed.touch(); } }), c.name))));
+      f.appendChild(pg);
+      f.appendChild(h('div', { className: 'bar' }, U.btn('덱·상점의 카드 모두 넣기', () => { r.deck.map(e => e.card).concat([].concat.apply([], r.nodes.map(n => (n.goods || []).filter(g => g.kind === 'card').map(g => g.id)))).forEach(id => { const c = CE.byId(P.cards, id); if (c && c.reward !== false && !r.pool.includes(id)) r.pool.push(id); }); ed.touch(); ed.render(); }, 'mini'), U.btn('비우기', () => { r.pool = []; ed.touch(); ed.render(); }, 'mini')));
+    }
     f.appendChild(h('h3', null, '칸 (' + r.nodes.length + ')'));
     r.nodes.forEach((n, i) => f.appendChild(nodeBox(P, r, n, i)));
     f.appendChild(h('div', { className: 'bar' }, U.btn('+ 칸', () => { const q = { id: CE.uid('nd'), name: '칸 ' + (r.nodes.length + 1), kind: 'duel', pool: [], next: [], goods: [] }; r.nodes.push(q); if (!r.start) r.start = q.id; ed.touch(); ed.render(); }, 'pri')));
@@ -294,6 +317,7 @@
   CE.runProblems = function (P) {
     const out = [];
     if (P.settings.mode === 'card' && !P.runs.some(r => r.nodes.length)) out.push('카드 게임 모드인데 진행이 없습니다 ("대전·진행" 탭에서 진행을 만드세요)');
+    P.runs.forEach(r => { if (r.own && !(r.deck || []).some(e => CE.byId(P.cards, e.card))) out.push('진행 "' + r.name + '": 자기 덱만 쓰도록 했지만 덱이 비어 있습니다 (주인공의 시작 덱으로 시작합니다)'); });
     P.runs.forEach(r => r.nodes.forEach(n => { if ((n.kind === 'duel' || n.kind === 'pick') && !(n.pool || []).some(id => CE.byId(P.duels, id))) out.push('진행 "' + r.name + '"의 칸 "' + (n.name || '?') + '": 대전을 고르지 않았습니다'); }));
     P.duels.forEach(d => { if (!(d.foes || []).some(id => CE.byId(P.chars, id))) out.push('대전 "' + d.name + '": 상대가 없습니다'); });
     // 전투 방식 · 지형 · 판주
@@ -313,6 +337,8 @@
       modes(d.modes, w);
       if (d.bg && !CE.byId(P.sprites, d.bg)) out.push(w + ': 배경 그림이 없습니다');
       if (d.dealer && d.dealer.sprite && !CE.byId(P.sprites, d.dealer.sprite)) out.push(w + ': 판주 그림이 없습니다 (지워진 그림)');
+      if (d.dealer && d.dealer.anim) Object.keys(d.dealer.anim).forEach(k => { if (d.dealer.anim[k] && !CE.byId(P.sprites, d.dealer.anim[k])) out.push(w + ': 판주의 상황별 그림이 없습니다 (지워진 그림)'); });
+      (d.deck || []).forEach(e => { if (!CE.byId(P.cards, e.card)) out.push(w + ': 전용 덱에 없는 카드가 있습니다'); });
     });
     P.maps.forEach(m => modes(m.modes, '맵 "' + m.name + '"'));
     modes(P.settings.battleModes, '설정의 기본 전투 방식');

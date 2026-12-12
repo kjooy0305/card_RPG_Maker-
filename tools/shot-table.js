@@ -77,6 +77,11 @@ function open(g, id, over) {
 const ROW = { layout: 'fixed', cells: { '3,1': 'high', '2,1': 'cover', '1,1': 'altar', '4,1': 'fire', '5,1': 'mire', '6,1': 'altar', '7,1': 'high' }, move: 1 };
 // 장면마다: 게임을 띄우고 상태를 만든 뒤 몇 프레임 돌린다
 const SCENES = {
+  // 판주의 상황별 얼굴·몸짓 (runtime/table.js 의 st.act)
+  '판주_평소': async (W, g) => { open(g, 'du_lamp_first'); W.step(40); g.G.toasts = []; g.X.dealerAct('rest', 1); W.step(2, 16); },
+  '판주_말함': async (W, g) => { open(g, 'du_lamp_first'); W.step(40); g.G.toasts = []; g.X.dealerAct('talk', 9000); W.step(10, 16); },
+  '판주_웃음': async (W, g) => { open(g, 'du_lamp_first'); W.step(40); g.G.toasts = []; g.X.dealerAct('hit', 9000); W.step(1, 16); },
+  '판주_찡그림': async (W, g) => { open(g, 'du_lamp_first'); W.step(40); g.G.toasts = []; g.X.dealerAct('hurt', 9000); W.step(9, 16); },
   '탁자_기본': async (W, g) => {
     open(g, 'du_lamp_first'); W.step(40);
     const foes = enemies(g), st = g.P.statuses.filter(s => !s.hide);
@@ -186,7 +191,7 @@ function fakeModes(g, o) {
       out.push(name + ' ' + n + '/' + m); if (n || m) bad.push('탁자 화면 그림을 떼면 화면이 달라진다: ' + name + ' (' + n + '점, 지워진 그림을 가리킬 때 ' + m + '점)');
     }
     console.log('[확인 4-가] 탁자 화면 그림을 모두 뗀 프로젝트 / 지워진 그림을 가리키는 프로젝트 — 샘플과 다른 점 수 (0 이어야 함): ' + out.join(' · '));
-    const each = [['dealer', '탁자_기본'], ['robe', '탁자_기본'], ['sleeve', '탁자_기본'], ['wall', '탁자_기본'], ['beam', '탁자_기본'], ['sill', '탁자_기본'], ['pillar', '탁자_기본'], ['window', '탁자_기본'], ['night', '탁자_기본'], ['view', '탁자_기본'], ['lantern', '탁자_기본'], ['floor', '탁자_기본'],
+    const each = [['dealer', '판주_평소'], ['dealer_talk', '판주_말함'], ['dealer_laugh', '판주_웃음'], ['dealer_hurt', '판주_찡그림'], ['robe', '탁자_기본'], ['sleeve', '탁자_기본'], ['wall', '탁자_기본'], ['beam', '탁자_기본'], ['sill', '탁자_기본'], ['pillar', '탁자_기본'], ['window', '탁자_기본'], ['night', '탁자_기본'], ['view', '탁자_기본'], ['lantern', '탁자_기본'], ['floor', '탁자_기본'],
       ['wood', '탁자_기본'], ['knot', '탁자_기본'], ['lamp', '탁자_기본'], ['flame', '탁자_기본'], ['candle', '탁자_어둠'], ['back', '탁자_어둠'], ['mat_high', '탁자_지형유혹'], ['mat_cover', '탁자_지형유혹'], ['mat_mire', '탁자_지형유혹'], ['mat_fire', '탁자_지형유혹'], ['mat_altar', '탁자_지형유혹'], ['fire', '탁자_지형유혹'],
       ['paper', '탁자_길지도_중간'], ['piece', '탁자_길지도_중간'], ['icon_battle', '탁자_길지도_중간'], ['icon_elite', ''], ['icon_boss', '탁자_길지도_중간'], ['icon_pick', '탁자_길지도_중간'], ['icon_shop', '탁자_길지도_중간'], ['icon_rest', '탁자_길지도_중간'], ['icon_event', '탁자_길지도_중간'], ['icon_win', '']];
     const base = {}, res = [], roles = (W.CE.TABLE_ART || []).map(a => a.role);
