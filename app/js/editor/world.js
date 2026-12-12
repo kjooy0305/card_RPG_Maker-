@@ -41,6 +41,7 @@
         f.appendChild(U.row('추가 피해', U.num(cur, 'atk', { min: -20, max: 99 }), rng('atk', { min: -20, max: 99 }), h('span', { className: 'lbl' }, '턴 시작 방어'), U.num(cur, 'guard', { min: 0, max: 99 }), rng('guard', { min: 0, max: 99 })));
         f.appendChild(h('div', { className: 'hint' }, '스탯 범위: "~" 뒤 칸에 더 큰 수를 넣으면 그 사이에서 마리마다 다르게 정해집니다 (예: 체력 8 ~ 12). 비워 두면 고정입니다. 추가 피해는 이 캐릭터가 주는 모든 카드 피해에 더해집니다.'));
       }
+      if (cur.side === 'enemy') f.appendChild(U.row('의지', U.num(cur, 'will', { min: 0 }), h('span', { className: 'lbl' }, '0 = 최대 체력의 60%'), U.chk(cur, 'noCharm', '유혹·매수가 통하지 않는다'), h('span', { className: 'lbl' }, '(전투 방식 "유혹"에서만 쓰인다)')));
       if (cur.side === 'enemy') f.appendChild(U.row('탐험 중', U.sel(cur, 'roam', Object.entries(CE.ROAM_NAMES)), U.chk(cur, 'relicDrop', '쓰러뜨리면 아티팩트 셋 중 하나를 고른다 (보스·정예용)')));
       if (P.elements.length) f.appendChild(U.row('속성', U.pick(cur, 'element', P.elements), h('span', { className: 'hint' }, '이 캐릭터가 쓰는 카드의 기본 속성이자, 맞을 때의 상성')));
       if (cur.side !== 'player') f.appendChild(U.row('행동 방식', U.sel(cur, 'ai', Object.entries(CE.AI_NAMES))));
@@ -574,6 +575,7 @@
         const room = map.room || (map.room = {}), st = P.stages.find(q => q.start === map.id || q.boss === map.id || CE.inFolder(map, q.folder));
         list.appendChild(h('div', { className: 'bar' }, U.btn('시작 맵으로', () => { P.settings.startMap = map.id; ed.touch(); ed.render(); }, 'mini' + (P.settings.startMap === map.id ? ' on' : ''))));
         list.appendChild(U.row('배경음', U.pick(map, 'bgm', P.music, { none: '(기본)' })));
+        if (CE.editModes) { list.appendChild(h('div', { className: 'hint' }, '이 맵에서 벌어지는 전투의 전투 방식 (어둠·유혹 — 지형 방식은 카드 대전 전용)')); list.appendChild(CE.editModes(map.modes || (map.modes = []))); }
         list.appendChild(U.row('입장대화', U.pick(map, 'intro', P.dialogs, { after: () => ed.render() })));
         if (map.intro) list.appendChild(h('div', { className: 'row' }, U.chk(map, 'introOnce', '처음 들어올 때 한 번만', { def: true })));
         list.appendChild(U.row('적 체력', U.num(map, 'foeHp', { min: 10, max: 999, step: 10, blank: true, ph: '100' }), '%'));

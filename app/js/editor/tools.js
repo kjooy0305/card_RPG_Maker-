@@ -43,13 +43,14 @@
     P.effects.forEach(e => (e.frames || []).forEach(use));
     P.maps.forEach(m => { m.objects.forEach(o => use(o.sprite)); if (m.gen) use(m.gen.chestSprite); });
     Object.values(P.screens).forEach(s => use(s.bgSprite));
+    P.duels.forEach(d => { use(d.bg); if (d.dealer) use(d.dealer.sprite); }); // 카드 대전의 배경과 판주
     // 대화 장면·대화 연출·초상에 쓰인 그림 (다른 세션이 넣은 대화 기능)
     const deep = (o, d) => { if (!o || typeof o !== 'object' || d > 6) return; if (Array.isArray(o)) return o.forEach(x => deep(x, d + 1)); for (const k in o) { if ((k === 'sprite' || k === 'portrait') && typeof o[k] === 'string') use(o[k]); else deep(o[k], d + 1); } };
     deep(P.dialogs, 0); deep(P.settings.dialog, 0); deep(P.settings, 0); P.chars.forEach(c => use(c.portrait)); P.maps.forEach(m => m.objects.forEach(o => deep(o.dlg, 0)));
     P.sprites.filter(s => !used.has(s.id)).forEach(s => add('info', '안 쓰는 그림: ' + s.name, () => { ed.tab = 'art'; ed.sel.sprite = s.id; }));
     // 카드
     const inDeck = new Set(P.chars.flatMap(c => c.deck.map(d => d.card)).concat(P.chars.flatMap(c => (c.phases || []).flatMap(p => (p.deck || []).map(d => d.card)))));
-    const inShop = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))));
+    const inShop = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))).concat(P.runs.flatMap(r => r.nodes.flatMap(n => (n.goods || []).filter(gd => gd.kind === 'card').map(gd => gd.id))))); // 맵의 상점 + 진행의 상점 칸
     const inRecipe = new Set(P.recipes.filter(r => !r.rule).map(r => r.result).concat(P.cards.map(c => c.evolve)));
     P.cards.forEach(c => {
       const go = () => { ed.tab = 'cards'; CE.cardsView.sub = 'card'; ed.sel.card = c.id; };
@@ -68,7 +69,7 @@
     const itGiven = new Set(P.maps.flatMap(m => m.objects.flatMap(o => (o.goods || []).filter(gd => gd.kind === 'item').map(gd => gd.id).concat((o.pages || []).flatMap(pg => (pg.acts || []).concat((pg.choices || []).flatMap(ch => ch.acts || [])).filter(a => a.a === 'item').map(a => a.k))))).concat(P.quests.map(q => (q.reward || {}).item), P.settings.startRelics || []));
     P.items.filter(i => !itGiven.has(i.id) && !P.items.some(x => x.kind === 'enchant' && (CE.byId(P.enchants, x.enchant) || {}).upgradeTo === i.enchant && i.kind === 'enchant')).forEach(i => add('info', '얻을 곳이 없는 아이템: ' + i.name, () => { ed.tab = 'items'; ed.sel.iq = 'i:' + i.id; }));
     // 캐릭터·맵
-    const placed = new Set(P.maps.flatMap(m => m.objects.filter(o => o.type === 'unit').map(o => o.char).concat((m.gen && m.gen.enemies) || [], m.objects.flatMap(o => (o.type === 'spawner' && o.chars) || []))));
+    const placed = new Set(P.maps.flatMap(m => m.objects.filter(o => o.type === 'unit').map(o => o.char).concat((m.gen && m.gen.enemies) || [], m.objects.flatMap(o => (o.type === 'spawner' && o.chars) || []))).concat(P.duels.flatMap(d => (d.foes || []).concat(d.allies || [])))); // 카드 대전에만 나오는 캐릭터도 "놓인 것"으로 친다
     const summoned = new Set(P.cards.flatMap(c => c.effects.filter(e => e.type === 'summon').map(e => e.char)).concat(P.chars.flatMap(c => (c.phases || []).map(p => p.summon))));
     P.chars.forEach(c => {
       const go = () => { ed.tab = 'chars'; ed.sel.char = c.id; };

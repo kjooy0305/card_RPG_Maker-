@@ -1,4 +1,6 @@
-/* 에디터 — "대전·진행" 탭: 맵 없이 카드만 내는 대전(P.duels)과, 대전·상점·휴식·이야기를 갈림길로 이은 진행(P.runs). 실행은 runtime/duel.js */
+/* 에디터 — "대전·진행" 탭: 맵 없이 카드만 내는 대전(P.duels)과, 대전·상점·휴식·이야기를 갈림길로 이은 진행(P.runs). 실행은 runtime/duel.js
+   · 전투 방식(duel.modes = [{ type, ...값 }]): 등록부 CE.BATTLE_MODES(runtime/modes.js)의 params 를 읽어 입력 칸을 저절로 만든다 → CE.editModes
+   · 탁자 시점(duel.view = 'table', duel.dealer = 판주, run.view = 'table'): 그리는 쪽은 runtime/table.js */
 (function () {
   'use strict';
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
@@ -11,7 +13,7 @@
 
   CE.newDuel = function (P) {
     const foe = P.chars.find(c => c.side === 'enemy');
-    const d = { id: CE.uid('du'), name: '새 대전', foes: foe ? [foe.id] : [], allies: [], rank: '', bg: '', color: '#141622', bgm: '', reward: 'card', gold: 0 };
+    const d = { id: CE.uid('du'), name: '새 대전', foes: foe ? [foe.id] : [], allies: [], rank: '', bg: '', color: '#141622', bgm: '', reward: 'card', gold: 0, view: '', modes: [] };
     P.duels.push(d); return d;
   };
   CE.newRun = function (P) {
@@ -47,6 +49,79 @@
       U.btn('✕', () => { arr.splice(i, 1); ed.touch(); ed.render(); }, 'mini bad'))));
     f.appendChild(U.btn(addLabel, () => { if (list[0] && arr.length < max) { arr.push(list[0].id); ed.touch(); ed.render(); } }, 'mini'));
   }
+  /* ---------- 전투 방식 목록 편집 (대전·맵·설정 어디서든 같은 부품) ----------
+     list = [{ type, ...값 }] 을 직접 고친다. 고칠 때마다 onChange(없으면 ed.touch + ed.render). 등록부가 없으면(런타임 파일이 빠졌으면) 안내만 보여 준다. */
+  const AW = 8, AH = 3, HALF = AW / 2;
+  let brush = '';   // 지형 격자에 칠할 지형 id ('' = 지우기)
+  const optsOf = (p) => (p.opts || []).map(o => Array.isArray(o) ? o : [o, String(o)]);
+  const newMode = (type) => { const md = { type }; (((CE.BATTLE_MODES || {})[type] || {}).params || []).forEach(p => { if (p.def !== undefined) md[p.key] = p.def; }); if (type === 'terrain' && !md.cells) md.cells = {}; return md; };
+  // 자리 격자: 왼쪽 4줄 = 우리 편, 오른쪽 4줄 = 상대. 가운데(x=3,4)의 가운데 줄부터 캐릭터가 선다
+  function terrainGrid(md, changed) {
+    const TR = CE.TERRAINS || {}, ids = Object.keys(TR), box = h('div', { className: 'terraingrid' });
+    if (!ids.length) { box.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, '지형 목록(CE.TERRAINS)이 없어 자리를 칠할 수 없습니다.')); return box; }
+    if (!md.cells || typeof md.cells !== 'object') md.cells = {};
+    if (brush && !TR[brush]) brush = '';
+    const pal = h('div', { className: 'bar', style: 'margin:4px 0' }, '칠할 지형 ',
+      U.btn('지우기', () => { brush = ''; ed.render(); }, 'mini' + (brush === '' ? ' on' : '')),
+      ids.map(id => h('button', { className: 'mini' + (brush === id ? ' on' : ''), title: TR[id].desc || '', style: 'border-bottom:3px solid ' + (TR[id].color || '#888'), onclick: () => { brush = id; ed.render(); } }, TR[id].name || id)));
+    box.appendChild(pal);
+    const g = h('div', { style: 'display:grid;grid-template-columns:repeat(4,44px) 14px repeat(4,44px);gap:2px;align-items:stretch;width:max-content' });
+    for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) {
+      if (x === HALF) g.appendChild(h('div', { style: 'text-align:center;color:var(--dim);font-size:10px;line-height:30px' }, y === 1 ? '⚔' : ''));
+      const k = x + ',' + y, t = TR[md.cells[k]], first = y === 1 && (x === HALF - 1 || x === HALF);
+      g.appendChild(h('button', { className: 'mini', title: (x < HALF ? '우리 편' : '상대') + ' 자리 ' + k + (t ? ' — ' + (t.name || md.cells[k]) + (t.desc ? ': ' + t.desc : '') : md.cells[k] ? ' — 없는 지형 ' + md.cells[k] : ''),
+        style: 'height:30px;padding:0;font-size:11px;border:1px solid ' + (first ? 'var(--acc2, #ffd75e)' : 'var(--line)') + ';background:' + (t ? (t.color || '#888') : md.cells[k] ? 'var(--bad)' : 'rgba(255,255,255,.03)') + ';color:' + (t ? '#10121c' : 'var(--dim)'),
+        onclick: () => { if (brush) md.cells[k] = brush; else delete md.cells[k]; changed(); } }, t ? (t.name || md.cells[k]) : md.cells[k] ? '?' : first ? '·' : ''));
+    }
+    box.appendChild(g);
+    box.appendChild(h('div', { className: 'hint' }, '왼쪽 4줄이 우리 편, 오른쪽 4줄이 상대 자리입니다. 캐릭터는 가운데(테두리가 밝은 칸)부터 바깥으로, 가운데 줄이 차면 위·아래 줄에 섭니다.'));
+    box.appendChild(h('div', { className: 'hint' }, ids.map(id => (TR[id].name || id) + (TR[id].desc ? ' — ' + TR[id].desc : '')).join('\n')));
+    return box;
+  }
+  CE.editModes = function (list, onChange) {
+    const REG = CE.BATTLE_MODES || {}, types = Object.keys(REG), box = h('div', { className: 'modelist' });
+    const changed = () => { if (onChange) onChange(list); else { ed.touch(); ed.render(); } };
+    const o = { after: changed };
+    list.forEach((md, i) => {
+      const def = REG[md.type];
+      const card = h('div', { style: 'border:1px solid var(--line);border-left:3px solid ' + (def ? '#8fd3ff' : 'var(--bad)') + ';border-radius:6px;padding:6px 10px;margin:6px 0;background:rgba(255,255,255,.02)' });
+      card.appendChild(h('div', { className: 'bar' }, h('b', null, def ? (def.name || md.type) : '모르는 방식: ' + md.type), h('span', { className: 'grow' }),
+        U.btn('▲', () => { if (i) { list.splice(i - 1, 0, list.splice(i, 1)[0]); changed(); } }, 'mini'), U.btn('✕', () => { list.splice(i, 1); changed(); }, 'mini bad')));
+      if (!def) { card.appendChild(h('div', { className: 'hint', style: 'color:var(--bad)' }, types.length ? '이 방식은 등록부(CE.BATTLE_MODES)에 없습니다. 스크립트로 더한 방식이면 그 스크립트가 켜져 있는지 확인하세요. 값: ' + JSON.stringify(md) : '전투 방식 파일(runtime/modes.js)을 읽지 못해 값을 고칠 수 없습니다. 값은 그대로 보존됩니다: ' + JSON.stringify(md))); box.appendChild(card); return; }
+      if (def.desc) card.appendChild(h('div', { className: 'hint' }, def.desc));
+      (def.params || []).forEach(p => {
+        if (md[p.key] === undefined && p.def !== undefined) md[p.key] = p.def;
+        const inp = p.kind === 'bool' ? U.chk(md, p.key, '켬', o)
+          : p.kind === 'sel' ? U.sel(md, p.key, optsOf(p), o)
+          : U.num(md, p.key, { min: p.min == null ? 0 : p.min, max: p.max, step: p.step, after: changed, attrs: { style: 'width:64px' } });
+        card.appendChild(U.row(p.label || p.key, inp, p.hint ? h('span', { className: 'hint' }, p.hint) : ''));
+      });
+      if (md.type === 'terrain' && md.layout === 'fixed') card.appendChild(terrainGrid(md, changed));
+      box.appendChild(card);
+    });
+    const left = types.filter(t => !list.some(md => md.type === t));
+    if (left.length) box.appendChild(h('div', { className: 'bar' }, left.map(t => U.btn('+ ' + (REG[t].name || t), () => { list.push(newMode(t)); changed(); }, 'mini', REG[t].desc || ''))));
+    else if (!types.length) box.appendChild(h('div', { className: 'hint' }, '고를 수 있는 전투 방식이 없습니다 (runtime/modes.js 가 방식 목록 CE.BATTLE_MODES 를 내놓습니다).'));
+    if (!list.length && types.length) box.appendChild(h('div', { className: 'hint' }, '방식을 더하지 않으면 보통 대전입니다. 여러 방식을 함께 걸 수 있습니다.'));
+    return box;
+  };
+  // 판주: 탁자 맞은편에 앉아 상황마다 한마디 하는 인물. 대사는 한 줄에 하나씩, 그 가운데 하나가 나온다
+  const LINES = [['start', '판을 시작할 때'], ['hit', '판주 쪽이 때렸을 때'], ['hurt', '판주 쪽이 맞았을 때'], ['win', '판주가 이겼을 때'], ['lose', '판주가 졌을 때']];
+  CE.newDealer = () => ({ name: '판주', sprite: '', color: '#c9a24a', lines: { start: [], hit: [], hurt: [], win: [], lose: [] } });
+  function dealerForm(f, d) {
+    const dl = d.dealer;
+    if (!dl) { f.appendChild(h('div', { className: 'bar' }, U.btn('+ 판주 두기', () => { d.dealer = CE.newDealer(); ed.touch(); ed.render(); }, 'mini'), h('span', { className: 'hint' }, '탁자 맞은편에 앉아 말을 거는 인물입니다. 없어도 됩니다.'))); return; }
+    if (!dl.lines || typeof dl.lines !== 'object') dl.lines = {};
+    f.appendChild(U.row('판주 이름', U.txt(dl, 'name'), h('span', { className: 'lbl' }, '글자 색'), U.col(dl, 'color'), U.btn('판주 없애기', () => { delete d.dealer; ed.touch(); ed.render(); }, 'mini bad')));
+    f.appendChild(U.row('판주 그림', U.spritePick(dl, 'sprite', { cat: 'char' })));
+    LINES.forEach(([k, label]) => {
+      const arr = Array.isArray(dl.lines[k]) ? dl.lines[k] : [];
+      f.appendChild(U.row(label, h('textarea', { className: 'grow', rows: Math.max(2, arr.length), value: arr.join('\n'), placeholder: '한 줄에 대사 하나 (비우면 말하지 않음)',
+        oninput: (e) => { dl.lines[k] = e.target.value.split('\n').map(t => t.trim()).filter(Boolean); ed.touch(); } })));
+    });
+    f.appendChild(h('div', { className: 'hint' }, '상황마다 적어 둔 줄 가운데 하나가 나옵니다. 짧을수록 좋습니다.'));
+  }
+
   function duelForm(P, d) {
     const f = h('div', { className: 'col form' });
     f.appendChild(h('div', { className: 'bar' }, h('b', { style: 'font-size:15px' }, '카드 대전'), h('span', { className: 'grow' }),
@@ -64,8 +139,14 @@
     charRows(P, f, d.allies, P.chars.filter(c => c.side !== 'enemy' && c.side !== 'player'), '+ 우리 편', 5);
     f.appendChild(h('div', { className: 'hint' }, '주인공과, 이미 합류해 있는 동료는 적지 않아도 왼쪽에 섭니다.'));
     f.appendChild(h('h3', null, '모습'));
+    f.appendChild(U.row('대전 화면', U.sel(d, 'view', [['', '기본 (마주 선 모습)'], ['table', '탁자 시점 (판주와 마주 앉는다)']], rer)));
+    if (d.view === 'table') dealerForm(f, d);
+    else if (d.dealer) f.appendChild(h('div', { className: 'hint' }, '판주("' + (d.dealer.name || '') + '")가 적혀 있지만 기본 화면에서는 나오지 않습니다. 화면을 "탁자 시점"으로 바꾸면 고칠 수 있습니다.'));
     f.appendChild(U.row('배경 그림', U.spritePick(d, 'bg', { cat: 'bg' }), h('span', { className: 'lbl' }, '배경색'), U.col(d, 'color')));
     f.appendChild(U.row('음악', U.pick(d, 'bgm', P.music, { none: '(전투 음악 그대로)' })));
+    f.appendChild(h('h3', null, '전투 방식 (이 대전에만 걸리는 규칙)'));
+    if (!Array.isArray(d.modes)) d.modes = [];
+    f.appendChild(CE.editModes(d.modes));
     f.appendChild(h('h3', null, '이기면'));
     f.appendChild(U.row('보상', U.sel(d, 'reward', [['card', '카드 3장 중 하나 고르기'], ['none', '카드 보상 없음']]), h('span', { className: 'lbl' }, '금 더 주기'), U.num(d, 'gold', { min: 0, max: 9999 })));
     f.appendChild(h('div', { className: 'hint' }, '상대 캐릭터마다 정해 둔 금·경험치는 따로 들어옵니다.'));
@@ -134,6 +215,7 @@
       U.btn('▶ 이 진행 해 보기', () => ed.play('skip', 'hub', r.id), 'go'),
       U.btn('삭제', async () => { if (!await U.sure('"' + r.name + '" 진행을 지울까요?')) return; P.runs.splice(P.runs.indexOf(r), 1); if (S.startRun === r.id) S.startRun = ''; ed.sel.run = null; ed.touch(); ed.render(); }, 'bad')));
     f.appendChild(U.row('이름', U.txt(r, 'name', { attrs: { onchange: () => ed.render() } }), h('span', { className: 'lbl' }, '음악'), U.pick(r, 'bgm', P.music, { none: '(제목 음악)' })));
+    f.appendChild(U.row('갈림길 화면', U.sel(r, 'view', [['', '기본 (갈림길 카드)'], ['table', '탁자 위 길 지도']])));
     f.appendChild(h('h3', null, '어디서 시작하나'));
     if (S.mode === 'card') f.appendChild(U.row('시작 단추', U.btn(isMain ? '✔ 제목의 "시작하기"가 이 진행으로 들어갑니다' : '이 진행을 게임의 시작으로 쓰기', () => { S.startRun = r.id; ed.touch(); ed.render(); }, isMain ? 'on' : '')));
     f.appendChild(U.row('제목 화면', U.chk(r, 'title', '제목 화면에 따로 단추로 내놓기', rer), r.title ? [h('span', { className: 'lbl' }, '단추 글자'), U.txt(r, 'label', { ph: r.name })] : ''));
@@ -150,6 +232,35 @@
     if (P.settings.mode === 'card' && !P.runs.some(r => r.nodes.length)) out.push('카드 게임 모드인데 진행이 없습니다 ("대전·진행" 탭에서 진행을 만드세요)');
     P.runs.forEach(r => r.nodes.forEach(n => { if ((n.kind === 'duel' || n.kind === 'pick') && !(n.pool || []).some(id => CE.byId(P.duels, id))) out.push('진행 "' + r.name + '"의 칸 "' + (n.name || '?') + '": 대전을 고르지 않았습니다'); }));
     P.duels.forEach(d => { if (!(d.foes || []).some(id => CE.byId(P.chars, id))) out.push('대전 "' + d.name + '": 상대가 없습니다'); });
+    // 전투 방식 · 지형 · 판주
+    const REG = CE.BATTLE_MODES, TR = CE.TERRAINS;
+    const modes = (list, where) => (Array.isArray(list) ? list : []).forEach(md => {
+      if (REG && !REG[md.type]) out.push(where + ': 모르는 전투 방식 "' + md.type + '"');
+      if (md.type !== 'terrain' || !md.cells) return;
+      for (const k in md.cells) {
+        const q = k.split(',').map(Number);
+        if (q.length !== 2 || !(q[0] >= 0 && q[0] < AW && q[1] >= 0 && q[1] < AH)) out.push(where + ': 지형 자리 "' + k + '" 는 8×3 자리 밖입니다');
+        else if (TR && !TR[md.cells[k]]) out.push(where + ': 자리 ' + k + ' 에 없는 지형 "' + md.cells[k] + '"');
+      }
+    });
+    if (!REG && (P.duels.some(d => (d.modes || []).length) || P.maps.some(m => Array.isArray(m.modes) && m.modes.length))) out.push('전투 방식을 쓰는 대전·맵이 있지만 방식 목록(CE.BATTLE_MODES, runtime/modes.js)이 없습니다');
+    P.duels.forEach(d => {
+      const w = '대전 "' + d.name + '"';
+      modes(d.modes, w);
+      if (d.bg && !CE.byId(P.sprites, d.bg)) out.push(w + ': 배경 그림이 없습니다');
+      if (d.dealer && d.dealer.sprite && !CE.byId(P.sprites, d.dealer.sprite)) out.push(w + ': 판주 그림이 없습니다 (지워진 그림)');
+    });
+    P.maps.forEach(m => modes(m.modes, '맵 "' + m.name + '"'));
+    modes(P.settings.battleModes, '설정의 기본 전투 방식');
+    P.runs.forEach(r => {
+      const w = '진행 "' + r.name + '"';
+      if (r.nodes.length && !r.nodes.some(n => n.id === r.start)) out.push(w + ': 첫 칸이 없습니다');
+      r.nodes.forEach(n => {
+        (n.next || []).forEach(id => { if (!r.nodes.some(q => q.id === id)) out.push(w + '의 칸 "' + (n.name || '?') + '": 없는 다음 칸으로 이어집니다'); });
+        if (n.kind === 'event' && n.dialog && !CE.byId(P.dialogs, n.dialog)) out.push(w + '의 칸 "' + (n.name || '?') + '": 대화 장면이 없습니다');
+        if (n.kind === 'shop') (n.goods || []).forEach(gd => { if (!CE.byId(gd.kind === 'card' ? P.cards : P.items, gd.id)) out.push(w + '의 칸 "' + (n.name || '?') + '": 없는 물건이 들어 있습니다'); });
+      });
+    });
     return out;
   };
 

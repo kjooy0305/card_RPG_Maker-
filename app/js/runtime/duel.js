@@ -1,5 +1,5 @@
 /* 게임 런타임 — 카드 대전과 진행: 맵·이동 없이 마주 보고 카드만 내는 전투, 그리고 대전·상점·휴식·이야기를 갈림길로 이은 "진행"
-   · 카드 대전(P.duels): { id, name, foes:[캐릭터 id], allies:[캐릭터 id], rank(''|elite|boss), bg(배경 그림), color(배경색), bgm, reward(card|none), gold }
+   · 카드 대전(P.duels): { id, name, foes:[캐릭터 id], allies:[캐릭터 id], rank(''|elite|boss), bg(배경 그림), color(배경색), bgm, reward(card|none), gold, modes:[전투 방식 — runtime/modes.js] }
      규칙은 battle.js 그대로 쓰고(B.duel), 사거리 대신 대상만 고른다. 맵이 있는 게임에서도 이벤트 명령 "카드 대전"으로 끼워 넣을 수 있다 (끝나면 제자리로).
    · 진행(P.runs): { id, name, title(제목 화면에 단추로), start(첫 칸 id), nodes:[{ id, name, kind, pool:[대전 id], dialog, goods…, heal, next:[칸 id] }] }
      kind = duel(pool 에서 하나 — 여럿이면 무작위) · pick(pool 가운데 플레이어가 고른 상대와 한 판) · shop · rest · event(대화 장면) · win(끝)
@@ -29,10 +29,11 @@
     // 자리 배치: 가운데 줄에 모두 서 있으면 한 줄로 크게, 위·아래 줄까지 쓰면 세 줄로 나눠 그린다
     function lay() {
       const top = 50, bot = VH - X.handH() - 30;
-      const three = G.units.some(u => u.alive && u.y !== 1) || G.traps.some(t => t.y !== 1) || ['P', 'E'].some(sd => !X.duelFree(sd, true).length);
+      const ml = X.modeLayout ? X.modeLayout() : null; // 전투 방식(지형)이 깔아 둔 자리는 비어 있어도 보여야 한다: { cols(보여야 할 줄 수), three(위·아래 줄도) } (modes.js)
+      const three = G.units.some(u => u.alive && u.y !== 1) || G.traps.some(t => t.y !== 1) || ['P', 'E'].some(sd => !X.duelFree(sd, true).length) || !!(ml && ml.three);
       // 한 줄로 설 때는 서 있는 수에 맞춰 자리를 넓힌다 (둘뿐이면 크게, 넷이면 촘촘히). 빈 자리 하나는 늘 보이게 둔다 (소환·설치할 곳)
       const far = (u) => (u.x < HALF ? HALF - 1 - u.x : u.x - HALF);
-      const cols = three ? HALF : Math.min(HALF, Math.max(2, 2 + Math.max(0, ...G.units.filter(u => u.alive).map(far), ...G.traps.map(far))));
+      const cols = three ? HALF : Math.min(HALF, Math.max(2, ml ? Number(ml.cols) || 0 : 0, 2 + Math.max(0, ...G.units.filter(u => u.alive).map(far), ...G.traps.map(far))));
       return { top, bot, three, cols, rh: three ? Math.max(24, (bot - top) / AH) : Math.max(60, bot - top), cw: (VW / 2 - 22) / cols };
     }
     function slot(x, y, L) {
@@ -147,6 +148,8 @@
       ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(Math.round(s.x + s.w / 2 - w * 0.4), s.y + s.h - 16, Math.round(w * 0.8), 4);
       if (B && B.focus === u) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.strokeRect(x - 3, y - 3, w + 6, h + 6); ctx.lineWidth = 1; }
       if (u.spawnT && X.now - u.spawnT < 300) ctx.globalAlpha = (X.now - u.spawnT) / 300;
+      const dim = !!X.lightAt && !X.lightAt(u.x, u.y), hid = !!X.unitHidden && X.unitHidden(u); // 전투 방식 "어둠"(modes.js): 어둠 속에 선 캐릭터는 흐릿하고, 적이면 체력·예고가 가려진다
+      if (dim) ctx.globalAlpha *= 0.45;
       if (sp) CE.drawSprite(ctx, sp, x, y, sc, u.face === 3, f);
       else if (u.spawner) CE.drawSpawner(ctx, u.spo.style, u.spo.color, Math.round(s.x + s.w / 2 - 16), s.y + s.h - 45, X.now);
       else { ctx.fillStyle = u.side === 'enemy' ? '#d9534f' : '#5bc0de'; ctx.fillRect(x, y, w, h); }
@@ -156,10 +159,10 @@
       const bw = Math.min(s.w - 12, 72), bx = Math.round(s.x + (s.w - bw) / 2), by = s.y + s.h - 10;
       if (!u.invul) {
         ctx.fillStyle = '#05060a'; ctx.fillRect(bx - 1, by - 1, bw + 2, 8);
-        ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(bx, by, Math.max(0, Math.round(bw * u.hp / u.maxHp)), 6);
-        T.draw(ctx, u.hp + '/' + u.maxHp, bx + bw / 2, by - 3, { align: 'center', size: 9, color: '#ffffff', shadow: '#000000' });
+        if (!hid) { ctx.fillStyle = u.side === 'enemy' ? '#e0524c' : u.summoned ? '#58c7ff' : '#59d36a'; ctx.fillRect(bx, by, Math.max(0, Math.round(bw * u.hp / u.maxHp)), 6); }
+        T.draw(ctx, hid ? '?' : u.hp + '/' + u.maxHp, bx + bw / 2, by - 3, { align: 'center', size: 9, color: hid ? '#8e94ab' : '#ffffff', shadow: '#000000' });
       }
-      if (u.block) { ctx.fillStyle = '#05060a'; ctx.fillRect(bx - 17, by - 4, 16, 13); ctx.fillStyle = '#3b79c9'; ctx.fillRect(bx - 16, by - 3, 14, 11); T.draw(ctx, String(u.block), bx - 9, by - 3, { color: '#ffffff', align: 'center', size: 10 }); }
+      if (u.block && !hid) { ctx.fillStyle = '#05060a'; ctx.fillRect(bx - 17, by - 4, 16, 13); ctx.fillStyle = '#3b79c9'; ctx.fillRect(bx - 16, by - 3, 14, 11); T.draw(ctx, String(u.block), bx - 9, by - 3, { color: '#ffffff', align: 'center', size: 10 }); }
       // 걸린 기믹
       let ix = Math.round(s.x + 4);
       for (const id in u.st) {
@@ -172,7 +175,7 @@
       if (!L.three) T.draw(ctx, u.name, s.x + s.w / 2, Math.max(L.top - 2, y - 44), { align: 'center', size: 10, color: u.side === 'enemy' ? '#ffb3b3' : '#b3e5ff', fitW: s.w - 4, shadow: '#000000' });
       // 상대가 다음에 할 행동
       const it = u.intent;
-      if (it && S.showIntent !== false && B && (B.turn === 'player' || it.tele) && u.side === 'enemy') {
+      if (it && !hid && S.showIntent !== false && B && (B.turn === 'player' || it.tele) && u.side === 'enemy') {
         const iy = y - 31 + Math.sin(X.now / 300 + u.uid) * 1.5, isp = it.def && X.sprite(it.def.art), hot = it.tele && it.left <= 1;
         const lab = it.stun ? '기절' : it.custom ? it.custom : it.def ? (it.dmg ? String(it.dmg) : '!') + (it.tele ? ' ⏳' + it.left : '') : '…';
         const lw = Math.max(24, T.measure(lab, {}).w + (isp ? 18 : 8)), lx = s.x + s.w / 2 - lw / 2;
@@ -180,6 +183,7 @@
         if (isp) ctx.drawImage(CE.spriteCanvas(isp), lx + 1, iy + 1, 11, 11);
         T.draw(ctx, lab, lx + (isp ? 13 : 0) + (lw - (isp ? 13 : 0)) / 2, iy, { color: it.tele ? '#ffffff' : it.dmg ? '#ff8d8d' : '#ffd75e', align: 'center' });
       }
+      if (X.modeDrawUnit) X.modeDrawUnit(u, s); // 전투 방식이 캐릭터 위에 얹는 표시 (유혹 게이지 등)
     }
     function cover(sp, a) {
       if (!sp) return;
@@ -198,6 +202,7 @@
       for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) {
         const s = slot(x, y, L); if (!s) continue;
         const c = hi[x + ',' + y];
+        if (X.modeDrawCell) X.modeDrawCell(x, y, s); // 전투 방식: 지형 띠 · 어둠 덮개 (modes.js)
         if (c && typeof c !== 'string') hiBox(c, s);
         if (t && t.x === x && t.y === y && (c || X.unitAt(x, y))) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.strokeRect(s.x + 3.5, s.y + Math.round(s.h * 0.3) + 0.5, s.w - 7, s.h - Math.round(s.h * 0.3) - 3); }
         const tr = G.traps.find(q => q.x === x && q.y === y);

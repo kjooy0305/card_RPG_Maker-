@@ -4,16 +4,18 @@
   const CE = window.CE, ed = CE.ed, U = CE.ui, h = U.h;
   const view = { by: 'rarity', q: '', closed: {}, sub: 'card' };
   const EFFECTS = [['damage', '피해'], ['block', '방어 얻기'], ['heal', '회복'], ['status', '기믹·상태 부여'], ['move', '고른 칸으로 이동'], ['push', '밀어내기'],
-    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '행동력 얻기'], ['mind', '정신력 회복'], ['trap', '설치 (덫·포탑·장애물·토템)'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기']];
+    ['pull', '끌어당기기'], ['draw', '카드 뽑기'], ['energy', '행동력 얻기'], ['mind', '정신력 회복'], ['trap', '설치 (덫·포탑·장애물·토템)'], ['summon', '소환'], ['sacrifice', '내 소환수 바치기'], ['cleanse', '기믹 모두 지우기'],
+    ['light', '불빛 얻기 (전투 방식 "어둠")'], ['charm', '유혹 (전투 방식 "유혹")']]; // 뒤의 둘은 그 전투 방식이 걸린 전투에서만 뜻이 있다 (runtime/modes.js)
   const PER = [['', '그대로'], ['summons', '× 내 소환수 수'], ['sac', '× 방금 바친 수'], ['hand', '× 손패 장수'], ['traps', '× 내 설치물 수'], ['lost', '× 잃은 체력 5마다']];
   const TARGETS = {
     damage: [['foes', '범위 안의 적'], ['all', '범위 안의 모두'], ['self', '자신 (자해)']],
     heal: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
     block: [['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
     status: [['foes', '범위 안의 적'], ['self', '자신'], ['allies', '범위 안의 아군'], ['summons', '내 소환수 모두']],
-    cleanse: [['self', '자신'], ['allies', '범위 안의 아군'], ['foes', '범위 안의 적']]
+    cleanse: [['self', '자신'], ['allies', '범위 안의 아군'], ['foes', '범위 안의 적']],
+    charm: [['foes', '범위 안의 적']]
   };
-  const NOTE = { pull: '범위 안의 적을 내 쪽으로', sacrifice: '범위 안의 내 소환수 (수치는 쓰지 않음)', push: '범위 안의 적 (낭떠러지로 밀면 추락 피해)', move: '빈 칸만 고를 수 있음', draw: '자신', energy: '자신', trap: '범위의 칸마다 (수치 = 위력)', summon: '범위의 빈 칸에 (수치 = 머무는 턴, 0이면 계속)' };
+  const NOTE = { pull: '범위 안의 적을 내 쪽으로', sacrifice: '범위 안의 내 소환수 (수치는 쓰지 않음)', push: '범위 안의 적 (낭떠러지로 밀면 추락 피해)', move: '빈 칸만 고를 수 있음', draw: '자신', energy: '자신', light: '우리 쪽 불빛 (어둠 방식에서만)', trap: '범위의 칸마다 (수치 = 위력)', summon: '범위의 빈 칸에 (수치 = 머무는 턴, 0이면 계속)' };
   const TYPES = Object.entries(CE.TYPE_NAMES);
 
   // 효과 목록 편집표. o.values 가 있으면 카드 수치 이름을 고르고, 없으면 숫자(n)를 직접 넣는다. o.types 로 종류를 줄일 수 있다.

@@ -14,7 +14,7 @@
        겨눌 수 있는 곳 = 상대를 노리는 카드는 살아 있는 상대, 우리 편을 돕는 카드는 우리 편, 자신에게 쓰는 카드는 자기 자리, 소환·설치는 자기 쪽 빈 자리.
        맞는 범위 = 범위가 3칸 이상인 카드(또는 카드의 "대전에서: 그쪽 모두")는 그쪽 모두, 아니면 고른 대상 하나. 이동·밀기·당기기 효과는 건너뛴다. */
     const inDuel = () => !!(G.battle && G.battle.duel);
-    const TARGETED = ['damage', 'status', 'push', 'pull', 'heal', 'block', 'cleanse'];
+    const TARGETED = ['damage', 'status', 'push', 'pull', 'heal', 'block', 'cleanse', 'charm'];
     const tgtOf = (e) => e.target || DEF_TARGET[e.type] || 'foes';
     const duelWide = (def) => def.duel === 'all' || (def.duel !== 'one' && (def.area || []).length >= 3);
     function duelCells(def, u) {
@@ -137,7 +137,10 @@
       if (em !== 1) { amt *= em; X.float(tgt, em > 1 ? '효과적!' : '반감', em > 1 ? '#ffd75e' : '#aab0c8'); }
       if (real0 && src.side === 'enemy' && X.diff() && !o.flat) amt *= (Number(X.diff().dmg) || 100) / 100; // 난이도
       if (real0 && src.side === 'enemy' && !o.flat && Number(G.map.foeDmg) > 0) amt *= Number(G.map.foeDmg) / 100; // 맵마다의 적 피해 배율
-      amt = Math.max(0, Math.round(X.emit('damage', { source: src, target: tgt, amount: amt, element: o.element }).amount));
+      // 'damage' 이벤트: 듣는 쪽(스크립트·전투 방식 modes.js)이 amount 를 고치거나 miss 를 켜서 빗나가게 할 수 있다 (flat = 보정 없는 피해, real = 캐릭터가 준 피해)
+      const dv = X.emit('damage', { source: src, target: tgt, amount: amt, element: o.element, flat: !!o.flat, real: !!real0, miss: false });
+      if (dv.miss) { X.float(tgt, '빗나감', '#aab0c8'); X.blog((real0 ? src.name + ' → ' : '') + tgt.name + ' 빗나감'); X.sfx('block'); return 0; }
+      amt = Math.max(0, Math.round(dv.amount));
       const absorbed = Math.min(tgt.block, amt);
       tgt.block -= absorbed;
       const real = amt - absorbed;
@@ -518,6 +521,7 @@
           c.sac = (c.sac || 0) + inC.length;
         }
         else if (e.type === 'cleanse') tg.forEach(t => { t.st = {}; X.float(t, '정화', '#bfe9ff'); });
+        else X.emit('effect', { effect: e, n, targets: tg, src: u, ctx: c }); // 엔진이 모르는 효과(유혹 charm · 불빛 light …)는 전투 방식(modes.js)·스크립트가 맡는다
         if (u && !u.alive) return;
       }
     };
@@ -792,6 +796,7 @@
         else if (e.type === 'summon') s += X.summonCount(u.side === 'enemy' ? 'enemy' : 'ally') < (S.maxSummons || 3) ? 3 : 0;
         else if (e.type === 'draw') s += 0.6 * n;
         else if (e.type === 'energy') s += 0.8 * n;
+        else s += Number(X.emit('scoreEffect', { effect: e, n, unit: u, foes, pals, score: 0 }).score) || 0; // 전투 방식의 효과(유혹·불빛)는 그 방식이 점수를 매긴다
       }
       return s;
     }
@@ -905,7 +910,7 @@
           v *= X.elemMult(def.element || u.def.element || '', G.player.def.element);
           if (X.diff()) v *= (Number(X.diff().dmg) || 100) / 100;
           if (Number(G.map.foeDmg) > 0) v *= Number(G.map.foeDmg) / 100;
-          return Math.max(0, Math.round(v));
+          return Math.max(0, Math.round(X.emit('damagePreview', { source: u, target: G.player, amount: Math.max(0, Math.round(v)) }).amount));
         };
         const tl = B.tele.find(t => t.src === u && !t.free);
         if (tl) { u.intent = { def: tl.def, dmg: dmgOf(tl.def), tele: true, left: tl.n - tl.stage, cells: tl.cells }; continue; } // 이미 예고한 공격: 타격까지 남은 턴
@@ -995,7 +1000,7 @@
       const cell = (k) => hi[k] || (hi[k] = {});
       // 1) 적 공격 예고: 언제나 보인다 (적 차례에도). 타격이 가까울수록 붉은 테두리가 짙어진다
       B.tele.forEach(tl => {
-        if (tl.src && !tl.src.alive) return;
+        if (tl.src && (!tl.src.alive || (X.unitHidden && X.unitHidden(tl.src)))) return; // 어둠 속 적의 예고는 보이지 않는다 (modes.js)
         const left = tl.n - tl.stage; // 타격까지 남은 적 차례 수
         tl.cells.forEach(c => { const o = cell(c[0] + ',' + c[1]); if (!o.tele || left < o.tele.left) o.tele = { left, stage: tl.stage, n: tl.n, kind: tl.kind || '', side: tl.side }; });
       });
@@ -1051,6 +1056,7 @@
           let v = n + X.stacks(p, 'power') + (p.atk || 0) + X.bonus().dmg + X.stacks(t, 'vuln');
           if (Number(S.heightBonus) > 0 && cellH(G.map, p.x, p.y) > cellH(G.map, t.x, t.y)) v += Number(S.heightBonus);
           v = Math.max(0, Math.round(v * X.elemMult(def.element || p.def.element || '', t.def.element)));
+          v = Math.max(0, Math.round(X.emit('damagePreview', { source: p, target: t, amount: v }).amount)); // 전투 방식의 보정(지형 등)
           out.set(t, (out.get(t) || 0) + v);
         });
       });
@@ -1077,6 +1083,9 @@
       const rule = moveRule(), mv = canMove(B);
       if (B.duel) T.draw(ctx, [{ t: '카드 대전', color: '#ffd75e' }, { t: rule === 'tick' ? '  카드마다 상대도 행동 · 기다리면 행동력 +1' : '  턴제 · 다 냈으면 턴 종료', color: '#aab0c8' }], 9, 29, { fitW: 160 });
       else T.draw(ctx, [{ t: '이동 ' + (mv ? B.movePts + '칸' : '불가'), color: mv ? '#8dffaa' : '#8e94ab' }, { t: rule === 'free' ? '' : rule === 'tick' ? '  걸음마다 적도 움직인다 · 걸으면 행동력 +1' : !mv && B.acted && rule === 'only' ? '  카드를 쓴 턴' : '  이동하면 턴이 끝난다', color: '#aab0c8' }], 9, 29, { fitW: 160 });
+      // 전투 방식(modes.js)이 알려 주는 값: 불빛·지형·속삭임까지 남은 턴
+      const chips = X.modes && X.modes().length ? X.modeHud() : [];
+      if (chips.length) { X.panel(4, 48, 170, 18); T.draw(ctx, chips.map((c, i) => [{ t: (i ? '  ' : '') + c.label + ' ', color: c.color || '#ffd75e' }, { t: String(c.value), color: '#ffffff' }]).reduce((a, b) => a.concat(b), []), 9, 51, { fitW: 160 }); }
       // 행동력: 손패 왼쪽 가운데에 "남은 행동력 / 전체 행동력"
       {
         const ex = 26, ey = Math.min(VH - 36, hy + hh / 2 - 4), has = B.energy > 0;
@@ -1117,6 +1126,7 @@
       const dis = X.disarmable(), ret = X.retrievable();
       if (dis.length) small('덫 해제 (1)', () => X.disarm(dis[0]), { off: !mine || B.energy < 1, color: '#ffb86b' });
       if (ret.length) small('회수 ' + X.recoverChance() + '% (1)', () => X.retrieve(ret[0]), { off: !mine || B.energy < 1, color: '#7dff8a' });
+      if (X.modeActions) X.modeActions().forEach(a => small(a.label, a.run, { off: !mine || !a.enabled, on: !!a.on, color: a.color })); // 전투 방식이 더하는 단추 (매수 등)
       if (B.auto) small('자동 끄기', () => { B.auto = false; }, { on: true, color: '#8fd3ff' });
       if (B.menu) {
         const rows = [];
@@ -1150,16 +1160,18 @@
         if (hover >= 0) { one(hover); X.cardTip(B.hand[hover].def, B.hand[hover], x0 + hover * gap - 60, hy - 20); }
         if (B.sel && mine) T.draw(ctx, '파란 테두리 = 쓸 수 있는 칸 · 주황 = 맞는 범위 · 취소: 우클릭/Esc', VW / 2, 50, { color: '#ffffff', align: 'center', shadow: '#000000' });
       }
-      if (B.mode === 'explore' && X.modeHud) X.modeHud(); // 탐험 모드: 손패 자리에 안내 (rooms.js)
+      if (B.mode === 'explore' && (X.exploreHud || X.modeHud)) (X.exploreHud || X.modeHud)(); // 탐험 모드: 손패 자리에 안내 (rooms.js — modes.js 가 있으면 X.modeHud 는 전투 방식의 것이고, 이것은 X.exploreHud 로 옮겨진다)
       // 적 위에 마우스를 올리면 이름과 예고
       const t = mouse.tile, hu = t && mouse.y < hy - 14 && X.unitAt(t.x, t.y);
       if (hu && hu !== p && !B.sel && hover < 0 && !B.bag) {
         const it = hu.intent, line = hu.side === 'enemy' && it ? (it.stun ? '기절해 있다' : it.tele ? '예고한 공격: ' + (it.def ? it.def.name : '') + (it.dmg ? ' (' + it.dmg + ' 피해)' : '') + ' — ' + (it.left <= 1 ? '다음 적 차례에 타격!' : it.left + '턴 뒤 타격') : it.def ? '다음 행동: ' + it.def.name + (it.dmg ? ' (' + it.dmg + ' 피해)' : '') + (TG.on && hostileCard(it.def) && stagesOf(it.def) > 1 ? ' 예고' : '') : it.go ? '다음 행동: 다가온다' : '다음 행동: 지켜본다') : '';
         const sts = Object.keys(hu.st).map(id => { const d = CE.byId(P.statuses, id); return d ? d.name + ' ' + hu.st[id] : ''; }).filter(Boolean).join(', ');
         const el = CE.byId(P.elements, hu.def.element);
-        const txt = hu.name + (el ? ' [' + el.name + ']' : '') + '  HP ' + hu.hp + '/' + hu.maxHp + (hu.block ? '  방어 ' + hu.block : '') + (line ? '\n' + line : '') + (sts ? '\n' + sts : '') + (hu.side === 'enemy' && !hu.invul ? '\n(눌러서 집중 공격 지정)' : '') + (hu.spawner ? '\n' + X.spawnerInfo(hu) : '');
+        const hid = X.unitHidden && X.unitHidden(hu); // 어둠 속의 적: 체력과 다음 행동을 알 수 없다
+        const txt = hid ? hu.name + '  HP ?\n어둠 속이라 잘 보이지 않는다' + (!hu.invul ? '\n(눌러서 집중 공격 지정)' : '') : hu.name + (el ? ' [' + el.name + ']' : '') + '  HP ' + hu.hp + '/' + hu.maxHp + (hu.block ? '  방어 ' + hu.block : '') + (line ? '\n' + line : '') + (sts ? '\n' + sts : '') + (hu.side === 'enemy' && !hu.invul ? '\n(눌러서 집중 공격 지정)' : '') + (hu.spawner ? '\n' + X.spawnerInfo(hu) : '');
         const m = T.measure(txt, { maxW: 240 });
-        X.panel(180, 4, m.w + 12, m.h + 6); T.draw(ctx, txt, 186, 8, { maxW: 240 });
+        const tb = G.duel && G.duel.def.view === 'table', px = tb ? 4 : 180, py = tb ? 70 : 4; // 탁자 화면: 판주 얼굴을 가리지 않게 왼쪽에
+        X.panel(px, py, m.w + 12, m.h + 6); T.draw(ctx, txt, px + 6, py + 4, { maxW: 240 });
       }
       if (B.showLog) { // 전투 기록: 최근 것이 아래
         const lines = (B.log || []).slice(-11);
@@ -1173,6 +1185,7 @@
         T.draw(ctx, '쓸 아이템', VW - 244, 64, { color: UI.accent });
         its.slice(0, 6).forEach((it, i) => X.button(VW - 244, 80 + i * 22, 148, 18, it.name + ' ×' + G.items[it.id], () => { if (X.useItem(it.id)) { B.itemsUsed++; B.bag = false; X.checkEnd(); } }, { color: '#7dff8a' }));
       }
+      if (X.modeOverlay) X.modeOverlay(); // 전투 방식의 안내와 속삭임 창 (modes.js) — 맨 위에 그린다
     }
     X.scenes.battle = {
       music: () => S.battleBgm || G.map.bgm || S.fieldBgm,
@@ -1199,6 +1212,7 @@
           else B.sel = null;
           return;
         }
+        if (X.emit('battleClick', { tile: t, battle: B, done: false }).done) return; // 전투 방식이 가로채는 누르기 (자리 옮기기·매수할 적 고르기)
         const u = X.unitAt(t.x, t.y);
         if (u && group(u) === 'N' && X.modeOn && X.modeOn()) { X.toast('기믹은 탐험 모드(F)에서만 건드릴 수 있다', '#8fd3ff'); return; }
         if (u && u.side === 'enemy' && !u.invul) { B.focus = B.focus === u ? null : u; X.sfx('click'); return; } // 아군·소환수가 먼저 노릴 적

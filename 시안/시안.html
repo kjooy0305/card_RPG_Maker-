@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>등불 아래의 판</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 배치: 맨 위에 움직이는 탁자 화면 한 장(이 시안의 본론), 그 아래는 규칙표·길·재료를 조용한 한 단 문서로. 등잔불 하나 켜진 밤이라 한 가지 어두운 세계로만 간다. */
+:root {
+  color-scheme: dark;
+  --ink: #0b0d16;      /* 밤, 먹 */
+  --soot: #141826;     /* 그을린 벽 */
+  --line: #2a2f44;
+  --wood: #3a2618;     /* 평상 나무 */
+  --paper: #d9c59a;    /* 패, 한지 */
+  --lamp: #ffb648;     /* 등잔불 */
+  --rouge: #d0624d;    /* 연지, 피해 */
+  --charm: #e58fb0;    /* 유혹 */
+  --moss: #86b171;     /* 이득 */
+  --text: #e9e1cf;
+  --muted: #a39b88;
+  --display: "Gowun Batang", "Noto Serif KR", serif;
+  --body: "Gowun Dodum", "Noto Sans KR", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--ink); color: var(--text); font-family: var(--body); font-size: 16px; line-height: 1.7;
+  padding-block: 28px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; color: var(--lamp); }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 56px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 small { display: block; font-size: .42em; font-weight: 400; color: var(--muted); margin-top: 10px; }
+h2 { font-family: var(--display); font-weight: 700; font-size: 26px; margin: 0 0 4px; text-wrap: balance; }
+h3 { font-family: var(--display); font-weight: 700; font-size: 19px; margin: 0; }
+p { margin: 0; max-width: 62ch; }
+.lede { color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 18px; }
+
+/* 탁자 화면 */
+.stage { display: flex; flex-direction: column; gap: 12px; }
+.screen { border: 1px solid var(--line); background: #000; line-height: 0; }
+.screen canvas { width: 100%; height: auto; display: block; max-width: 100%; aspect-ratio: 16 / 9; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.controls .sep { width: 1px; height: 22px; background: var(--line); }
+.chip {
+  font: inherit; font-size: 14px; color: var(--text); background: var(--soot); border: 1px solid var(--line);
+  padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center;
+}
+.chip::before { content: ""; width: 8px; height: 8px; background: var(--line); }
+.chip[aria-pressed="true"] { border-color: var(--lamp); color: var(--lamp); }
+.chip[aria-pressed="true"]::before { background: var(--lamp); }
+.chip.tab::before { display: none; }
+.chip:focus-visible, input:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.range { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.range input { accent-color: var(--lamp); width: 110px; }
+.range output { font-family: var(--mono); color: var(--lamp); min-width: 1ch; }
+.caption { font-size: 14px; color: var(--muted); }
+
+/* 규칙표 */
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 28px 32px; }
+.mode { display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--c, var(--lamp)); padding-top: 14px; }
+.mode h3 span { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
+.mode p { font-size: 15px; }
+dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
+dt { font-family: var(--mono); color: var(--c, var(--lamp)); }
+dd { margin: 0; color: var(--muted); }
+.terr { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; font-size: 14px; }
+.terr div { display: flex; gap: 10px; align-items: baseline; }
+.terr i { width: 12px; height: 12px; flex: none; background: var(--k); transform: translateY(1px); }
+.terr b { font-weight: 400; color: var(--text); white-space: nowrap; }
+.terr span { color: var(--muted); }
+
+/* 첫째 밤의 길 */
+.route { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14.5px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--mono); font-weight: 400; font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+td:first-child { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; width: 3ch; }
+td b { font-family: var(--display); font-size: 16px; }
+.tag { font-family: var(--mono); font-size: 12px; padding: 1px 7px; border: 1px solid currentColor; margin-right: 4px; white-space: nowrap; }
+.t-dark { color: var(--lamp); } .t-terr { color: var(--moss); } .t-tempt { color: var(--charm); } .t-none { color: var(--muted); }
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 40px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.sw { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sw i { height: 44px; background: var(--k); border: 1px solid var(--line); }
+.sw b { color: var(--text); font-weight: 400; }
+.sw code { font-family: var(--mono); font-size: 12px; }
+ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; max-width: 62ch; }
+li::marker { color: var(--lamp); }
+pre { margin: 0; background: var(--soot); border: 1px solid var(--line); padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.6; color: #cfd3e6; }
+pre .k { color: var(--lamp); } pre .c { color: #6f7690; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.shots figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.shots img { width: 100%; height: auto; border: 1px solid var(--line); display: block; }
+.shots figcaption { font-size: 13px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">카드픽셀 엔진 0.7 · 전투 방식 시안</div>
+    <h1>등불 아래의 판<small>비 오는 밤 나루터 주막, 탈을 쓴 판주와 마주 앉는 첫째 밤</small></h1>
+  </header>
+
+  <section class="stage" aria-label="탁자 화면 시안">
+    <div class="screen"><canvas id="cv" width="1280" height="720" role="img" aria-label="탁자 건너편에 탈을 쓴 판주가 앉아 있고 탁자 위에 패가 놓인 대전 화면"></canvas></div>
+    <div class="controls">
+      <button class="chip tab" id="tab-duel" aria-pressed="true">대전</button>
+      <button class="chip tab" id="tab-map" aria-pressed="false">길 지도</button>
+      <span class="sep"></span>
+      <button class="chip" id="m-dark" aria-pressed="true">어둠</button>
+      <button class="chip" id="m-terr" aria-pressed="true">지형</button>
+      <button class="chip" id="m-tempt" aria-pressed="true">유혹</button>
+      <button class="chip" id="m-offer" aria-pressed="false">속삭임</button>
+      <label class="range" for="light">불빛 <input type="range" id="light" min="1" max="4" value="2"> <output id="lightv">2</output></label>
+    </div>
+    <p class="caption">단추로 전투 방식을 켜고 끄면 같은 판이 어떻게 달라지는지 볼 수 있습니다. 게임 화면 크기(640×360)에 맞춰 그린 시안이고, 실제 엔진 화면은 맨 아래에 있습니다.</p>
+  </section>
+
+  <section>
+    <h2>한 판에 방식을 겹쳐 얹는다</h2>
+    <p class="lede">규칙은 그대로 두고 판마다 방식을 붙입니다. 하나만 붙여도 되고 셋을 다 붙여도 됩니다. 높이와 지형은 그중 하나일 뿐입니다.</p>
+    <div class="modes">
+      <article class="mode" style="--c: var(--lamp)">
+        <h3>어둠<span>dark</span></h3>
+        <p>등잔에서 가까운 자리만 밝습니다. 턴이 지나면 불이 줄고, 어둠 속 상대는 뒤집힌 패로만 보입니다. 불을 살리는 데 손패를 쓸지, 보이는 적부터 칠지 고릅니다.</p>
+        <dl>
+          <dt>light 2</dt><dd>밝은 자리 수</dd>
+          <dt>burn 3</dt><dd>이 턴마다 불빛 −1</dd>
+          <dt>miss 50</dt><dd>어둠 속을 노리면 빗나갈 확률(%)</dd>
+          <dt>hide</dt><dd>어둠 속 적의 체력·다음 행동을 가림</dd>
+        </dl>
+        <p class="caption">카드 효과 「불빛 +n」: 부싯돌, 호롱불</p>
+      </article>
+      <article class="mode" style="--c: var(--moss)">
+        <h3>지형<span>terrain</span></h3>
+        <p>탁자의 자리마다 깔개가 깔립니다. 행동력 1로 턴에 한 번 자리를 옮길 수 있고, 상대도 좋은 자리를 노립니다.</p>
+        <div class="terr">
+          <div style="--k:#8d919b"><i></i><b>고지</b><span>주는 피해 +2</span></div>
+          <div style="--k:#4f8548"><i></i><b>엄폐</b><span>받는 피해 −2</span></div>
+          <div style="--k:#5b3f6b"><i></i><b>늪</b><span>주는 피해 −1, 못 옮김</span></div>
+          <div style="--k:#e8792e"><i></i><b>불길</b><span>턴 끝 3 피해, 주변을 밝힘</span></div>
+          <div style="--k:#9fb8d8"><i></i><b>제단</b><span>턴 시작 방어 +3</span></div>
+        </div>
+      </article>
+      <article class="mode" style="--c: var(--charm)">
+        <h3>유혹<span>tempt</span></h3>
+        <p>체력을 깎지 않고 이기는 길입니다. 유혹이 의지에 닿은 상대는 우리 편으로 넘어오거나 판을 떠납니다. 금으로 사 버려도 됩니다. 대신 판주도 나를 유혹합니다.</p>
+        <dl>
+          <dt>will</dt><dd>의지. 기본은 최대 체력의 60%</dd>
+          <dt>price 3</dt><dd>매수: 남은 의지 1마다 금 3</dd>
+          <dt>offers 2</dt><dd>이 턴마다 판주의 속삭임 (이득과 대가 한 쌍)</dd>
+          <dt>fate</dt><dd>넘어온 뒤: 우리 편으로 싸움 / 떠남</dd>
+        </dl>
+        <p class="caption">속삭임을 거절하면 정신력 2. 정신력이 바닥나면 거절하지 못합니다.</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <h2>첫째 밤의 길</h2>
+    <p class="lede">방식을 하나씩 따로 겪은 다음 겹쳐서 만나게 짰습니다. 갈림길은 탁자 위에 펼친 길 지도에서 고릅니다.</p>
+    <div class="route">
+      <table>
+        <thead><tr><th></th><th>칸</th><th>종류</th><th>전투 방식</th><th>여기서 배우는 것</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><b>첫 판</b></td><td>대전</td><td><span class="tag t-none">없음</span></td><td>탁자 화면과 패 내는 법</td></tr>
+          <tr><td>2</td><td><b>꺼져 가는 등잔</b></td><td>대전 · 갈림길</td><td><span class="tag t-dark">어둠</span></td><td>불빛을 지킬지, 보이는 적부터 칠지</td></tr>
+          <tr><td>2</td><td><b>기울어진 평상</b></td><td>대전 · 갈림길</td><td><span class="tag t-terr">지형</span></td><td>자리 옮기기, 고지와 엄폐</td></tr>
+          <tr><td>3</td><td><b>아랫목</b></td><td>휴식</td><td></td><td>체력과 정신력을 채운다</td></tr>
+          <tr><td>4</td><td><b>나루터 색주가 패거리</b></td><td>대전</td><td><span class="tag t-tempt">유혹</span></td><td>싸우지 않고 이기기, 매수, 첫 속삭임</td></tr>
+          <tr><td>5</td><td><b>보부상</b></td><td>상점</td><td></td><td>유혹·불빛 카드를 사서 덱의 방향을 정한다</td></tr>
+          <tr><td>6</td><td><b>정예 고르기</b></td><td>상대 고르기</td><td><span class="tag t-dark">어둠</span><span class="tag t-terr">지형</span> 또는 <span class="tag t-tempt">유혹</span><span class="tag t-dark">어둠</span></td><td>방식 두 개가 겹칠 때</td></tr>
+          <tr><td>7</td><td><b>판주의 제안</b></td><td>이야기</td><td></td><td>대화 장면. 마지막 판의 조건을 건다</td></tr>
+          <tr><td>8</td><td><b>판주의 마지막 패</b></td><td>보스</td><td><span class="tag t-dark">어둠</span><span class="tag t-terr">지형</span><span class="tag t-tempt">유혹</span></td><td>전부. 판주 본인은 유혹되지 않는다</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>화면을 읽는 법</h2>
+    <div class="split">
+      <ul>
+        <li><b>판주</b>는 갓과 나무 탈의 실루엣입니다. 눈구멍의 불빛만 움직이고, 속삭일 때 몸을 기울입니다.</li>
+        <li><b>캐릭터는 탁자 위의 패</b>로 놓입니다. 먼 줄이 상대, 가까운 줄이 우리 편입니다. 상대 패 위의 꼬리표가 다음 행동입니다.</li>
+        <li><b>등잔</b>의 켜진 심지 수가 불빛입니다. 어두운 자리는 화면도 실제로 어둡고, 그 자리의 패는 뒷면입니다.</li>
+        <li><b>깔개</b>가 지형입니다. 고지는 받침돌이라 패가 한 단 올라가 있습니다.</li>
+        <li><b>분홍 눈금</b>이 유혹입니다. 끝까지 차면 그 패가 돌아섭니다.</li>
+      </ul>
+      <div class="swatches" aria-label="색과 재료">
+        <div class="sw" style="--k:#0b0d16"><i></i><b>밤 · 먹</b><code>#0b0d16</code></div>
+        <div class="sw" style="--k:#3a2618"><i></i><b>평상 나무</b><code>#3a2618</code></div>
+        <div class="sw" style="--k:#d9c59a"><i></i><b>패 · 한지</b><code>#d9c59a</code></div>
+        <div class="sw" style="--k:#ffb648"><i></i><b>등잔불</b><code>#ffb648</code></div>
+        <div class="sw" style="--k:#d0624d"><i></i><b>연지 · 피해</b><code>#d0624d</code></div>
+        <div class="sw" style="--k:#e58fb0"><i></i><b>유혹</b><code>#e58fb0</code></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>엔진에서는 이렇게 적는다</h2>
+    <p class="lede">대전 하나에 화면과 방식 목록을 붙입니다. 에디터의 대전 탭에서 같은 값을 고를 수 있고, 맵 전투에는 맵에 붙입니다.</p>
+<pre><span class="c">// 프로젝트의 대전 목록(P.duels) 가운데 하나</span>
+{ id: <span class="k">'du_lamp_boss'</span>, name: <span class="k">'판주의 마지막 패'</span>, rank: <span class="k">'boss'</span>,
+  view: <span class="k">'table'</span>,                          <span class="c">// 탁자 시점</span>
+  dealer: { name: <span class="k">'판주'</span>, lines: { start: [<span class="k">'패를 떼게.'</span>] } },
+  modes: [
+    { type: <span class="k">'dark'</span>,    light: 2, burn: 3, miss: 50, hide: true },
+    { type: <span class="k">'terrain'</span>, layout: <span class="k">'random'</span>, move: 1 },
+    { type: <span class="k">'tempt'</span>,   price: 3, offers: 2, fate: <span class="k">'join'</span> } ] }
+
+<span class="c">// 새 방식은 코드 탭에서 등록부에 더한다</span>
+CE.BATTLE_MODES.fog = { name: <span class="k">'안개'</span>, params: [ … ], damage(src, tgt, amt) { … } }</pre>
+  </section>
+
+  <section id="shots-sec">
+    <h2>실제 엔진 화면</h2>
+    <p class="lede">위 시안대로 엔진에 넣은 뒤, 샘플 진행을 돌려 뽑은 화면입니다. 브라우저가 아닌 시험 환경에서 그린 것이라 글꼴은 실제 게임의 픽셀 글꼴과 다릅니다.</p>
+    <div class="shots">
+      <figure><img src="탁자_기본.png" alt="첫 판. 방식 없이 탁자 화면만" loading="lazy"><figcaption>첫 판. 방식 없이 탁자 화면만</figcaption></figure>
+      <figure><img src="탁자_어둠.png" alt="꺼져 가는 등잔. 불빛 밖의 패는 뒷면" loading="lazy"><figcaption>꺼져 가는 등잔. 불빛 밖의 패는 뒷면</figcaption></figure>
+      <figure><img src="탁자_지형유혹.png" alt="지형 깔개와 유혹 눈금, 매수 단추" loading="lazy"><figcaption>지형 깔개와 유혹 눈금, 매수 단추</figcaption></figure>
+      <figure><img src="탁자_속삭임.png" alt="판주의 속삭임. 받거나 정신력을 내고 거절" loading="lazy"><figcaption>판주의 속삭임. 받거나 정신력을 내고 거절</figcaption></figure>
+      <figure><img src="탁자_보스.png" alt="판주의 마지막 패. 세 방식이 모두 걸린 판" loading="lazy"><figcaption>판주의 마지막 패. 세 방식이 모두 걸린 판</figcaption></figure>
+      <figure><img src="탁자_길지도.png" alt="탁자 위에 펼친 길 지도" loading="lazy"><figcaption>탁자 위에 펼친 길 지도</figcaption></figure>
+      <figure><img src="탁자_상대고르기.png" alt="정예 상대 고르기" loading="lazy"><figcaption>정예 상대 고르기</figcaption></figure>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const cv = document.getElementById('cv'), g = cv.getContext('2d'), S = 2, W = 640, H = 360;
+  const st = { scene: 'duel', dark: true, terr: true, tempt: true, offer: false, light: 2 };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let now = 0;
+
+  const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x * S), Math.round(y * S), Math.round(w * S), Math.round(h * S)); };
+  const A = (a) => { g.globalAlpha = a; };
+  // 도트 느낌의 타원: 2px 가로줄로 쌓는다
+  function disc(cx, cy, rx, ry, c) {
+    for (let y = -ry; y < ry; y += 2) { const k = Math.sqrt(Math.max(0, 1 - (y + 1) * (y + 1) / (ry * ry))), w = Math.round(rx * k / 2) * 2; if (w > 0) R(cx - w, cy + y, w * 2, 2, c); }
+  }
+  function txt(s, x, y, o) {
+    o = o || {};
+    g.font = (o.bold ? '700 ' : '') + Math.round((o.size || 10) * S) + 'px ' + (o.serif ? '"Gowun Batang", serif' : '"Gowun Dodum", sans-serif');
+    g.textAlign = o.align || 'left'; g.textBaseline = 'top';
+    if (o.shadow !== false) { g.fillStyle = 'rgba(0,0,0,.7)'; g.fillText(s, x * S + S, y * S + S); }
+    g.fillStyle = o.color || '#e9e1cf'; g.fillText(s, x * S, y * S);
+  }
+  function bitmap(rows, x, y, k, c) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') R(x + i * k, y + j * k, k, k, c); }); }
+  const GL = {
+    me: ['....#....', '..#####..', '.#######.', '...###...', '...###...', '..#####..', '..#.#.#..', '...#.#...', '..##.##..'],
+    dog: ['.........', '.#.....#.', '.##...##.', '.#######.', '.#.###.#.', '.#######.', '..#####..', '..#...#..', '..#...#..'],
+    beggar: ['...###...', '..#####..', '...###...', '#..###...', '#.#####..', '#.#.#.#..', '#...#....', '#..#.#...', '..##.##..'],
+    wisp: ['....#....', '...##....', '...###...', '..####...', '..#####..', '.######..', '.##.###..', '..####...', '...##....'],
+    ghost: ['..#####..', '.#######.', '.#.###.#.', '.#######.', '.#######.', '.###.###.', '.#######.', '.#.#.#.#.', '.........']
+  };
+  const flick = (i) => still ? 0 : Math.sin(now / 130 + i * 2.1) * 0.5 + Math.sin(now / 47 + i) * 0.5;
+
+  /* ---------- 방 ---------- */
+  function room() {
+    R(0, 0, W, H, '#090b13');
+    for (let x = 0; x < W; x += 40) R(x, 0, 1, 124, '#0e1120');
+    R(0, 96, W, 1, '#0e1120');
+    // 창호: 비 오는 밤
+    R(36, 18, 84, 70, '#05060b'); R(40, 22, 76, 62, '#141c33');
+    for (let i = 1; i < 4; i++) R(40 + i * 19, 22, 1, 62, '#05060b');
+    for (let i = 1; i < 3; i++) R(40, 22 + i * 21, 76, 1, '#05060b');
+    for (let i = 0; i < 16; i++) { const rx = 42 + (i * 37) % 72, ry = 22 + ((i * 53 + (still ? 0 : now / 14)) % 58); R(rx, ry, 1, 4, '#2c3b66'); }
+    // 선반과 술병
+    R(520, 52, 90, 3, '#05060b');
+    [[530, 14, 22], [548, 10, 16], [562, 12, 26], [582, 16, 18]].forEach(b => { R(b[0], 52 - b[2], b[1], b[2], '#0d1020'); R(b[0] + b[1] / 2 - 2, 52 - b[2] - 5, 4, 5, '#0d1020'); });
+  }
+  /* ---------- 판주: 갓과 나무 탈 ---------- */
+  function dealer() {
+    const lean = st.offer && st.tempt ? 12 : 0, by = (still ? 0 : Math.sin(now / 900) * 1.5) + lean, cx = 320;
+    disc(cx, 150 + by, 112, 64, '#04050a');                       // 어깨
+    R(cx - 16, 86 + by, 32, 20, '#04050a');
+    R(cx - 66, 34 + by, 132, 4, '#04050a'); R(cx - 58, 38 + by, 116, 2, '#04050a'); // 갓 양태
+    R(cx - 22, 8 + by, 44, 28, '#04050a'); R(cx - 24, 30 + by, 48, 4, '#0b0d18');   // 갓 모자와 끈
+    const my = 68 + by;
+    disc(cx, my, 24, 30, '#6d4729'); disc(cx - 3, my - 2, 20, 26, '#84583a');       // 탈
+    R(cx + 12, my - 20, 8, 40, 'rgba(0,0,0,.28)');
+    R(cx - 16, my - 16, 12, 2, '#3b2413'); R(cx + 4, my - 16, 12, 2, '#3b2413');     // 눈썹
+    const blink = !still && (now % 5200) < 140, ea = 0.75 + flick(9) * 0.25;
+    if (!blink) { A(ea); R(cx - 15, my - 9, 10, 3, '#ffb648'); R(cx + 5, my - 9, 10, 3, '#ffb648'); R(cx - 13, my - 6, 6, 1, '#ffb648'); R(cx + 7, my - 6, 6, 1, '#ffb648'); A(1); }
+    else { R(cx - 15, my - 8, 10, 1, '#2a180c'); R(cx + 5, my - 8, 10, 1, '#2a180c'); }
+    R(cx - 2, my - 6, 4, 12, '#5a3a20'); R(cx - 4, my + 4, 8, 3, '#5a3a20');         // 코
+    R(cx - 14, my + 12, 28, 2, '#2a180c'); R(cx - 16, my + 10, 3, 2, '#2a180c'); R(cx + 13, my + 10, 3, 2, '#2a180c'); // 웃는 입
+    R(cx - 10, my + 14, 20, 3, '#2a180c');
+    disc(cx - 15, my + 5, 3, 3, '#a8412f'); disc(cx + 15, my + 5, 3, 3, '#a8412f');  // 연지
+  }
+  /* ---------- 탁자 ---------- */
+  const TY0 = 110, TY1 = 302, hw = (y) => 176 + (y - TY0) / (TY1 - TY0) * 136;
+  function table() {
+    for (let y = TY0; y < TY1; y += 2) {
+      const w = hw(y), t = (y - TY0) / (TY1 - TY0), v = Math.round(30 + t * 22);
+      R(320 - w, y, w * 2, 2, 'rgb(' + (v + 14) + ',' + Math.round(v * 0.72 + 6) + ',' + Math.round(v * 0.46 + 4) + ')');
+      for (let k = -3; k <= 3; k++) R(320 + k * w / 3.5, y, 1, 2, 'rgba(0,0,0,.28)');
+    }
+    R(320 - hw(TY0), TY0, hw(TY0) * 2, 2, '#5c3f2a');
+    R(320 - hw(TY1), TY1, hw(TY1) * 2, 6, '#150d08');
+  }
+  // 자리: row 0 = 상대(먼 줄), row 1 = 우리(가까운 줄). col 0 이 등잔에서 가장 가깝다
+  function slot(row, col) {
+    return row === 0 ? { x: 213 + col * 56, y: 120, w: 46, h: 60 } : { x: 186 + col * 70, y: 198, w: 58, h: 76 };
+  }
+  const TERR = { high: ['고지', '#8d919b'], cover: ['엄폐', '#4f8548'], mire: ['늪', '#5b3f6b'], fire: ['불길', '#e8792e'], altar: ['제단', '#9fb8d8'] };
+  const LAYOUT = { '0,0': 'high', '0,2': 'mire', '1,1': 'cover', '1,2': 'fire', '1,3': 'altar' };
+  const UNITS = [
+    { row: 0, col: 0, gl: 'beggar', name: '각설이', hp: 14, max: 14, intent: '5', charm: [5, 9] },
+    { row: 0, col: 1, gl: 'wisp', name: '도깨비불', hp: 5, max: 8, intent: '3', charm: [1, 5] },
+    { row: 0, col: 2, gl: 'ghost', name: '물귀신', hp: 18, max: 18, intent: '!', charm: [0, 11] },
+    { row: 1, col: 0, gl: 'me', name: '나그네', hp: 30, max: 34, me: true, block: 4 },
+    { row: 1, col: 1, gl: 'dog', name: '삽살개', hp: 9, max: 9 }
+  ];
+  const lit = (col) => !st.dark || col < st.light || (st.terr && st.light > 0 && col === 2 && false);
+  function mat(row, col) {
+    const s = slot(row, col), id = st.terr ? LAYOUT[row + ',' + col] : null;
+    R(s.x - 3, s.y + s.h - 4, s.w + 6, 8, 'rgba(0,0,0,.35)');       // 자리 자국
+    if (!id) return 0;
+    const c = TERR[id][1];
+    if (id === 'high') { R(s.x - 4, s.y + s.h - 8, s.w + 8, 14, '#5d616b'); R(s.x - 4, s.y + s.h - 8, s.w + 8, 3, c); R(s.x - 4, s.y + s.h + 4, s.w + 8, 2, '#2c2e35'); }
+    else if (id === 'cover') { R(s.x - 4, s.y + s.h - 2, s.w + 8, 7, '#2c4a2a'); }
+    else if (id === 'mire') { disc(s.x + s.w / 2, s.y + s.h + 1, s.w / 2 + 6, 6, '#3a2946'); disc(s.x + s.w / 2 - 6, s.y + s.h, 8, 2, c); }
+    else if (id === 'fire') { R(s.x - 4, s.y + s.h - 2, s.w + 8, 7, '#3a1a0c'); }
+    else if (id === 'altar') { R(s.x - 4, s.y + s.h - 4, s.w + 8, 9, '#6b7f9c'); R(s.x - 4, s.y + s.h - 4, s.w + 8, 2, c); }
+    return id === 'high' ? 8 : 0;
+  }
+  function matFront(row, col) {
+    const s = slot(row, col), id = st.terr ? LAYOUT[row + ',' + col] : null;
+    if (!id) return;
+    if (id === 'cover') for (let i = 0; i < 7; i++) { const h = 6 + (i * 5) % 7; R(s.x - 3 + i * (s.w + 4) / 7, s.y + s.h + 3 - h, 5, h, i % 2 ? '#4f8548' : '#3c6b38'); }
+    if (id === 'fire') for (let i = 0; i < 6; i++) { const h = 8 + Math.round((flick(i) + 1) * 5); R(s.x + 2 + i * (s.w - 4) / 6, s.y + s.h + 3 - h, 5, h, i % 2 ? '#e8792e' : '#ffb648'); R(s.x + 3 + i * (s.w - 4) / 6, s.y + s.h + 3 - h / 2, 3, h / 2, '#ffe9a8'); }
+    txt(TERR[id][0], s.x + s.w / 2, s.y + s.h + 6, { size: 7, align: 'center', color: TERR[id][1] });
+  }
+  function piece(u) {
+    const s = slot(u.row, u.col), up = mat(u.row, u.col), x = s.x, y = s.y - up, w = s.w, h = s.h, foe = u.row === 0, dark = !lit(u.col);
+    R(x + 2, y + 3, w, h, 'rgba(0,0,0,.45)');
+    if (dark && foe) {                                               // 어둠 속: 뒷면
+      R(x, y, w, h, '#0c0e18'); R(x + 2, y + 2, w - 4, h - 4, '#1a1e30');
+      for (let j = 0; j < h - 10; j += 6) for (let i = (j / 6) % 2 * 6; i < w - 10; i += 12) R(x + 5 + i, y + 5 + j, 3, 3, '#262b44');
+      txt('?', x + w / 2, y + h / 2 - 8, { size: 14, align: 'center', color: '#4a5180', serif: true });
+      matFront(u.row, u.col); return;
+    }
+    R(x, y, w, h, '#1b130d'); R(x + 2, y + 2, w - 4, h - 4, u.me ? '#e6d4a6' : '#cdb98c');
+    const k = foe ? 3 : 4, gw = 9 * k, ax = x + (w - gw) / 2, ay = y + 6;
+    R(x + 4, y + 4, w - 8, gw + 4, '#b39d6e');
+    bitmap(GL[u.gl], ax, ay, k, foe ? '#5a1f1a' : '#1f3040');
+    txt(u.name, x + w / 2, y + gw + 10, { size: foe ? 7 : 8, align: 'center', color: '#2a1c12', shadow: false });
+    const hy = y + h - (foe ? 12 : 14);
+    R(x + 4, hy, w - 8, foe ? 8 : 10, '#3b1512'); R(x + 4, hy, Math.round((w - 8) * u.hp / u.max), foe ? 8 : 10, '#c24a3c');
+    txt(u.hp + '/' + u.max, x + w / 2, hy - 1, { size: foe ? 7 : 8, align: 'center', color: '#ffffff' });
+    if (u.block) { R(x - 7, hy - 2, 14, 14, '#0c0e18'); R(x - 6, hy - 1, 12, 12, '#3b79c9'); txt(String(u.block), x, hy, { size: 8, align: 'center', color: '#fff' }); }
+    if (foe && u.intent) {                                           // 다음 행동 꼬리표
+      const iy = y - 15 + (still ? 0 : Math.sin(now / 320 + u.col) * 1.2);
+      R(x + w / 2 - 14, iy, 28, 12, '#170c0a'); R(x + w / 2 - 13, iy + 1, 26, 10, '#3a1512');
+      txt((u.intent === '!' ? '' : '칼 ') + u.intent, x + w / 2, iy + 1, { size: 7, align: 'center', color: u.intent === '!' ? '#ffd75e' : '#ff9d8d' });
+    }
+    if (foe && st.tempt && u.charm) {                                // 유혹 눈금
+      const n = u.charm[1], gh = h - 8, seg = gh / n;
+      R(x + w + 2, y + 4, 5, gh, '#170c12');
+      for (let i = 0; i < n; i++) R(x + w + 3, y + 4 + gh - (i + 1) * seg + 1, 3, Math.max(1, seg - 1), i < u.charm[0] ? '#e58fb0' : '#3d2630');
+    }
+    matFront(u.row, u.col);
+  }
+  function lamp() {
+    const x = 142, y = 176, n = st.dark ? st.light : 3;
+    R(x - 13, y + 14, 26, 5, '#1c120b'); R(x - 10, y + 8, 20, 7, '#6d4729'); R(x - 3, y - 2, 6, 10, '#3b2413');
+    for (let i = 0; i < 4; i++) {
+      const fx = x - 12 + i * 8, on = i < n;
+      R(fx, y + 2, 2, 6, '#2a180c');
+      if (on) { const f = Math.round((flick(i) + 1) * 1.5); R(fx - 1, y - 5 - f, 4, 7 + f, '#ffb648'); R(fx, y - 3 - f, 2, 4 + f, '#fff1c4'); }
+    }
+    A(0.05 + n * 0.012); for (let r = 4; r > 0; r--) disc(x, y, 60 * r * (0.5 + n * 0.18), 34 * r * (0.5 + n * 0.18), '#ffb648'); A(1);
+    if (st.dark) txt('불빛 ' + st.light, x, y + 22, { size: 8, align: 'center', color: '#ffb648' });
+  }
+  function darkness() {
+    if (!st.dark) return;
+    for (let col = st.light; col < 4; col++) for (let row = 0; row < 2; row++) {
+      const s = slot(row, col), x0 = s.x - 6, y0 = s.y - 20, w = s.w + 12 + (col === 3 ? 60 : 0), h = s.h + 40;
+      A(0.5); R(x0, y0, w, h, '#04050b'); A(0.6);
+      for (let j = 0; j < h; j += 4) for (let i = (j / 4 % 2) * 4; i < w; i += 8) R(x0 + i, y0 + j, 4, 4, '#04050b');
+      A(1);
+    }
+  }
+  function hand() {
+    const names = [['베기', 1, '#c24a3c'], ['부싯돌', 1, '#ffb648'], ['감언이설', 1, '#e58fb0'], ['막기', 1, '#3b79c9'], ['술 한 잔', 2, '#e58fb0']];
+    names.forEach((c, i) => {
+      const a = (i - 2) * 0.07, cx = 320 + (i - 2) * 50, cy = 312 + Math.abs(i - 2) * 5;
+      g.save(); g.translate(cx * S, (cy + 40) * S); g.rotate(a); g.translate(-cx * S, -(cy + 40) * S);
+      R(cx - 24, cy, 48, 66, '#1b130d'); R(cx - 22, cy + 2, 44, 62, '#d9c59a'); R(cx - 19, cy + 16, 38, 24, '#b39d6e'); R(cx - 12, cy + 21, 24, 14, c[2]);
+      disc(cx - 18, cy + 7, 7, 7, '#1b130d'); txt(String(c[1]), cx - 18, cy + 1, { size: 9, align: 'center', color: '#ffe9a8' });
+      txt(c[0], cx + 4, cy + 3, { size: 8, align: 'center', color: '#2a1c12', shadow: false });
+      g.restore();
+    });
+    disc(56, 322, 20, 20, '#170f0a'); disc(56, 322, 16, 16, '#3a2618'); txt('3/3', 56, 312, { size: 12, align: 'center', color: '#ffe9a8', serif: true, bold: true }); txt('행동력', 56, 327, { size: 7, align: 'center', color: '#cdb98c' });
+    R(556, 316, 62, 22, '#170f0a'); R(558, 318, 58, 18, '#3a2618'); txt('턴 끝', 587, 320, { size: 10, align: 'center', color: '#ffe9a8' });
+  }
+  function hud() {
+    R(6, 6, 190, 18, 'rgba(8,9,16,.85)');
+    txt('체력', 12, 9, { size: 9, color: '#ff9d8d' }); txt('30/34', 34, 9, { size: 9 });
+    txt('금', 76, 9, { size: 9, color: '#ffd75e' }); txt('27', 88, 9, { size: 9 });
+    txt('정신력', 112, 9, { size: 9, color: '#d7a8ff' }); txt('6/8', 144, 9, { size: 9 });
+    const name = [st.dark && '꺼져 가는 등잔', st.terr && '기울어진 평상', st.tempt && '색주가 패거리'].filter(Boolean);
+    let x = W - 8;
+    const chip = (t, c) => { g.font = 8 * S + 'px "Gowun Dodum", sans-serif'; const w = g.measureText(t).width / S + 10; x -= w; R(x, 6, w, 16, 'rgba(8,9,16,.85)'); R(x, 6, w, 1, c); txt(t, x + 5, 9, { size: 8, color: c }); x -= 4; };
+    if (st.tempt) chip('유혹 · 매수 가능', '#e58fb0');
+    if (st.terr) chip('지형 · 옮기기 1', '#86b171');
+    if (st.dark) chip('어둠 · 3턴 뒤 −1', '#ffb648');
+    if (!name.length) chip('방식 없음', '#a39b88');
+    if (st.tempt) { R(492, 150, 76, 20, '#170c12'); R(493, 151, 74, 18, '#3d2630'); txt('매수 · 금 12', 530, 154, { size: 8, align: 'center', color: '#ffd2e2' }); }
+  }
+  function offer() {
+    if (!(st.offer && st.tempt)) return;
+    A(0.45); R(0, 0, W, H, '#04050b'); A(1);
+    dealer();
+    const x = 190, y = 124, w = 260, h = 96;
+    R(x - 2, y - 2, w + 4, h + 4, '#ffb648'); R(x, y, w, h, '#120d0b');
+    txt('판주가 몸을 기울여 속삭인다', x + w / 2, y + 8, { size: 10, align: 'center', color: '#ffb648', serif: true });
+    txt('받으면', x + 22, y + 30, { size: 9, color: '#a39b88' }); txt('이번 턴 행동력 +2', x + 64, y + 30, { size: 9, color: '#86b171' });
+    txt('대가', x + 22, y + 46, { size: 9, color: '#a39b88' }); txt('체력 −4', x + 64, y + 46, { size: 9, color: '#ff9d8d' });
+    R(x + 20, y + 68, 100, 20, '#3a2618'); txt('받는다', x + 70, y + 71, { size: 9, align: 'center', color: '#ffe9a8' });
+    R(x + 140, y + 68, 100, 20, '#2a1f33'); txt('거절 · 정신력 −2', x + 190, y + 71, { size: 9, align: 'center', color: '#d7a8ff' });
+  }
+
+  /* ---------- 길 지도 ---------- */
+  const NODES = [
+    { id: 1, x: 150, y: 196, n: '첫 판', k: 'duel', to: [2, 3] },
+    { id: 2, x: 208, y: 152, n: '꺼져 가는 등잔', k: 'duel', to: [4] },
+    { id: 3, x: 208, y: 240, n: '기울어진 평상', k: 'duel', to: [4] },
+    { id: 4, x: 266, y: 196, n: '아랫목', k: 'rest', to: [5] },
+    { id: 5, x: 322, y: 196, n: '색주가 패거리', k: 'duel', to: [6] },
+    { id: 6, x: 378, y: 196, n: '보부상', k: 'shop', to: [7] },
+    { id: 7, x: 432, y: 196, n: '정예 고르기', k: 'elite', to: [8] },
+    { id: 8, x: 484, y: 196, n: '판주의 제안', k: 'event', to: [9] },
+    { id: 9, x: 536, y: 196, n: '마지막 패', k: 'boss', to: [] }
+  ];
+  const KC = { duel: '#c24a3c', rest: '#5f9a52', shop: '#c99a2e', elite: '#d9782e', event: '#8a62b8', boss: '#8e1f1f' };
+  function map() {
+    R(0, 0, W, H, '#090b13');
+    for (let y = 0; y < H; y += 2) { const v = 34 + (y / H) * 16; R(0, y, W, 2, 'rgb(' + (v + 12) + ',' + Math.round(v * .72 + 5) + ',' + Math.round(v * .46 + 3) + ')'); }
+    for (let k = 1; k < 8; k++) R(k * 80, 0, 1, H, 'rgba(0,0,0,.3)');
+    R(104, 86, 480, 214, 'rgba(0,0,0,.4)'); R(100, 82, 480, 214, '#cbb788'); R(104, 86, 472, 206, '#d9c59a');
+    for (let i = 0; i < 40; i++) R(104 + (i * 97) % 468, 86 + (i * 61) % 202, 3, 1, '#c9b385');
+    txt('첫째 밤', 118, 94, { size: 13, color: '#3a2618', serif: true, bold: true, shadow: false });
+    txt('나루터 주막', 118, 112, { size: 8, color: '#7a6340', shadow: false });
+    const done = [1, 2], cur = 4, next = [5];
+    NODES.forEach(a => a.to.forEach(t => { const b = NODES.find(q => q.id === t), n = 14; for (let i = 1; i < n; i++) if (i % 2) R(a.x + (b.x - a.x) * i / n - 1, a.y + (b.y - a.y) * i / n - 1, 3, 3, done.includes(a.id) && (done.includes(t) || t === cur) ? '#7a6340' : '#a8915f'); }));
+    NODES.forEach((a, i) => {
+      const r = a.k === 'boss' ? 11 : 8, isNext = next.includes(a.id), old = done.includes(a.id);
+      if (isNext) { A(0.25 + (still ? 0.1 : (Math.sin(now / 300) + 1) * 0.12)); disc(a.x, a.y, r + 8, r + 8, '#ffb648'); A(1); }
+      disc(a.x, a.y, r + 2, r + 2, '#3a2618'); disc(a.x, a.y, r, r, old ? '#a8915f' : KC[a.k]);
+      if (a.k === 'boss') { R(a.x - 5, a.y - 3, 4, 2, '#ffb648'); R(a.x + 1, a.y - 3, 4, 2, '#ffb648'); R(a.x - 4, a.y + 3, 8, 2, '#2a0a0a'); }
+      const up = i % 2 === 1 && a.id !== 3;
+      txt(a.n, a.x, a.id === 2 ? a.y - 24 : a.id === 3 ? a.y + 13 : up ? a.y - 25 : a.y + 14, { size: 8, align: 'center', color: old ? '#8a744a' : '#3a2618', shadow: false });
+    });
+    const c = NODES.find(q => q.id === cur);                          // 말
+    R(c.x - 4, c.y - 22, 8, 14, '#1b130d'); disc(c.x, c.y - 24, 5, 5, '#1b130d'); R(c.x - 6, c.y - 9, 12, 3, '#1b130d'); R(c.x - 2, c.y - 25, 2, 2, '#ffb648');
+    [['대전', 'duel'], ['휴식', 'rest'], ['상점', 'shop'], ['정예', 'elite'], ['이야기', 'event'], ['보스', 'boss']].forEach((k, i) => { disc(124 + i * 52, 276, 4, 4, KC[k[1]]); txt(k[0], 132 + i * 52, 271, { size: 8, color: '#5a4528', shadow: false }); });
+    // 등잔과 가장자리 어둠
+    A(0.1); for (let r = 4; r > 0; r--) disc(60, 60, 60 * r, 44 * r, '#ffb648'); A(1);
+    R(48, 58, 24, 6, '#1c120b'); R(52, 50, 16, 8, '#6d4729'); const f = Math.round((flick(1) + 1) * 1.5); R(58, 40 - f, 4, 10 + f, '#ffb648'); R(59, 43 - f, 2, 6 + f, '#fff1c4');
+    A(0.55); R(0, 318, W, 42, '#04050b'); A(1);
+    txt('다음 칸: 나루터 색주가 패거리 · 유혹 대전', 320, 328, { size: 10, align: 'center', color: '#ffe9a8' });
+    R(6, 6, 150, 18, 'rgba(8,9,16,.85)'); txt('체력', 12, 9, { size: 9, color: '#ff9d8d' }); txt('30/34', 34, 9, { size: 9 }); txt('금', 76, 9, { size: 9, color: '#ffd75e' }); txt('27', 88, 9, { size: 9 }); txt('덱 14', 112, 9, { size: 9, color: '#a39b88' });
+  }
+
+  function draw() {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+    if (st.scene === 'map') { map(); return; }
+    room(); dealer(); table(); lamp();
+    for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) if (!UNITS.some(u => u.row === row && u.col === col)) { mat(row, col); matFront(row, col); const s = slot(row, col); A(0.18); R(s.x, s.y, s.w, 1, '#d9c59a'); R(s.x, s.y + s.h - 1, s.w, 1, '#d9c59a'); R(s.x, s.y, 1, s.h, '#d9c59a'); R(s.x + s.w - 1, s.y, 1, s.h, '#d9c59a'); A(1); }
+    UNITS.forEach(piece);
+    darkness();
+    A(0.5); R(0, 300, W, 60, '#04050b'); A(1);
+    hand(); hud(); offer();
+  }
+  function loop(t) { now = t; draw(); if (!still) requestAnimationFrame(loop); }
+
+  const press = (id, on) => document.getElementById(id).setAttribute('aria-pressed', on ? 'true' : 'false');
+  function sync() {
+    press('tab-duel', st.scene === 'duel'); press('tab-map', st.scene === 'map');
+    press('m-dark', st.dark); press('m-terr', st.terr); press('m-tempt', st.tempt); press('m-offer', st.offer && st.tempt);
+    document.getElementById('lightv').textContent = st.light;
+    if (still) draw();
+  }
+  const on = (id, fn) => document.getElementById(id).addEventListener('click', () => { fn(); sync(); });
+  on('tab-duel', () => { st.scene = 'duel'; }); on('tab-map', () => { st.scene = 'map'; });
+  on('m-dark', () => { st.dark = !st.dark; st.scene = 'duel'; }); on('m-terr', () => { st.terr = !st.terr; st.scene = 'duel'; });
+  on('m-tempt', () => { st.tempt = !st.tempt; if (!st.tempt) st.offer = false; st.scene = 'duel'; });
+  on('m-offer', () => { st.offer = !st.offer; if (st.offer) st.tempt = true; st.scene = 'duel'; });
+  document.getElementById('light').addEventListener('input', (e) => { st.light = Number(e.target.value); st.dark = true; st.scene = 'duel'; sync(); });
+
+  function start() { sync(); if (still) draw(); else requestAnimationFrame(loop); }
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start, start);
+  if (still && document.fonts) document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', draw);
+})();
+</script>

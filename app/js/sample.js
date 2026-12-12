@@ -328,8 +328,8 @@
       },
       palette: ['#1a1c2c', '#5d275d', '#b13e53', '#ef7d57', '#ffcd75', '#a7f070', '#38b764', '#257179', '#29366f', '#3b5dc9', '#41a6f6', '#73eff7', '#f4f4f4', '#94b0c2', '#566c86', '#333c57', '#f4c9a0', '#b86f50', '#733e39', '#e43b44'],
       rarities: [
-        { id: 'common', name: '일반', color: '#9aa3b8', weight: 60 }, { id: 'rare', name: '희귀', color: '#58a6ff', weight: 25 },
-        { id: 'epic', name: '영웅', color: '#c77dff', weight: 10 }, { id: 'legend', name: '전설', color: '#ffb347', weight: 5 }],
+        { id: 'common', name: '기본', color: '#9aa3b8', weight: 60 }, { id: 'rare', name: '숙련', color: '#58a6ff', weight: 25 },
+        { id: 'epic', name: '비전', color: '#c77dff', weight: 10 }, { id: 'legend', name: '비기', color: '#ffb347', weight: 5 }],
       // 상태 = 기믹. kind 가 trigger 이면 "언제(when) → 무엇(do)"을 직접 정한다
       statuses: [
         { id: 'st_burn', name: '화상', icon: 'ic_burn', kind: 'dot', desc: '턴이 시작될 때 수치만큼 피해, 그 뒤 1 감소' },
@@ -521,13 +521,13 @@
       { id: 'rw_blood', name: '피의 갈증', if: 'lowKill', n: 20, m: 5, span: 'run', folders: ['흡혈·자해'], mult: 4, sure: true },
       { id: 'rw_guard', name: '철벽의 길', if: 'guardStyle', n: 40, m: 3, span: 'room', folders: ['방어'], mult: 3, sure: false },
       { id: 'rw_attack', name: '맹공', if: 'attackStyle', n: 80, m: 3, span: 'room', folders: ['깡딜'], mult: 3, sure: false }];
-    // 카드 디자인 예시: 전설 등급에 금테 디자인
-    P.cardStyles = [Object.assign(CE.cardStyleDefaults(), { id: 'cs_gold', name: '금테 (전설)', bg: '#241a0e', border: '#ffcd75', bw: 3,
+    // 카드 디자인 예시: 비기 등급에 금테 디자인
+    P.cardStyles = [Object.assign(CE.cardStyleDefaults(), { id: 'cs_gold', name: '금테 (비기)', bg: '#241a0e', border: '#ffcd75', bw: 3,
       head: { show: true, color: '#5a3a12', h: 17 }, cost: { show: true, x: 4, y: 4, w: 14, h: 14, bg: '#ffcd75', color: '#3a2406', shape: 'round' },
       title: { show: true, x: 21, y: 5, w: 59, color: '#fff1c9', align: 'left' }, art: { show: true, x: 5, y: 22, w: 74, h: 36, bg: '#120c06' },
       text: { show: true, x: 6, y: 61, w: 72, h: 50, color: '#f4e3b8', num: '#ffffff', align: 'left' } })];
     (P.rarities.find(r => r.id === 'legend') || {}).style = 'cs_gold';
-    // 등급마다 틀을 하나씩 둔다 → 카드 탭 "카드 디자인"에서 어느 등급이든 바로 고칠 수 있다 (전설만 금테로 꾸며 둔 예시)
+    // 등급마다 틀을 하나씩 둔다 → 카드 탭 "카드 디자인"에서 어느 등급이든 바로 고칠 수 있다 (비기만 금테로 꾸며 둔 예시)
     CE.setCard(null);
     P.rarities.forEach(r => { if (!r.style) { const st = Object.assign(CE.cardStyleDefaults(), { id: 'cs_' + r.id, name: r.name + ' 틀' }); P.cardStyles.push(st); r.style = st.id; } });
     // 카드 대전(맵 없이 마주 보고 카드만)과 진행(갈림길). 제목 화면의 "카드 대전" 단추로 들어간다
@@ -599,6 +599,154 @@
       if (spot) forest.objects.push({ type: 'portal', x: spot[0], y: spot[1], toMap: 't_start', tx: 1, ty: 4 },
         { type: 'npc', x: spot[0] + 1, y: spot[1] + 1, name: '표지판', sprite: '', dlg: { cast: 'off' }, text: '← 시험의 탑\n방을 하나씩 깨며 올라가는 곳. 문을 고르면 다음 방이 정해진다.' });
     }
+    return P;
+  };
+
+  /* ---------- 샘플 덧붙임: 진행 "등불 아래의 판 — 첫째 밤" (탁자 시점 · 전투 방식: 어둠 / 지형 / 유혹) ----------
+     비 오는 밤 나루터 주막, 탈을 쓴 판주와 마주 앉아 패를 겨룬다. 대전의 view·dealer·modes 와 진행의 view 는 runtime/table.js · runtime/modes.js 가 읽는다.
+     · 불빛(light)·유혹(charm) 효과는 그 방식이 걸린 대전에서만 뜻이 있다. 그래서 새 카드마다 평범한 효과(뽑기·방어·피해·취기)를 하나씩 같이 달아 어느 전투에서든 쓸모가 있게 했다. */
+  const sample1 = CE.sampleProject;
+  CE.sampleProject = function () {
+    const P = sample1();
+    const K = '#1a1c2c', FD = '등불 아래의 판';
+    const ME = [[0, 0]], adj = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const body = (id, name, pal) => anim(id, name, 'char', Object.assign({ k: K, e: K }, pal), [BODY, BODY], 420);
+    P.sprites.push(
+      // 탈 쓴 판주: 갓, 흰 탈(붉은 볼), 검은 도포. 대전 화면의 판주 그림으로도 쓴다
+      anim('sp_dealer', '탈 쓴 판주', 'char', { k: K, g: '#333c57', w: '#f4f4f4', r: '#e43b44', d: '#29366f', D: '#1f2647', y: '#ffcd75', s: '#f4c9a0' }, [[
+        '................', '.....gggggg.....', '.....gggggg.....', '.....gggggg.....', '..gggggggggggg..', '....kwwwwwwk....', '....wkwwwwkw....', '....wwwwwwww....',
+        '....wrwwwwrw....', '....wwkkkkww....', '.....wwwwww.....', '....kddddddk....', '...kddddddddk...', '..kdddyyyydddk..', '..kdsddddddsdk..', '..kkddddddddkk..',
+        '...kDDDDDDDDk...', '...kDDDDDDDDk...', '...kDDDDDDDDk...', '...kkkkkkkkkk...'], [
+        '................', '.....gggggg.....', '.....gggggg.....', '.....gggggg.....', '..gggggggggggg..', '....kwwwwwwk....', '....wkwwwwkw....', '....wwwwwwww....',
+        '....wrwwwwrw....', '....wkwwwwkw....', '.....wkkkkw.....', '....kddddddk....', '...kddddddddk...', '..kdddyyyydddk..', '..kdsddddddsdk..', '..kkddddddddkk..',
+        '...kDDDDDDDDk...', '...kDDDDDDDDk...', '...kDDDDDDDDk...', '...kkkkkkkkkk...']], 900),
+      body('sp_gaksuri', '각설이', { h: '#8f563b', s: '#d9a066', b: '#566c86', B: '#333c57', y: '#b86f50' }),
+      body('sp_gambler', '노름꾼', { h: '#1a1c2c', s: '#f4c9a0', b: '#257179', B: '#333c57', y: '#ffcd75' }),
+      body('sp_madam', '색주가 주모', { h: '#262b44', s: '#f4c9a0', b: '#b13e53', B: '#5d275d', y: '#ffcd75' }),
+      anim('sp_wisp', '도깨비불', 'char', { c: '#41a6f6', l: '#73eff7', w: '#f4f4f4', d: '#29366f', k: K }, [[
+        '................', '.......c........', '......cc........', '......ccc..c....', '.....ccllc.c....', '.....cllllc.....', '....cllwwllc....', '....clwkwkwc....',
+        '....clwwwwlc....', '....cllwwllc....', '.....cllllc.....', '.....dccccd.....', '......dccd......', '.......dd.......', '................', '................'], [
+        '................', '........c.......', '.......cc.......', '....c..ccc......', '....c.cllcc.....', '.....cllllc.....', '....cllwwllc....', '....clwkwkwc....',
+        '....clwwwwlc....', '....cllwwllc....', '.....cllllc.....', '.....dccccd.....', '.....ddccd......', '......dd........', '................', '................']], 200),
+      anim('sp_drowned', '물귀신', 'char', { k: K, h: '#193c3e', s: '#94b0c2', w: '#f4f4f4', b: '#3b5dc9', B: '#29366f', c: '#73eff7' }, [[
+        '................', '.....hhhhhh.....', '....hhhhhhhh....', '...hhhsssshhh...', '...hhswsswshh...', '...hhsssssshh...', '...hh.skks.hh...', '...hh.bbbb.hh...',
+        '..shhbbbbbbhhs..', '..s.hbbbbbbh.s..', '..s..bbbbbb..s..', '.....bbbbbb.....', '.....BBBBBB.....', '....BBBBBBBB....', '...cBBcBBcBBc...', '..cccccccccccc..'], [
+        '................', '.....hhhhhh.....', '....hhhhhhhh....', '...hhhsssshhh...', '...hhswsswshh...', '...hhsssssshh...', '...hh.skks.hh...', '..shh.bbbb.hhs..',
+        '..s.hbbbbbbh.s..', '..s.hbbbbbbh.s..', '.....bbbbbb.....', '.....bbbbbb.....', '.....BBBBBB.....', '....BBBBBBBB....', '..ccBBcBBcBBcc..', '...cccccccccc...']], 520),
+      art('sp_jangseung', '장승', 'char', { k: K, b: '#8f563b', B: '#5a3a2a', w: '#f4f4f4', r: '#e43b44', y: '#d9a066' }, [
+        '....kkkkkkkk....', '...kbbbbbbbbk...', '...kbyyyyyybk...', '...kbbbbbbbbk...', '...kbwwbbwwbk...', '...kbwkbbkwbk...', '...kbbbbbbbbk...', '...kbbbBBbbbk...',
+        '...kbbbBBbbbk...', '...kbrrrrrrbk...', '...kbrwrwrwbk...', '...kbrrrrrrbk...', '...kbbbbbbbbk...', '....kbbbbbbk....', '....kbBbbBbk....', '....kbbBBbbk....',
+        '....kbBbbBbk....', '....kbbBBbbk....', '....kbBbbBbk....', '....kbbbbbbk....', '....kbbbbbbk....', '...kkBBBBBBkk...', '..kBBBBBBBBBBk..', '..kkkkkkkkkkkk..']),
+      art('sp_flint', '부싯돌', 'card', { g: '#566c86', G: '#333c57', y: '#ffcd75', o: '#ef7d57', w: '#f4f4f4' }, [
+        '................', '........y.......', '.....y..w..y....', '......o.y.o.....', '.......oyo......', '....y.oywyo.y...', '.......oyo......', '......o...o.....',
+        '..ggg.......GGG.', '.ggggg.....GGGGG', '.gggggg...GGGGGG', '.ggggggg.GGGGGGG', '..gggggg.GGGGGG.', '...gggg...GGGG..', '................', '................']),
+      art('sp_lamp', '호롱불', 'card', { k: K, y: '#ffcd75', o: '#ef7d57', w: '#f4f4f4', b: '#b8875a', B: '#733e39' }, [
+        '................', '.......o........', '......oyo.......', '......oyo.......', '.....oywyo......', '.....oywyo......', '......oyo.......', '.......k........',
+        '.....bbbbbb.....', '....bbbbbbbbk...', '...bbbbbbbbbbkk.', '...bBBBBBBBbk.k.', '....bBBBBBbbkk..', '.....bbbbbb.....', '....BBBBBBBB....', '................']),
+      art('sp_cup', '술잔', 'card', { k: K, w: '#f4f4f4', g: '#c0cbdc', p: '#b13e53', y: '#ffcd75' }, [
+        '................', '................', '..........y.....', '.........y......', '..kkkkkkkkkkkk..', '..kwppppppppgk..', '..kwppppppppgk..', '...kwppppppgk...',
+        '...kwwggggggk...', '....kwggggk.....', '.....kkkkkk.....', '.......kk.......', '.......kk.......', '.....kkkkkk.....', '....kggggggk....', '....kkkkkkkk....']),
+      art('sp_whisper', '귓속말', 'card', { k: K, w: '#f4f4f4', r: '#e43b44', p: '#ffb3a7' }, [
+        '................', '..kkkkkkkkkkk...', '.kwwwwwwwwwwwk..', '.kwwrrwwwrrwwk..', '.kwrprrwrrrrwk..', '.kwrrrrrrrrrwk..', '.kwwrrrrrrrwwk..', '.kwwwrrrrrwwwk..',
+        '.kwwwwrrrwwwwk..', '.kwwwwwrwwwwwk..', '..kkkkkkwwkkk...', '.......kwwk.....', '........kwk.....', '.........kk.....', '................', '................']),
+      art('ic_tipsy', '취기 아이콘', 'icon', { p: '#b13e53', w: '#f4f4f4' }, ['........', '.wwwwww.', '.wppppw.', '.wppppw.', '..wppw..', '...ww...', '...ww...', '..wwww..']),
+      // 배경: 비 오는 밤의 주막 방. 가운데 등불, 왼쪽에 비 내리는 창
+      gen('bg_tavern', '나루터 주막', 'bg', 64, 36, (x, y) => {
+        const d = Math.hypot(x - 32, (y - 9) * 1.4);
+        if (d < 1.6) return '#f4f4f4'; if (d < 3) return '#ffcd75';
+        if (x >= 6 && x <= 17 && y >= 5 && y <= 16) return x === 6 || x === 17 || y === 5 || y === 16 || x === 12 || y === 11 ? '#3a2416' : (x * 3 + y * 2) % 7 === 0 ? '#94b0c2' : '#1f2647';
+        if (y >= 27) return y === 27 ? '#8f563b' : (x + (y >> 1) * 5) % 16 === 0 ? '#3a2416' : '#5a3a2a';   // 평상
+        if (x % 13 === 0) return '#241a14';                                                              // 기둥 틈
+        return d < 9 ? '#4a3524' : d < 16 ? '#382818' : '#2a1e14';
+      }));
+    P.statuses.push({ id: 'st_tipsy', name: '취기', icon: 'ic_tipsy', kind: 'trigger', when: 'turnStart', do: 'hurtSelf', fixed: 1, decay: 'turn', desc: '비틀거려 턴마다 1 피해. 수치는 남은 턴 수' });
+
+    const mk = (id, name, rarity, type, cost, artId, values, text, effects, o) => Object.assign({ id, name, rarity, folder: FD, type, cost, art: artId, values, text, effects, reach: ME, area: ME, rotate: true, effect: 'fx_heal', script: '', reward: true, keywords: [], upgrade: {}, maxLv: 3 }, o || {});
+    const foe = (id, name, artId, values, text, effects, o) => mk(id, name, 'common', 'attack', 1, artId, values, text, effects, Object.assign({ folder: '적 전용', reward: false, reach: adj, effect: 'fx_slash' }, o || {}));
+    P.cards.push(
+      // 불빛: "어둠" 방식의 대전에서 밝은 자리를 넓힌다
+      mk('c_flint', '부싯돌', 'common', 'skill', 0, 'sp_flint', [{ k: '불빛', v: 1 }, { k: '장수', v: 1 }], '불빛 +{불빛}. 카드 {장수}장을 뽑는다', [{ type: 'light', value: '불빛' }, { type: 'draw', value: '장수' }]),
+      mk('c_lamp', '호롱불', 'rare', 'guard', 1, 'sp_lamp', [{ k: '불빛', v: 2 }, { k: '방어', v: 5 }], '불빛 +{불빛}. 방어 {방어}을 얻는다', [{ type: 'light', value: '불빛' }, { type: 'block', value: '방어', target: 'self' }]),
+      // 유혹: "유혹" 방식의 대전에서 상대의 의지를 깎는다
+      mk('c_sweet', '감언이설', 'common', 'skill', 1, 'sp_whisper', [{ k: '유혹', v: 4 }, { k: '피해', v: 2 }], '유혹 {유혹}. 빈틈을 찔러 {피해} 피해', [{ type: 'charm', value: '유혹', target: 'foes' }, { type: 'damage', value: '피해', target: 'foes' }], { reach: adj }),
+      mk('c_drink', '술 한 잔', 'rare', 'skill', 1, 'sp_cup', [{ k: '유혹', v: 6 }, { k: '취기', v: 3 }], '유혹 {유혹}. 취기 {취기}턴 (턴마다 1 피해)', [{ type: 'charm', value: '유혹', target: 'foes' }, { type: 'status', value: '취기', status: 'st_tipsy', target: 'foes' }], { reach: adj }),
+      mk('c_wink', '눈웃음', 'common', 'skill', 0, 'sp_whisper', [{ k: '유혹', v: 2 }, { k: '피해', v: 1 }], '유혹 {유혹}, {피해} 피해. 한 번 쓰면 이 전투에서 사라진다', [{ type: 'charm', value: '유혹', target: 'foes' }, { type: 'damage', value: '피해', target: 'foes' }], { reach: adj, keywords: ['exhaust'] }),
+      // 지형과 어울리는 카드: 높은 자리에서 내려치기, 엄폐·제단 자리에서 버티기
+      mk('c_downcut', '내리찍기', 'rare', 'attack', 2, 'sp_sword', [{ k: '피해', v: 11 }], '{피해} 피해. 높은 자리에 서면 더 아프다', [{ type: 'damage', value: '피해', target: 'foes' }], { reach: adj, effect: 'fx_slash' }),
+      mk('c_brace', '버티고 서기', 'common', 'guard', 1, 'sp_shield', [{ k: '방어', v: 8 }], '방어 {방어}을 얻는다. 엄폐한 자리라면 더 단단하다', [{ type: 'block', value: '방어', target: 'self' }]),
+      // 적 전용
+      foe('e_ladle', '바가지 후려치기', 'sp_bite', [{ k: '피해', v: 5 }], '{피해} 피해', [{ type: 'damage', value: '피해' }]),
+      foe('e_wispfire', '홀리는 불', 'sp_fire', [{ k: '피해', v: 3 }, { k: '화상', v: 2 }], '{피해} 피해, 화상 {화상}', [{ type: 'damage', value: '피해' }, { type: 'status', value: '화상', status: 'st_burn', target: 'foes' }], { effect: 'fx_burst' }),
+      foe('e_drag', '물속으로 끌기', 'sp_hook', [{ k: '피해', v: 7 }], '{피해} 피해', [{ type: 'damage', value: '피해' }]),
+      foe('e_dice', '주사위 던지기', 'sp_arrow', [{ k: '피해', v: 6 }], '{피해} 피해', [{ type: 'damage', value: '피해' }], { effect: 'fx_burst' }),
+      foe('e_pour', '독주 붓기', 'sp_cup', [{ k: '피해', v: 4 }, { k: '취기', v: 2 }], '{피해} 피해, 취기 {취기}', [{ type: 'damage', value: '피해' }, { type: 'status', value: '취기', status: 'st_tipsy', target: 'foes' }]),
+      foe('e_glare', '부릅뜬 눈', 'sp_bite', [{ k: '피해', v: 8 }], '{피해} 피해', [{ type: 'damage', value: '피해' }], { rarity: 'rare', effect: 'fx_burst' }),
+      foe('e_lastcard', '마지막 패', 'sp_whisper', [{ k: '피해', v: 12 }], '{피해} 피해', [{ type: 'damage', value: '피해' }], { rarity: 'rare', cost: 2, effect: 'fx_burst' }),
+      foe('e_bluff', '허세', 'sp_shield', [{ k: '방어', v: 5 }, { k: '힘', v: 1 }], '방어 {방어}, 힘 {힘}', [{ type: 'block', value: '방어', target: 'self' }, { type: 'status', value: '힘', status: 'st_power', target: 'self' }], { type: 'guard', reach: ME, effect: 'fx_heal' }));
+
+    // 적. will = 의지(유혹이 이만큼 쌓이면 넘어온다. 비우면 최대 체력의 60%), noCharm = 유혹이 통하지 않는다
+    const en = (id, name, sprite, hp, ai, gold, deck, o) => Object.assign({ id, name, side: 'enemy', sprite, hp, move: 2, energy: 1, aggro: 4, ai, gold, exp: Math.round(hp * 0.7), deck }, o || {});
+    P.chars.push(
+      en('ch_gaksuri', '각설이', 'sp_gaksuri', 14, 'rush', 6, [{ card: 'e_ladle', n: 1 }], { will: 7 }),
+      en('ch_wisp', '도깨비불', 'sp_wisp', 9, 'ranged', 5, [{ card: 'e_wispfire', n: 1 }], { will: 5 }),
+      en('ch_drowned', '물귀신', 'sp_drowned', 24, 'rush', 10, [{ card: 'e_drag', n: 1 }], { will: 13, element: 'el_water' }),
+      en('ch_gambler', '노름꾼', 'sp_gambler', 16, 'rush', 12, [{ card: 'e_dice', n: 1 }, { card: 'e_ladle', n: 1 }], { will: 8 }),
+      en('ch_madam', '색주가 주모', 'sp_madam', 18, 'ranged', 14, [{ card: 'e_pour', n: 1 }, { card: 'e_ladle', n: 1 }], { will: 10 }),
+      en('ch_jangseung', '장승', 'sp_jangseung', 32, 'guard', 14, [{ card: 'e_glare', n: 1 }], { noCharm: true }),
+      en('ch_dealer', '탈 쓴 판주', 'sp_dealer', 84, 'guard', 60, [{ card: 'e_lastcard', n: 1 }, { card: 'e_ladle', n: 1 }, { card: 'e_bluff', n: 1 }], { energy: 2, noCharm: true, will: 99, exp: 40,
+        phases: [{ at: 50, text: '판주가 탈을 고쳐 쓴다. "이제 진짜 패를 보여 주지."', status: 'st_power', n: 2, heal: 0, ai: 'rush', summon: 'ch_wisp', deck: [{ card: 'e_lastcard', n: 2 }, { card: 'e_ladle', n: 1 }] }] }));
+    // 주인공 시작 덱에 불빛·유혹 카드를 한 장씩
+    const hero = P.chars.find(c => c.id === 'ch_hero');
+    if (hero) hero.deck.push({ card: 'c_flint', n: 1 }, { card: 'c_sweet', n: 1 });
+
+    // 판주: 탁자 맞은편에 앉아 상황마다 한마디 한다. lines 의 hit/hurt/win/lose 는 판주 쪽에서 본 것 (hit = 판주 쪽이 때렸다, win = 판주가 이겼다)
+    const dealer = (lines) => ({ name: '탈 쓴 판주', sprite: '', color: '#c9a24a', lines });
+    const duel = (id, name, foes, rank, gold, modes, lines, o) => Object.assign({ id, name, foes, allies: [], rank, bg: 'bg_tavern', color: '#1c1410', bgm: '', reward: 'card', gold, view: 'table', modes, dealer: dealer(lines) }, o || {});
+    const dark = (o) => Object.assign({ type: 'dark', light: 2, burn: 3, min: 1, miss: 50, hide: true }, o || {});
+    const terrain = (o) => Object.assign({ type: 'terrain', layout: 'random', cells: {}, move: 1 }, o || {});
+    const tempt = (o) => Object.assign({ type: 'tempt', will: 0, bribe: true, price: 3, offers: 2, fate: 'join' }, o || {});
+    P.duels.push(
+      duel('du_lamp_first', '첫 판', ['ch_gaksuri', 'ch_gaksuri'], '', 5, [], {
+        start: ['앉게. 비는 밤새 올 걸세.', '판돈은 자네 목숨이면 족하네.'], hit: ['아프지? 패가 그런 걸세.', '한 끗 차이였네.'], hurt: ['허, 제법이군.', '그 패, 어디서 났나?'],
+        win: ['판은 내가 가져가네.', '다음 생에 또 오게.'], lose: ['…첫 판은 원래 내주는 법이지.', '몸풀기는 끝났네.'] }),
+      duel('du_lamp_dark', '꺼져 가는 등잔', ['ch_wisp', 'ch_wisp', 'ch_drowned'], '', 8, [dark()], {
+        start: ['기름이 얼마 안 남았군.', '어두워지면 패가 안 보일 걸세.'], hit: ['어둠 속에서 뭐가 왔는지 보았나?', '불이 꺼지면 다들 그리 되지.'], hurt: ['용케 보고 쳤군.', '불빛을 아끼게.'],
+        win: ['등잔이 먼저 꺼졌군.', '어둠은 늘 내 편이었네.'], lose: ['심지를 올렸나… 눈이 밝군.', '불은 자네 것이네. 오늘 밤은.'] }),
+      duel('du_lamp_tilt', '기울어진 평상', ['ch_jangseung', 'ch_gaksuri'], '', 8, [terrain({ layout: 'fixed', cells: { '2,1': 'high', '3,0': 'cover', '3,2': 'altar', '4,0': 'fire', '4,1': 'mire', '5,1': 'high', '4,2': 'cover' } })], {
+        start: ['평상이 좀 기울었네. 자리를 잘 고르게.', '높은 데 앉은 쪽이 판을 내려다보는 법.'], hit: ['발밑을 보게.', '거긴 자리가 나빴어.'], hurt: ['좋은 자리를 잡았군.', '장승도 아플 때가 있지.'],
+        win: ['자리를 잘못 골랐네.', '기운 쪽으로 다 쏟아졌군.'], lose: ['평상을 바로 세웠군.', '자리 보는 눈은 있네.'] }),
+      duel('du_lamp_tavern', '나루터 색주가 패거리', ['ch_madam', 'ch_gambler', 'ch_gambler'], '', 12, [tempt()], {
+        start: ['저들은 엽전 소리에 귀가 밝네.', '칼보다 말이 빠른 판일세.', '주모의 술은 받지 말게. 권하는 건 괜찮고.'], hit: ['술값은 치르고 가야지.', '노름빚은 무섭다네.'], hurt: ['말로도 사람을 눕히는군.', '저 친구, 마음이 흔들리네.'],
+        win: ['빈털터리가 됐군.', '색주가는 늘 이기는 장사지.'], lose: ['내 패거리를 다 꾀어 갔나.', '혀가 칼보다 낫군.'] }),
+      duel('du_lamp_elite1', '도깨비 씨름판', ['ch_jangseung', 'ch_wisp', 'ch_wisp'], 'elite', 18, [dark(), terrain()], {
+        start: ['불은 흐리고 바닥은 고르지 않네.', '도깨비는 왼다리가 약하다던가.'], hit: ['어디서 맞았는지도 모르겠지?', '씨름은 자리 싸움일세.'], hurt: ['그 어둠에서 용케.', '장승이 흔들리는군.'],
+        win: ['밤새 씨름만 하다 가는군.', '도깨비한테 홀렸네.'], lose: ['허리띠를 잡아챘군.', '좋은 구경 했네.'] }),
+      duel('du_lamp_elite2', '홀린 뱃사공들', ['ch_drowned', 'ch_madam', 'ch_wisp'], 'elite', 18, [tempt({ fate: 'leave' }), dark()], {
+        start: ['강 건너던 이들일세. 아직 미련이 많지.', '달래 보내든, 베어 보내든.'], hit: ['물이 차지?', '미련은 무거운 법이네.'], hurt: ['마음이 풀리는 모양이군.', '보내 줄 셈인가.'],
+        win: ['자네도 강을 못 건너겠군.', '미련 하나 더 늘었네.'], lose: ['다들 제 갈 길로 갔군.', '뱃삯은 자네가 치렀네.'] }),
+      duel('du_lamp_boss', '판주의 마지막 패', ['ch_dealer', 'ch_gambler', 'ch_wisp'], 'boss', 40, [dark({ light: 3, burn: 4 }), terrain({ layout: 'fixed', cells: { '3,1': 'cover', '2,1': 'high', '3,0': 'altar', '4,1': 'high', '5,1': 'mire', '4,0': 'fire', '4,2': 'fire' } }), tempt({ offers: 3 })], {
+        start: ['마지막 판일세. 탈은 벗지 않네.', '등잔도, 자리도, 사람 마음도 다 내 패일세.'], hit: ['이게 내 마지막 패는 아닐세.', '판주는 지지 않는다네.'], hurt: ['…탈에 금이 갔군.', '오랜만에 손이 떨리네.'],
+        win: ['자네 자리는 이제 내 맞은편일세. 영영.', '첫째 밤이 끝났네.'], lose: ['허… 졌군. 둘째 밤에 다시 보세.', '등불은 자네가 들고 가게.'] }));
+
+    P.dialogs.push({ id: 'dl_lamp_offer', name: '판주의 제안', bg: 'sprite', color: '#1c1410', sprite: 'bg_tavern', fit: 'cover', time: 'stop', cast: '', lines: [
+      { who: '', text: '판주가 패를 엎어 놓고 등잔 심지를 낮춘다. 빗소리가 커진다.' },
+      { who: '*', name: '탈 쓴 판주', sprite: 'sp_dealer', side: 'right', text: '여기서 일어나도 되네.\n딴 것은 다 가져가고, 잃은 것은 잊고.' },
+      { who: 'ch_hero', side: 'left', text: '…마지막 판이 남았다고 들었는데.' },
+      { who: '*', name: '탈 쓴 판주', sprite: 'sp_dealer', side: 'right', text: '남았지. 그 판에는 등잔도, 자리도, 사람 마음도 다 걸리네.\n그래도 앉겠나?' },
+      { who: 'ch_hero', side: 'left', text: '패를 돌려.' }] });
+
+    const price = { common: 25, rare: 40, epic: 70, legend: 110 };
+    const good = (id, stock) => { const c = P.cards.find(q => q.id === id); return { kind: 'card', id, price: price[c.rarity] || 30, stock: stock || 1 }; };
+    P.runs.push({ id: 'rn_lamp', name: '등불 아래의 판 — 첫째 밤', title: true, label: '등불 아래의 판', view: 'table', start: 'lp_1', bgm: '', nodes: [
+      { id: 'lp_1', name: '첫 판', kind: 'duel', pool: ['du_lamp_first'], next: ['lp_2a', 'lp_2b'], goods: [] },
+      { id: 'lp_2a', name: '꺼져 가는 등잔', kind: 'duel', pool: ['du_lamp_dark'], next: ['lp_3'], goods: [] },
+      { id: 'lp_2b', name: '기울어진 평상', kind: 'duel', pool: ['du_lamp_tilt'], next: ['lp_3'], goods: [] },
+      { id: 'lp_3', name: '아랫목', kind: 'rest', heal: 50, pool: [], next: ['lp_4'], goods: [] },
+      { id: 'lp_4', name: '나루터 색주가 패거리', kind: 'duel', pool: ['du_lamp_tavern'], next: ['lp_5'], goods: [] },
+      { id: 'lp_5', name: '보부상', kind: 'shop', pool: [], next: ['lp_6'], healPrice: 12, removePrice: 20, goods: [good('c_lamp'), good('c_drink'), good('c_wink'), good('c_downcut'), good('c_brace', 2), good('c_flint')] },
+      { id: 'lp_6', name: '판주의 내기', kind: 'pick', pool: ['du_lamp_elite1', 'du_lamp_elite2'], next: ['lp_7'], goods: [] },
+      { id: 'lp_7', name: '판주의 제안', kind: 'event', dialog: 'dl_lamp_offer', desc: '판주가 패를 엎어 놓는다', pool: [], next: ['lp_8'], goods: [] },
+      { id: 'lp_8', name: '판주의 마지막 패', kind: 'duel', pool: ['du_lamp_boss'], next: [], goods: [] }] });
     return P;
   };
 
