@@ -135,10 +135,12 @@
     const prev = h('canvas', { width: 84 * 3, height: 116 * 3 });
     const mini = h('canvas', { width: 9 * 14, height: 9 * 14 });
     const upd = () => {
-      const x = prev.getContext('2d'); x.imageSmoothingEnabled = false;
-      const tmp = document.createElement('canvas'); tmp.width = 90; tmp.height = 122;
-      CE.drawCard(tmp.getContext('2d'), P, c, 2, 2, {});
-      x.clearRect(0, 0, prev.width, prev.height); x.drawImage(tmp, 2, 2, 84, 116, 0, 0, prev.width, prev.height);
+      // 게임과 똑같이: 설정한 카드 크기(V.CW × V.CH)를 3배 해상도로 바로 그린다 (예전에는 84×116 으로 작게 그린 것을 늘려서 흐렸고 카드 크기 설정도 반영되지 않았다)
+      const V = CE.VIEW, k = 3, x = prev.getContext('2d');
+      if (prev.width !== V.CW * k || prev.height !== V.CH * k) { prev.width = V.CW * k; prev.height = V.CH * k; }
+      prev.style.width = Math.round(V.CW * 1.5) + 'px';
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, prev.width, prev.height); x.imageSmoothingEnabled = false;
+      x.drawImage(CE.cardImage(P, c, {}, k), 2 * k, 2 * k, V.CW * k, V.CH * k, 0, 0, prev.width, prev.height);
       const m = mini.getContext('2d');
       m.fillStyle = '#101218'; m.fillRect(0, 0, mini.width, mini.height);
       CE.drawRangeMini(m, c, 0, 0, 14);
@@ -160,7 +162,14 @@
     f.appendChild(U.row('이름', U.txt(c, 'name', { after: upd, attrs: { onchange: () => ed.render() } })));
     const folders = h('datalist', { id: 'folders' }, [...new Set(P.cards.map(k => k.folder || '기본'))].map(v => h('option', { value: v })));
     f.appendChild(U.row('등급', U.sel(c, 'rarity', P.rarities.map(r => [r.id, r.name]), rer), h('span', { className: 'lbl' }, '폴더'), U.txt(c, 'folder', { attrs: { list: 'folders', onchange: () => ed.render() } }), folders));
-    f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, o), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
+    f.appendChild(U.row('종류', U.sel(c, 'type', TYPES, { after: () => {
+      // 막 만든 카드(기본 "피해 5" 그대로)의 종류를 바꾸면 그 종류에 맞는 기본 효과·문구로 바꿔 준다 (예전에는 "방어" 카드가 "5 피해"로 남았다). 손댄 카드는 건드리지 않는다
+      const fresh = c.values.length === 1 && c.values[0].k === '피해' && c.text === '{피해} 피해' && c.effects.length === 1 && c.effects[0].type === 'damage' && c.effects[0].value === '피해' && !c.script;
+      const v = c.values[0] && c.values[0].v;
+      if (fresh && c.type === 'guard') { c.values = [{ k: '방어', v }]; c.text = '방어 {방어}을 얻는다'; c.effects = [{ type: 'block', value: '방어', target: 'self' }]; c.reach = [[0, 0]]; c.area = [[0, 0]]; }
+      if (fresh && c.type === 'skill') { c.values = [{ k: '회복', v }]; c.text = '체력 {회복} 회복'; c.effects = [{ type: 'heal', value: '회복', target: 'self' }]; c.reach = [[0, 0]]; c.area = [[0, 0]]; }
+      ed.render();
+    } }), h('span', { className: 'lbl' }, '코스트'), U.num(c, 'cost', { min: 0, max: 9, after: upd }),
       U.chk(c, 'reward', '전투 보상에 나옴', { def: true })));
     f.appendChild(U.row('디자인', U.pick(c, 'style', P.cardStyles, { none: '(등급·기본 디자인을 따름)', after: upd }), U.btn('디자인 고치기', () => { const st = CE.byId(P.cardStyles, c.style) || CE.byId(P.cardStyles, (CE.byId(P.rarities, c.rarity) || {}).style) || CE.byId(P.cardStyles, P.settings.cardStyle); if (st) ed.sel.cstyle = st.id; view.sub = 'style'; ed.render(); }, 'mini', '이 카드에 쓰이는 디자인(틀)을 고치러 갑니다. 없으면 새로 만드세요')));
     f.appendChild(U.row('그림', U.spritePick(c, 'art', { cat: 'card' }), P.elements.length ? [h('span', { className: 'lbl' }, '속성'), U.pick(c, 'element', P.elements, { none: '(쓰는 캐릭터의 속성)' })] : null));

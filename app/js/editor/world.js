@@ -269,8 +269,10 @@
 
   const DRAWS = [['pen', '✏ 연필', '누르거나 끌어서 칠합니다. 타일을 여러 칸 골랐으면 그 모양대로 찍힙니다'], ['rect', '▭ 사각형', '끌어서 네모 영역을 한 번에 채웁니다'], ['ellipse', '◯ 원', '끌어서 둥근 영역을 채웁니다'], ['fill', '🪣 채우기', '이어진 같은 타일을 모두 바꿉니다'], ['pick', '💧 스포이드', '맵에 놓인 타일을 눌러 그 타일을 고릅니다 (다른 도구에서도 Alt+클릭)']];
   function resizeMap(m, w, hh) {
+    const cnt = {}; m.cells.forEach(id => { if (id) cnt[id] = (cnt[id] || 0) + 1; });
+    const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || ed.P.tiles[0].id; // 새로 생기는 칸: 이 맵에서 가장 많이 쓴 바닥 타일 (예전에는 왼쪽 위 칸의 타일이라, 그 칸이 벽이면 새 칸이 모두 벽이 됐다)
     gridsOf(m).forEach(k => {
-      const n = new Array(w * hh).fill(k === 'cells' ? (m.cells[0] || ed.P.tiles[0].id) : k === 'heights' || k === 'pass' || k === 'region' ? 0 : '');
+      const n = new Array(w * hh).fill(k === 'cells' ? base : k === 'heights' || k === 'pass' || k === 'region' ? 0 : '');
       for (let y = 0; y < Math.min(hh, m.h); y++) for (let x = 0; x < Math.min(w, m.w); x++) n[y * w + x] = m[k][y * m.w + x];
       m[k] = n;
     });
@@ -528,7 +530,7 @@
       if (design) tool.picked = -1;
       const list = h('div', { className: 'col list' });
       const newMap = (folder) => {
-        const m = CE.normalize({ maps: [{ id: CE.uid('m'), name: '새 맵', folder: folder || '', w: 16, h: 10, bg: '#0b0c12', bgm: '', cells: new Array(160).fill(P.tiles[0].id), objects: [{ type: 'start', x: 1, y: 1 }], clearGoal: false }] }).maps[0];
+        const m = CE.normalize({ maps: [{ id: CE.uid('m'), name: '새 맵', folder: folder || '', w: 20, h: 12, bg: '#0b0c12', bgm: '', cells: new Array(240).fill(P.tiles[0].id), objects: [{ type: 'start', x: 1, y: 1 }], clearGoal: false }] }).maps[0];
         P.maps.push(m); ed.sel.map = m.id; ed.touch(); ed.render();
       };
       list.appendChild(h('div', { className: 'bar' }, U.btn('+ 맵', () => newMap(map ? map.folder : ''), 'pri'), U.btn('공통…', () => CE.commonEvents(), '', '공통 이벤트: 여러 이벤트가 불러 쓰는 명령 묶음'), U.btn('스테이지…', () => CE.stageManager(), '', '폴더에 든 방(맵)들을 무작위로 이어 가는 스테이지: 방을 해결하면 문이 열리고, 고른 문에 따라 다음 방이 정해집니다')));
@@ -538,8 +540,12 @@
       main.appendChild(list);
       if (!map) return main.appendChild(h('div', { className: 'col form' }, h('div', { className: 'empty' }, '맵이 없습니다.')));
       let stack = undos.get(map); if (!stack) undos.set(map, stack = []);
-      const snap = () => { const g2 = {}; gridsOf(map).forEach(k => { g2[k] = map[k]; }); stack.push(JSON.stringify({ g: g2, L: map.layers, o: map.objects, w: map.w, hh: map.h })); if (stack.length > 60) stack.shift(); };
-      const undo = () => { const s = stack.pop(); if (!s) return U.status('되돌릴 것이 없습니다'); const o = JSON.parse(s); Object.keys(o.g).forEach(k => { map[k] = o.g[k]; }); map.layers = o.L; map.objects = o.o; map.w = o.w; map.h = o.hh; tool.picked = -1; ed.touch(); ed.render(); };
+      const redos = stack.redo || (stack.redo = []);
+      const shotNow = () => { const g2 = {}; gridsOf(map).forEach(k => { g2[k] = map[k]; }); return JSON.stringify({ g: g2, L: map.layers, o: map.objects, w: map.w, hh: map.h }); };
+      const putBack = (s) => { const o = JSON.parse(s); Object.keys(o.g).forEach(k => { map[k] = o.g[k]; }); map.layers = o.L; map.objects = o.o; map.w = o.w; map.h = o.hh; tool.picked = -1; ed.touch(); ed.render(); };
+      const snap = () => { stack.push(shotNow()); if (stack.length > 60) stack.shift(); redos.length = 0; };
+      const undo = () => { const s = stack.pop(); if (!s) return U.status('되돌릴 것이 없습니다'); redos.push(shotNow()); putBack(s); };
+      const redo = () => { const s = redos.pop(); if (!s) return U.status('다시 할 것이 없습니다'); stack.push(shotNow()); putBack(s); }; // 다시 하기 (Ctrl+Y · Ctrl+Shift+Z)
 
       // 맵 정보
       const tmp = { w: map.w, h: map.h };
@@ -656,8 +662,8 @@
       const loop = (t) => { draw(t); raf = requestAnimationFrame(loop); };
       const at = (e) => { const r = cv.getBoundingClientRect(); return CE.tileAt(P, map, (e.clientX - r.left) / tool.zoom, (e.clientY - r.top) / tool.zoom - TOP); };
       const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 });
-      function use(e, first) {
-        const t = at(e); if (!t) return;
+      function use(e, first, tt) {
+        const t = tt || at(e); if (!t) return;
         const k = t.x + ',' + t.y, i = t.y * map.w + t.x, erase = e.buttons === 2;
         if (tool.pasting && first) {
           const c = tool.clip;
@@ -705,7 +711,7 @@
           if (erase) { if (here >= 0) map.objects.splice(here, 1); tool.picked = -1; }
           else if (here >= 0) { // 같은 것을 잇달아 두 번 누르면 편집 창 (화면을 다시 그리므로 dblclick 대신 직접 잰다)
             const hit = tool.lastHit, now2 = Date.now(), o2 = map.objects[here];
-            tool.lastHit = { i: here, t: now2 }; tool.picked = here;
+            tool.lastHit = { i: here, t: now2 }; if (o2.type !== tool.obj || tool.quick) U.status('이 칸에는 이미 놓인 것이 있습니다 (한 칸에 하나). 두 번 누르면 고치고, 우클릭하면 지웁니다'); tool.picked = here;
             if (hit && hit.i === here && now2 - hit.t < 450) { tool.lastHit = null; ed.render(); if (o2.type === 'event') return CE.eventEditor(P, map, o2); if (o2.type === 'npc' || o2.type === 'trigger') return eventEditor(P, o2); return; }
           }
           else if (tool.obj === 'event' || tool.quick) { const o = CE.quickEvent(P, tool.quick || 'blank', map, t.x, t.y); tool.quick = ''; map.objects.push(o); tool.picked = map.objects.length - 1; ed.touch(); ed.render(); return CE.eventEditor(P, map, o); }
@@ -729,23 +735,33 @@
         } else return;
         ed.touch();
       }
-      cv.addEventListener('mousedown', (e) => { e.preventDefault(); if (!(tool.mode === 'select' && !tool.pasting)) snap(); down = true; use(e, true); });
-      cv.addEventListener('mousemove', (e) => { hover = at(e); if (down && tool.mode !== 'obj' && !tool.pasting) use(e, false); });
+      let lastT = null;
+      cv.addEventListener('mousedown', (e) => { e.preventDefault(); if (!(tool.mode === 'select' && !tool.pasting)) snap(); down = true; lastT = at(e); use(e, true); });
+      cv.addEventListener('mousemove', (e) => {
+        hover = at(e);
+        if (!down || tool.mode === 'obj' || tool.pasting) return;
+        const t = hover, joins = (tool.mode === 'tile' && tool.draw === 'pen' && !e.altKey) || tool.mode === 'pass' || tool.mode === 'region';
+        if (t && lastT && joins && Math.max(Math.abs(t.x - lastT.x), Math.abs(t.y - lastT.y)) > 1) { // 마우스를 빨리 끌면 칸을 건너뛴다 → 사이 칸을 차례로 칠한다
+          const n = Math.max(Math.abs(t.x - lastT.x), Math.abs(t.y - lastT.y));
+          for (let i = 1; i <= n; i++) use(e, false, { x: Math.round(lastT.x + (t.x - lastT.x) * i / n), y: Math.round(lastT.y + (t.y - lastT.y) * i / n) });
+        } else use(e, false);
+        if (t) lastT = t;
+      });
       cv.addEventListener('mouseleave', () => { hover = null; });
       cv.addEventListener('contextmenu', (e) => e.preventDefault());
       const up = () => {
         if (shape) { const r = rectOf(shape.a, shape.b); for (let yy = r.y; yy < r.y + r.h; yy++) for (let xx = r.x; xx < r.x + r.w; xx++) if (inShape(xx, yy)) putTile(xx, yy, brushAt(xx - r.x, yy - r.y)); shape = null; ed.touch(); }
         down = false; if (selDrag) { tool.selR = { x: selDrag.x, y: selDrag.y, w: selDrag.w, h: selDrag.h }; selDrag = null; ed.render(); } };
-      const onKey = (e) => { if (e.key === 'Escape' && (tool.selR || tool.pasting || tool.brush) && !document.querySelector('.modalbg')) { tool.selR = null; tool.pasting = false; tool.brush = null; ed.render(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('.modalbg')) { e.preventDefault(); undo(); } };
+      const onKey = (e) => { if (e.key === 'Escape' && (tool.selR || tool.pasting || tool.brush) && !document.querySelector('.modalbg')) { tool.selR = null; tool.pasting = false; tool.brush = null; ed.render(); return; } if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.querySelector('.modalbg')) { e.preventDefault(); if (e.key.toLowerCase() === 'y' || e.shiftKey) redo(); else undo(); } };
       window.addEventListener('mouseup', up); window.addEventListener('keydown', onKey);
       ed.cleanup = () => { window.removeEventListener('mouseup', up); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); };
 
       const modeBtn = (m, label, title) => U.btn(label, () => { tool.mode = m; tool.pasting = false; ed.render(); }, tool.mode === m && !tool.pasting ? 'on' : '', title);
       const bar = design
         ? h('div', { className: 'bar' }, modeBtn('tile', '타일 칠하기'), modeBtn('pass', '이동 (통행)', '벽 이동 금지, 칸마다 지나갈 수 없는 방향 정하기'), modeBtn('region', '영역', '칸에 영역 번호를 칠합니다. 이벤트 조건·코드(api.region)에서 "주인공이 몇 번 영역에 있나"로 씁니다'), modeBtn('select', '영역 선택'),
-          U.btn('되돌리기', undo, '', 'Ctrl+Z'), h('span', { className: 'grow' }),
+          U.btn('되돌리기', undo, '', 'Ctrl+Z'), U.btn('다시 하기', redo, '', 'Ctrl+Y'), h('span', { className: 'grow' }),
           U.chk(tool.show, 'pass', '이동'), U.chk(tool.show, 'obj', '놓인 것'), ' 확대', U.sel(tool, 'zoom', [[1, '100%'], [1.5, '150%'], [2, '200%'], [3, '300%']], { num: true }))
-        : h('div', { className: 'bar' }, h('b', null, '오브젝트 놓기'), U.btn('되돌리기', undo, '', 'Ctrl+Z'), h('span', { className: 'grow' }),
+        : h('div', { className: 'bar' }, h('b', null, '오브젝트 놓기'), U.btn('되돌리기', undo, '', 'Ctrl+Z'), U.btn('다시 하기', redo, '', 'Ctrl+Y'), h('span', { className: 'grow' }),
           U.chk(tool.show, 'top', '위 레이어'), ' 확대', U.sel(tool, 'zoom', [[1, '100%'], [1.5, '150%'], [2, '200%'], [3, '300%']], { num: true }));
       const sub = h('div', { className: 'bar' });
       if (tool.pasting) sub.appendChild(h('span', { className: 'hint', style: 'color:var(--ok)' }, '붙일 곳의 왼쪽 위 칸을 누르세요. 여러 번 찍을 수 있습니다. 끝내려면 다른 도구를 고르세요.'));

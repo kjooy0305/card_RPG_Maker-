@@ -1219,6 +1219,14 @@
         else if (k === 'r' || k === 'R') X.redraw();
         else if (k === 'Escape') { B.sel = null; B.bag = false; B.menu = false; }
         else if (/^[1-9]$/.test(k) && B.hand[k - 1] && !B.auto) B.sel = B.sel === B.hand[k - 1] ? null : B.hand[k - 1];
+        else {
+          // 방향키·WASD: 옆 칸으로 한 걸음 (칸을 누른 것과 같다). 카드를 골라 둔 동안에는 그 방향 옆 칸에 카드를 쓴다
+          const dir = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
+          if (!dir || B.auto || B.menu || B.bag || B.duel) return;
+          const t = { x: G.player.x + dir[0], y: G.player.y + dir[1] }, u = X.unitAt(t.x, t.y);
+          if (!B.sel && u && u.side === 'enemy') return; // 적이 선 칸으로는 걷지 않는다 (집중 대상이 바뀌는 일도 없게)
+          X.scenes.battle.click(t);
+        }
       }
     };
   });

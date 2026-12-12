@@ -606,11 +606,12 @@
     const s = CE.sampleProject();
     const hero = s.chars[0];
     hero.deck = [];
-    return Object.assign(s, {
+    const out = Object.assign(s, {
       name: name || '새 게임', cards: [], chars: [hero], dialogs: [], recipes: [], quests: [], enchants: [], items: [], traps: [], elements: [], stages: [], rewardRules: [], cardStyles: [], duels: [], runs: [],
-      maps: [{ id: 'm_1', name: '첫 맵', w: 16, h: 10, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(160).fill('tl_grass'), heights: new Array(160).fill(0), deco: new Array(160).fill(''), roof: new Array(160).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
+      maps: [{ id: 'm_1', name: '첫 맵', w: 20, h: 12, bg: '#0b0c12', bgm: 'bgm_field', cells: new Array(240).fill('tl_grass'), heights: new Array(240).fill(0), deco: new Array(240).fill(''), roof: new Array(240).fill(''), objects: [{ type: 'start', x: 2, y: 5 }], clearGoal: false }],
       scripts: [s.scripts[0]], settings: Object.assign(s.settings, { startMap: 'm_1', startGold: 0 }),
       screens: Object.assign(s.screens, { title: Object.assign(s.screens.title, { text: name || '새 게임', sub: '' }) })
     });
+    return out;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -31,6 +31,10 @@
     oninput: (e) => {
       if (o && o.blank && e.target.value === '') { obj[key] = ''; return done(o, ''); }
       let v = Number(e.target.value) || 0; if (o && o.min != null) v = Math.max(o.min, v); if (o && o.max != null) v = Math.min(o.max, v); obj[key] = v; done(o, v);
+    },
+    onchange: (e) => { // 한도를 넘게 친 값은 칸을 떠날 때 실제로 저장된 값으로 고쳐 보여 준다 (99 를 쳤는데 9 로 저장되고 칸에는 99 가 남던 문제)
+      if (!e.target.isConnected) return;
+      const sv = obj[key]; if (!(o && o.blank && sv === '') && String(sv) !== e.target.value) e.target.value = sv == null ? '' : sv;
     } }, o && o.attrs));
   const sel = (obj, key, opts, o) => {
     const s = h('select', { onchange: (e) => { obj[key] = (o && o.num) ? Number(e.target.value) : e.target.value; done(o, obj[key]); } }, opts.map(p => h('option', { value: p[0] }, p[1])));
@@ -178,7 +182,7 @@
         while (q.length) { const [p, r] = q.pop(), j = r * W + p; if (p < 0 || r < 0 || p >= W || r >= H || (a[j] || 0) !== from) continue; a[j] = to; q.push([p + 1, r], [p - 1, r], [p, r + 1], [p, r - 1]); }
         return changed();
       }
-      if (tool === 'pen' || tool === 'erase') { snap(); drag = { tool }; plot(a, cx, cy, tool === 'erase' ? 0 : pen.color); return changed(); }
+      if (tool === 'pen' || tool === 'erase') { snap(); drag = { tool, lx: cx, ly: cy }; plot(a, cx, cy, tool === 'erase' ? 0 : pen.color); return changed(); }
       if (tool === 'select') {
         if (selR && cx >= selR.x && cy >= selR.y && cx < selR.x + selR.w && cy < selR.y + selR.h) { snap(); drag = { tool: 'move', ox: cx - selR.x, oy: cy - selR.y, buf: cut(selR, true) }; }
         else { selR = null; drag = { tool: 'sel', x0: cx, y0: cy, x1: cx, y1: cy }; }
@@ -189,7 +193,10 @@
     cv.addEventListener('mousemove', (e) => {
       if (!drag) return;
       const [cx, cy] = at(e);
-      if (drag.tool === 'pen' || drag.tool === 'erase') { plot(px(), cx, cy, drag.tool === 'erase' ? 0 : pen.color); return changed(); }
+      if (drag.tool === 'pen' || drag.tool === 'erase') { // 마우스를 빨리 끌어도 끊기지 않게 앞 점에서 지금 점까지 선으로 잇는다
+        if (cx === drag.lx && cy === drag.ly) return;
+        shape(px(), { tool: 'line', x0: drag.lx, y0: drag.ly, x1: cx, y1: cy }, drag.tool === 'erase' ? 0 : pen.color); drag.lx = cx; drag.ly = cy; return changed();
+      }
       if (drag.tool === 'move') { selR.x = cx - drag.ox; selR.y = cy - drag.oy; } else { drag.x1 = Math.max(0, Math.min(W - 1, cx)); drag.y1 = Math.max(0, Math.min(H - 1, cy)); }
       paint();
     });

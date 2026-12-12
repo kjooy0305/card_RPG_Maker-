@@ -751,7 +751,44 @@
     }
 
     /* ---------- 입력 ---------- */
+    /* 키보드·게임패드로 단추 고르기: 방향키로 단추 사이를 옮기고 Enter·Space 로 누른다.
+       예전에는 보상·메뉴·상점·선택지 같은 화면의 단추를 마우스로만 누를 수 있어 키보드·게임패드만으로는 게임을 진행할 수 없었다.
+       맵 위를 걷는 화면(탐험, 메뉴를 열지 않은 전투)에서는 방향키가 이동이므로 쓰지 않는다. */
+    let kfocus = null, btnMark = 0;
+    const focusOn = () => !!(G.dialog && G.dialog.choices) || (!G.dialog && G.scene !== 'field' && !(G.scene === 'battle' && !(G.battle && (G.battle.menu || G.battle.bag || G.battle.duel))));
+    const focusList = () => (G.dialog ? X.btns.slice(btnMark) : X.btns).filter(b => b.w > 0 && b.h > 0); // 대화 선택지가 떠 있으면 그 선택지만
+    const mid = (b) => [b.x + b.w / 2, b.y + b.h / 2];
+    function focusBtn() {
+      if (!kfocus) return null;
+      const L = focusList(), [fx, fy] = mid(kfocus);
+      let best = null, bd = 1e9;
+      for (const b of L) { const [mx, my] = mid(b), dd = Math.abs(mx - fx) + Math.abs(my - fy); if (dd < bd) { bd = dd; best = b; } }
+      return best && bd < 40 ? best : null; // 화면이 바뀌어 그 자리에 단추가 없으면 고른 것이 없는 것으로 본다
+    }
+    function moveFocus(dx, dy) {
+      const L = focusList(); if (!L.length) return false;
+      const cur = focusBtn();
+      if (!cur) { const b = L.slice().sort((p, q) => (p.y - q.y) || (p.x - q.x))[0]; kfocus = { x: b.x, y: b.y, w: b.w, h: b.h }; [mouse.x, mouse.y] = mid(kfocus); return true; }
+      const [cx, cy] = mid(cur);
+      let best = null, bs = 1e9;
+      for (const b of L) {
+        if (b === cur) continue;
+        const [mx, my] = mid(b), along = (mx - cx) * dx + (my - cy) * dy, side = Math.abs((mx - cx) * dy) + Math.abs((my - cy) * dx);
+        if (along < 4) continue; // 그 방향에 있는 단추만
+        const sc = along + side * 2.5; if (sc < bs) { bs = sc; best = b; }
+      }
+      if (best) kfocus = { x: best.x, y: best.y, w: best.w, h: best.h };
+      [mouse.x, mouse.y] = mid(kfocus); // 마우스를 올린 것과 같은 표시(밝아짐·설명)가 고른 단추를 따라오게 한다
+      return true;
+    }
+    function drawFocus() {
+      if (!kfocus || !focusOn()) return;
+      const b = focusBtn(); if (!b) return;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+      ctx.strokeStyle = '#ffd75e'; ctx.lineWidth = 1; ctx.strokeRect(b.x - 3.5, b.y - 3.5, b.w + 7, b.h + 7);
+    }
     function toView(e) {
+      if (e && e.type === 'mousemove') kfocus = null; // 마우스를 움직이면 키보드로 고르던 표시는 없앤다
       const r = canvas.getBoundingClientRect();
       mouse.x = (e.clientX - r.left) * VW / r.width; mouse.y = (e.clientY - r.top) * VH / r.height;
       const hk = X.tileHook ? X.tileHook(mouse.x, mouse.y) : undefined; // 카드 대전(duel.js)은 맵 칸 대신 자리(슬롯)를 가리킨다
@@ -773,6 +810,11 @@
       const k = e.key;
       if (/^Arrow|^[ wasd]$|^Enter$|^Tab$/.test(k)) e.preventDefault();
       CE.Audio.unlock();
+      if (focusOn()) { // 방향키로 단추 고르기 · Enter 로 누르기
+        const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[k];
+        if (dir && moveFocus(dir[0], dir[1])) return;
+        if ((k === 'Enter' || k === ' ') && kfocus) { const b = focusBtn(); if (b) { b.fn(); return; } }
+      }
       if (G.dialog) {
         if (G.dialog.choices) { if (/^[1-9]$/.test(k) && G.dialog.choices[k - 1] != null) closeDialog(k - 1); }
         else if (k === ' ' || k === 'Enter') closeDialog();
@@ -822,7 +864,7 @@
         }
         const sc = scene();
         if (sc.draw) sc.draw();
-        drawOverlay();
+        btnMark = X.btns.length; drawOverlay(); drawFocus();
         if (!opts.mute) CE.Audio.music(P, typeof sc.music === 'function' ? sc.music() : sc.music);
         drawErr = 0;
       } catch (e) { // 한두 번의 그리기 오류로 게임을 멈추지 않는다. 계속 실패할 때만 멈춘다
